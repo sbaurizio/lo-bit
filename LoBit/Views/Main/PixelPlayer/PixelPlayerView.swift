@@ -109,15 +109,8 @@ struct PixelPlayerView: View {
             }
         }
         .sheet(isPresented: $showQueue) {
-            NavigationStack {
-                InlineQueueList(
-                    playerState: playerState,
-                    contentColor: Color(pixelHex: palette.text),
-                    secondaryContentColor: Color(pixelHex: palette.dim)
-                )
-                .navigationTitle("Queue")
-            }
-            .background(Color(pixelHex: palette.bg).ignoresSafeArea())
+            PixelQueueView()
+                .presentationDetents([.large])
         }
         .sheet(isPresented: $showAlbumSheet) {
             if let track = playerState.currentTrack,
