@@ -61,13 +61,14 @@ struct AlbumDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(DominantColorExtractor.self) private var colorExtractor
     @Environment(ArtworkImageCache.self) private var artworkImageCache
-    @Environment(\.colorScheme) private var colorScheme
     @State private var viewModel: AlbumDetailViewModel?
     @State private var dominantColor: Color = .clear
-    @State private var heroHeight: CGFloat = 680
     @State private var showDeleteAlert = false
     @State private var songToAddToPlaylist: DisplayableSong?
     @State private var showThemeColorPicker = false
+    @State private var pendingDownloadRequest: AlbumDownloadRequest?
+    @State private var isAlbumPinned = false
+    @State private var showPinLimitAlert = false
     #if os(iOS)
     /// Keeps one swiped track row open at a time.
     @State private var swipeGroup = SwipeRevealGroup()
@@ -105,25 +106,6 @@ struct AlbumDetailView: View {
     private func isLoadingSkeleton(_ songs: [DisplayableSong]) -> Bool {
         guard songs.isEmpty else { return false }
         return viewModel == nil || (viewModel?.isLoading == true && viewModel?.songs.isEmpty == true)
-    }
-    private var headerTextColor: Color { theme.contentColor }
-    private var headerSecondaryColor: Color { theme.secondaryContentColor }
-    private var heroIconColor: Color {
-        colorScheme == .dark ? Color.loBitAccentSecondary : LoBitColors.accentForeground(on: dominantColor)
-    }
-    /// Unified (background, glyph/label) for every hero over-cover button — decided from the COVER's
-    /// dominantColor (dark cover -> white + dominant glyph; else -> dark-violet + white glyph).
-    private var heroButtonVariant: (background: Color, foreground: Color) {
-        LoBitColors.heroButtonVariant(on: dominantColor)
-    }
-    private var theme: PlaylistTheme { PlaylistTheme(dominantColor: dominantColor) }
-    private var bodyColor: Color { theme.isThemed ? theme.dominantColor : systemBackgroundColor }
-    private var systemBackgroundColor: Color {
-        #if canImport(UIKit)
-        Color(UIColor.systemBackground)
-        #else
-        Color(NSColor.windowBackgroundColor)
-        #endif
     }
 
     private var effectiveInitialImage: PlatformImage? {
@@ -168,7 +150,10 @@ struct AlbumDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+
+        return ScrollView {
             LazyVStack(spacing: 0) {
                 let songs = displaySongs()
                 albumHeader(vm: viewModel, songs: songs)
@@ -199,13 +184,12 @@ struct AlbumDetailView: View {
                             )
                         }
                     } else if let serverId = container?.serverState.activeServer?.id {
-                        AlbumSongRows(
+                        PixelAlbumSongRows(
                             songs: songs,
                             albumId: albumId,
                             serverId: serverId,
                             downloadingIds: vm.downloadingIds,
-                            titleColor: headerTextColor,
-                            secondaryColor: headerSecondaryColor,
+                            albumArtist: vm.artistName,
                             onTap: { index in
                                 Task {
                                     do {
@@ -234,35 +218,28 @@ struct AlbumDetailView: View {
         }
         .refreshable { await viewModel?.load() }
         .miniPlayerBottomMargin(bleedsToBottom: true)
-        // Extend the scroll content under the transparent nav bar so the cover reaches the screen top.
-        .ignoresSafeArea(.container, edges: .top)
-        // No soft blur under the nav bar (the cover scrolls under it; the system effect would flicker).
+        // No soft blur under the nav bar.
         .loBitHideTopScrollEdgeEffect()
+        .pixelScreenBackground()
         .alert("Remove downloaded album?", isPresented: $showDeleteAlert) {
             Button("Remove", role: .destructive) { Task { await viewModel?.deleteDownload() } }
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("The audio files will be deleted from this device.")
         }
+        .alert("Pin Limit Reached", isPresented: $showPinLimitAlert) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(PinError.limitReached.errorDescription ?? "")
+        }
         .sheet(item: $songToAddToPlaylist) { song in
             AddToPlaylistSheet(song: song)
         }
-        // Solid page color the cover melts into; the cover scrolls in the header (ImmersiveCoverHero).
-        .background(bodyColor.ignoresSafeArea())
-        .background {
-            GeometryReader { proxy in
-                Color.clear
-                    // Square hero = the cover's own ratio, so the (square) artwork fits ENTIRELY without
-                    // overflowing/cropping. The immersive melt + floating content stay.
-                    .onAppear { heroHeight = proxy.size.width }
-                    .onChange(of: proxy.size.width) { _, w in heroHeight = w }
-            }
+        .sheet(item: $pendingDownloadRequest) { request in
+            downloadFormatSheet(for: request)
         }
         .loBitContentWidth()
-        // Drive the now-playing indicator from the SAME color as the hero buttons (heroIconColor), not raw
-        // accentForeground — heroIconColor adds the dark-mode branch (loBitAccentSecondary), so the bars
-        // now match the buttons on every background instead of diverging in dark mode.
-        .environment(\.loBitPlayingAccent, heroIconColor)
+        .environment(\.loBitPlayingAccent, Color(pixelHex: palette.accent2))
         .navigationTitle("")
         .navigationBarTitleDisplayModeInline()
         .navigationBarBackButtonHidden(true)
@@ -276,66 +253,20 @@ struct AlbumDetailView: View {
                     isDismissing = true
                     dismiss()
                 } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(headerTextColor)
-                        .loBitHeroButton(size: 34)
+                    PixelIcon(.chevronLeft, size: 24, color: text)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    HapticFeedback.light.trigger()
-                    Task {
-                        if isAlbumFavorite {
-                            try? await container?.favoritesService.unstar(itemType: .album, itemId: albumId)
-                        } else {
-                            try? await container?.favoritesService.star(itemType: .album, itemId: albumId)
-                        }
-                    }
-                } label: {
-                    Image(systemName: isAlbumFavorite ? "star.fill" : "star")
-                        .foregroundStyle(headerTextColor)
-                        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isAlbumFavorite)
-                        .loBitHeroButton(size: 34)
-                }
-                .buttonStyle(.plain)
-                .disabled(!isOnline)
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("Instant Mix", systemImage: instantMixSymbol) {
-                        HapticFeedback.medium.trigger()
-                        startInstantMix(from: .album(id: albumId), using: container)
-                    }
-                    .disabled(displaySongs().isEmpty || !isOnline)
-                    Divider()
-                    // A ColorPicker cannot live inside a Menu — menu content is limited to buttons and
-                    // pickers — so this opens the system picker directly, over an undimmed screen so the
-                    // eyedropper samples the cover's real colours. "Reset to cover colour" sits next to it.
-                    Button("Theme colour", systemImage: "paintpalette") {
-                        showThemeColorPicker = true
-                    }
-                    if colorExtractor.colorOverride(for: albumCoverId) != nil {
-                        Button("Reset to cover colour", systemImage: "arrow.uturn.backward") {
-                            resetThemeColor()
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .foregroundStyle(headerTextColor)
-                        .loBitHeroButton(size: 34)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("More options")
+                .accessibilityLabel("Back")
             }
         }
         .loBitFullScreenCover(isPresented: $isCoverExpanded) {
             ExpandedCoverOverlay(
                 coverArtId: albumCoverId,
                 title: displayTitle(viewModel),
-                backgroundColor: bodyColor,
-                contentColor: headerTextColor,
+                backgroundColor: Color(pixelHex: palette.bg),
+                contentColor: text,
                 initialImage: effectiveInitialImage,
                 onClose: { isCoverExpanded = false }
             )
@@ -355,7 +286,7 @@ struct AlbumDetailView: View {
         #if os(iOS)
         .environment(swipeGroup)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(theme.isThemed ? (theme.isLight ? .light : .dark) : nil, for: .navigationBar)
+        .tint(Color(pixelHex: palette.accent))
         #endif
         // Keyed on connectivity so the list re-loads from the right source when
         // NWPathMonitor flips isOnline — same pattern as AlbumDetailMacOS and
@@ -383,6 +314,9 @@ struct AlbumDetailView: View {
             }
 
             await loadDominantColor(coverArtId: artId)
+        }
+        .onAppear {
+            isAlbumPinned = container?.pinService.isPinned(itemType: .album, itemId: albumId) == true
         }
         .loBitZoomTransition(sourceID: zoomSourceId, in: zoomNamespace)
     }
@@ -446,183 +380,377 @@ struct AlbumDetailView: View {
         return name
     }
 
+    private func albumMetaText(vm: AlbumDetailViewModel, songs: [DisplayableSong]) -> String {
+        var parts: [String] = []
+        if let year = vm.year {
+            parts.append(String(year))
+        }
+        let count = songs.count
+        if count > 0 {
+            parts.append(String(localized: "\(count) tracks"))
+        }
+        let duration: TimeInterval = songs.reduce(0) { $0 + $1.duration }
+        if duration > 0 {
+            parts.append(duration.wrappedCompactLabel())
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private func albumHeader(vm: AlbumDetailViewModel?, songs: [DisplayableSong]) -> some View {
-        return ImmersiveCoverHero(
-            coverArtId: vm?.coverArtId ?? coverArtId ?? albumId,
-            coverImage: effectiveInitialImage,
-            theme: theme,
-            heroHeight: heroHeight,
-            contentBelow: true,
-            onCoverTap: { expandCover() },
-            zoomSourceID: coverZoomID,
-            zoomNamespace: coverZoom
-        ) {
-            VStack(spacing: LoBitSpacing.l) {
-                VStack(spacing: 0) {
-                    Text(displayTitle(vm))
-                    .font(.system(.title, design: .rounded, weight: .semibold))
-                    .foregroundStyle(headerTextColor)
-                    .multilineTextAlignment(.center)
-                    .padding(.bottom, LoBitSpacing.xs)
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+        let dim = Color(pixelHex: palette.dim)
+
+        return VStack(spacing: 0) {
+            Button {
+                expandCover()
+            } label: {
+                PixelCoverArt(coverArtId: vm?.coverArtId ?? coverArtId ?? albumId, tier: .grid)
+                    .frame(width: 240, height: 240)
+                    .pixelBrackets()
+                    .loBitMatchedTransitionSource(id: coverZoomID, in: coverZoom)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Album cover")
+            .padding(.top, 8)
+
+            PixelBigTitle(verbatim: displayTitle(vm))
+                .padding(.horizontal, LoBitSpacing.l)
+
+            Group {
                 if vm == nil {
                     SkeletonBlock(width: 140, height: 18, cornerRadius: 4)
-                        .padding(.bottom, LoBitSpacing.s)
                 } else if let artist = vm?.artistName {
                     if let artistId = vm?.artistId, vm?.isOffline != true {
                         NavigationLink(value: HomeDestination.artist(ArtistID3(id: artistId, name: artist))) {
                             Text(artist)
-                                .font(.callout.weight(.semibold))
-                                .foregroundStyle(headerSecondaryColor)
+                                .pixelFont(.body)
+                                .foregroundStyle(accent)
+                                .underline()
+                                .lineLimit(1)
                         }
                         .buttonStyle(.plain)
-                        .padding(.bottom, LoBitSpacing.s)
                     } else {
                         Text(artist)
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(headerSecondaryColor)
-                            .padding(.bottom, LoBitSpacing.s)
-                    }
-                }
-                if vm == nil {
-                    SkeletonBlock(width: 100, height: 14, cornerRadius: 4)
-                } else if let vm {
-                    HStack(spacing: LoBitSpacing.s) {
-                        if let year = vm.year { Text(String(year)) }
-                        if let genre = vm.genre { Text("·"); Text(genre) }
-                        if let format = songs.first?.audioFormat {
-                            Text("·")
-                            Image(systemName: "waveform")
-                                .font(.system(size: 9, weight: .semibold))
-                            Text(format.uppercased())
-                        }
-                    }
-                    .font(.loBitCaption)
-                    .foregroundStyle(headerSecondaryColor.opacity(0.8))
-                }
-            }
-            .padding(.horizontal, LoBitSpacing.l)
-
-            HStack(spacing: LoBitSpacing.m) {
-                Button {
-                    HapticFeedback.medium.trigger()
-                    Task {
-                        guard !songs.isEmpty else { return }
-                        try? await container?.playerService.playShuffled(tracks: songs)
-                    }
-                } label: {
-                    Image(systemName: "shuffle")
-                        .font(.loBitCellTitle)
-                        .foregroundStyle(headerTextColor)
-                        .loBitGlassButton(size: 44)
-                }
-                .disabled(songs.isEmpty)
-                .opacity(vm == nil ? 0.4 : 1)
-
-                PlayButton(action: {
-                    Task {
-                        guard !songs.isEmpty else { return }
-                        try? await container?.playerService.play(tracks: songs, startIndex: 0)
-                    }
-                }, isDisabled: songs.isEmpty || (mode == .full && vm?.isDownloadingAlbum == true), accentColor: heroButtonVariant.background, labelColor: heroButtonVariant.foreground)
-                .frame(maxWidth: 220)
-
-                if mode == .downloadedOnly {
-                    let activeServerId = container?.serverState.activeServer?.id
-                    Button {
-                        guard let activeServerId else { return }
-                        HapticFeedback.heavy.trigger()
-                        let tracks = downloadedAlbumTracks
-                        Task {
-                            for track in tracks {
-                                try? await container?.downloadService.remove(songId: track.songId, serverId: activeServerId)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.loBitCellTitle)
-                            .foregroundStyle(headerTextColor)
-                            .loBitGlassButton(size: 44)
-                    }
-                    .disabled(activeServerId == nil)
-                } else if vm?.isOffline != true {
-                    if let vm {
-                        if vm.isDownloadingAlbum {
-                            Button { Task { await vm.cancelAlbumDownload() } } label: {
-                                Image(systemName: "xmark")
-                                    .font(.loBitCellTitle)
-                                    .foregroundStyle(headerTextColor)
-                                    .loBitGlassButton(size: 44)
-                            }
-                        } else {
-                            switch downloadState(for: vm) {
-                            case .notDownloaded:
-                                Button { Task { await vm.downloadAlbum() } } label: {
-                                    Image(systemName: "arrow.down.circle")
-                                        .font(.loBitCellTitle)
-                                        .foregroundStyle(headerTextColor)
-                                        .loBitGlassButton(size: 44)
-                                }
-                                .disabled(vm.songs.isEmpty)
-                            case .partiallyDownloaded:
-                                Button { Task { await vm.downloadMissingTracks() } } label: {
-                                    Image(systemName: "arrow.down.circle.dotted")
-                                        .font(.loBitCellTitle)
-                                        .foregroundStyle(headerTextColor)
-                                        .loBitGlassButton(size: 44)
-                                }
-                            case .fullyDownloaded:
-                                Button {
-                                    HapticFeedback.heavy.trigger()
-                                    showDeleteAlert = true
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(.loBitCellTitle)
-                                        .foregroundStyle(headerTextColor)
-                                        .loBitGlassButton(size: 44)
-                                }
-                            }
-                        }
-                    } else {
-                        Button { } label: {
-                            Image(systemName: "arrow.down.circle")
-                                .font(.loBitCellTitle)
-                                .foregroundStyle(headerTextColor)
-                                .loBitGlassButton(size: 44)
-                        }
-                        .disabled(true)
-                        .opacity(0.4)
+                            .pixelFont(.body)
+                            .foregroundStyle(accent)
+                            .lineLimit(1)
                     }
                 }
             }
-            .buttonStyle(.borderless)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, LoBitSpacing.l)
+
+            if vm == nil {
+                SkeletonBlock(width: 100, height: 14, cornerRadius: 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, LoBitSpacing.l)
+                    .padding(.top, 6)
+            } else if let vm {
+                let meta = albumMetaText(vm: vm, songs: songs)
+                if !meta.isEmpty {
+                    Text(verbatim: meta)
+                        .pixelFont(.label)
+                        .foregroundStyle(dim)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, LoBitSpacing.l)
+                        .padding(.top, 6)
+                }
+            }
+
+            actionsRow(songs: songs, vm: vm)
 
             if mode == .full, let vm, vm.isDownloadingAlbum {
-                let total = vm.songs.count
-                let downloaded = downloadedCount
-                VStack(spacing: LoBitSpacing.xs) {
-                    if downloaded == 0 {
-                        HStack(spacing: LoBitSpacing.s) {
-                            ProgressView().scaleEffect(0.8)
-                            Text("Starting download…")
-                                .font(.loBitCaption)
-                                .foregroundStyle(headerSecondaryColor)
-                        }
-                    } else {
-                        ProgressView(value: Double(downloaded), total: Double(max(total, 1)))
-                            .progressViewStyle(.linear)
-                            .tint(LoBitColors.accentForeground(on: dominantColor))
-                            .frame(maxWidth: 280)
-                        Text("Downloading \(downloaded)/\(total) tracks")
-                            .font(.loBitCaption)
-                            .foregroundStyle(headerSecondaryColor)
-                    }
-                }
-                .frame(minHeight: 44)
-            }
+                downloadProgress(vm: vm)
+                    .padding(.horizontal, LoBitSpacing.l)
+                    .padding(.top, 8)
+                    .frame(minHeight: 44)
             }
         }
     }
+
+    private func downloadProgress(vm: AlbumDetailViewModel) -> some View {
+        let palette = ThemeStore.shared.palette
+        let total = vm.songs.count
+        let downloaded = downloadedCount
+        let fraction = total > 0 ? Double(downloaded) / Double(total) : 0
+
+        return VStack(spacing: LoBitSpacing.xs) {
+            PixelSegmentBar(value: fraction, segments: 20, height: 16)
+            Text("Downloading \(downloaded)/\(total) tracks")
+                .pixelFont(.label)
+                .foregroundStyle(Color(pixelHex: palette.dim))
+        }
+    }
+
+    // MARK: - Actions
+
+    private func actionsRow(songs: [DisplayableSong], vm: AlbumDetailViewModel?) -> some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                playButton(songs: songs, vm: vm)
+                shuffleButton(songs: songs, vm: vm)
+                actionIcons(songs: songs, vm: vm, text: text, accent2: accent2)
+                Spacer(minLength: 0)
+            }
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    playButton(songs: songs, vm: vm)
+                    shuffleButton(songs: songs, vm: vm)
+                }
+                actionIcons(songs: songs, vm: vm, text: text, accent2: accent2)
+            }
+        }
+        .padding(.horizontal, LoBitSpacing.l)
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+    }
+
+    private func playButton(songs: [DisplayableSong], vm: AlbumDetailViewModel?) -> some View {
+        Button {
+            HapticFeedback.medium.trigger()
+            Task {
+                guard !songs.isEmpty else { return }
+                try? await container?.playerService.play(tracks: songs, startIndex: 0)
+            }
+        } label: {
+            Text("Play")
+        }
+        .buttonStyle(.pixel)
+        .disabled(songs.isEmpty || (mode == .full && vm?.isDownloadingAlbum == true))
+    }
+
+    private func shuffleButton(songs: [DisplayableSong], vm: AlbumDetailViewModel?) -> some View {
+        Button {
+            HapticFeedback.medium.trigger()
+            Task {
+                guard !songs.isEmpty else { return }
+                try? await container?.playerService.playShuffled(tracks: songs)
+            }
+        } label: {
+            Text("Shuffle")
+        }
+        .buttonStyle(.pixelSecondary)
+        .disabled(songs.isEmpty)
+        .opacity(vm == nil ? 0.4 : 1)
+    }
+
+    private func actionIcons(songs: [DisplayableSong], vm: AlbumDetailViewModel?, text: Color, accent2: Color) -> some View {
+        HStack(spacing: 2) {
+            downloadActionButton(songs: songs, vm: vm, text: text)
+            favouriteButton(text: text, accent2: accent2)
+            pinButton(text: text, accent2: accent2)
+            moreMenu(text: text)
+        }
+    }
+
+    private func actionIcon(_ name: PixelIconName, color: Color) -> some View {
+        PixelIcon(name, size: 32, color: color)
+            .frame(width: 40, height: 40)
+            .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func downloadActionButton(songs: [DisplayableSong], vm: AlbumDetailViewModel?, text: Color) -> some View {
+        if mode == .downloadedOnly {
+            let activeServerId = container?.serverState.activeServer?.id
+            Button {
+                guard let activeServerId else { return }
+                HapticFeedback.heavy.trigger()
+                let tracks = downloadedAlbumTracks
+                Task {
+                    for track in tracks {
+                        try? await container?.downloadService.remove(songId: track.songId, serverId: activeServerId)
+                    }
+                }
+            } label: {
+                actionIcon(.downloadDone, color: text)
+            }
+            .buttonStyle(.plain)
+            .disabled(activeServerId == nil)
+            .opacity(activeServerId == nil ? 0.4 : 1)
+            .accessibilityLabel("Remove all downloads")
+        } else if vm?.isOffline != true {
+            if let vm {
+                if vm.isDownloadingAlbum {
+                    Button {
+                        Task { await vm.cancelAlbumDownload() }
+                    } label: {
+                        actionIcon(.close, color: text)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Cancel download")
+                } else {
+                    switch downloadState(for: vm) {
+                    case .notDownloaded:
+                        Button {
+                            pendingDownloadRequest = .album
+                        } label: {
+                            actionIcon(.download, color: text)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(vm.songs.isEmpty)
+                        .opacity(vm.songs.isEmpty ? 0.4 : 1)
+                        .accessibilityLabel("Download album")
+                    case .partiallyDownloaded:
+                        Button {
+                            pendingDownloadRequest = .missing
+                        } label: {
+                            actionIcon(.download, color: text)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Download missing tracks")
+                    case .fullyDownloaded:
+                        Button {
+                            HapticFeedback.heavy.trigger()
+                            showDeleteAlert = true
+                        } label: {
+                            actionIcon(.downloadDone, color: text)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove downloaded album")
+                    }
+                }
+            } else {
+                Button { } label: {
+                    actionIcon(.download, color: text)
+                }
+                .buttonStyle(.plain)
+                .disabled(true)
+                .opacity(0.4)
+                .accessibilityLabel("Download album")
+            }
+        }
+    }
+
+    private func favouriteButton(text: Color, accent2: Color) -> some View {
+        Button {
+            HapticFeedback.light.trigger()
+            Task {
+                if isAlbumFavorite {
+                    try? await container?.favoritesService.unstar(itemType: .album, itemId: albumId)
+                } else {
+                    try? await container?.favoritesService.star(itemType: .album, itemId: albumId)
+                }
+            }
+        } label: {
+            actionIcon(.heart, color: isAlbumFavorite ? accent2 : text)
+                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isAlbumFavorite)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isOnline)
+        .opacity(isOnline ? 1 : 0.4)
+        .accessibilityLabel(isAlbumFavorite ? "Remove from Favorites" : "Add to Favorites")
+    }
+
+    private func pinButton(text: Color, accent2: Color) -> some View {
+        Button {
+            togglePin()
+        } label: {
+            actionIcon(.pin, color: isAlbumPinned ? accent2 : text)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isAlbumPinned ? "Unpin from Home" : "Pin to Home")
+    }
+
+    private func togglePin() {
+        if isAlbumPinned {
+            HapticFeedback.light.trigger()
+            container?.pinService.unpin(itemType: .album, itemId: albumId)
+            isAlbumPinned = false
+        } else {
+            guard let serverId = container?.serverState.activeServer?.id,
+                  let pinService = container?.pinService else { return }
+            do {
+                try pinService.pin(
+                    itemType: .album,
+                    itemId: albumId,
+                    displayName: displayTitle(viewModel),
+                    displaySubtitle: viewModel?.artistName ?? "",
+                    coverArtId: viewModel?.coverArtId ?? coverArtId,
+                    serverId: serverId
+                )
+                HapticFeedback.success.trigger()
+                container?.toastService.showConfirmation("Pinned to Home")
+                isAlbumPinned = true
+            } catch PinError.limitReached {
+                HapticFeedback.warning.trigger()
+                showPinLimitAlert = true
+            } catch {
+                Logger.pin.error("AlbumDetailView: pin failed — \(error)")
+            }
+        }
+    }
+
+    private func moreMenu(text: Color) -> some View {
+        Menu {
+            Button("Instant Mix", systemImage: instantMixSymbol) {
+                HapticFeedback.medium.trigger()
+                startInstantMix(from: .album(id: albumId), using: container)
+            }
+            .disabled(displaySongs().isEmpty || !isOnline)
+            Divider()
+            // A ColorPicker cannot live inside a Menu — menu content is limited to buttons and
+            // pickers — so this opens the system picker directly, over an undimmed screen so the
+            // eyedropper samples the cover's real colours. "Reset to cover colour" sits next to it.
+            Button("Theme colour", systemImage: "paintpalette") {
+                showThemeColorPicker = true
+            }
+            if colorExtractor.colorOverride(for: albumCoverId) != nil {
+                Button("Reset to cover colour", systemImage: "arrow.uturn.backward") {
+                    resetThemeColor()
+                }
+            }
+        } label: {
+            actionIcon(.more, color: text)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("More options")
+    }
+
+    // MARK: - Download format sheet
+
+    @ViewBuilder
+    private func downloadFormatSheet(for request: AlbumDownloadRequest) -> some View {
+        let initialFormat = container?.cacheSettings.downloadFormat ?? CacheSettings.defaultDownloadFormat
+        let sheet = PixelDownloadFormatSheet(
+            albumName: displayTitle(viewModel),
+            trackCount: displaySongs().count,
+            initialFormat: initialFormat
+        ) { format in
+            if let c = container {
+                c.cacheSettings.downloadFormat = format
+            }
+            guard let vm = viewModel else { return }
+            switch request {
+            case .album:
+                Task { await vm.downloadAlbum() }
+            case .missing:
+                Task { await vm.downloadMissingTracks() }
+            }
+        }
+        #if os(iOS)
+        sheet
+            .presentationDetents([.medium])
+        #else
+        sheet
+        #endif
+    }
+}
+
+// MARK: - Download request
+
+private nonisolated enum AlbumDownloadRequest: String, Identifiable, Sendable {
+    case album
+    case missing
+
+    var id: String { rawValue }
 }
 
 // MARK: - Download state
