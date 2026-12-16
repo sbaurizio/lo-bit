@@ -31,6 +31,10 @@ struct HomeView: View {
     @Namespace private var pinnedZoomNamespace
     @Namespace private var recentlyAddedZoomNamespace
     @Namespace private var playlistZoomNamespace
+    /// Bumped by the tab bar when Home is tapped again at its root: scroll back to the top.
+    var scrollToTopToken: Int = 0
+    private static let scrollTopID = "home.top"
+
     @State private var viewModel: HomeViewModel?
     @State private var showCreatePlaylist = false
     @State private var navigateToSettings = false
@@ -103,6 +107,17 @@ struct HomeView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            scrollContent
+                .onChange(of: scrollToTopToken) { _, _ in
+                    withAnimation(.easeOut(duration: 0.3)) {
+                        proxy.scrollTo(Self.scrollTopID, anchor: .top)
+                    }
+                }
+        }
+    }
+
+    private var scrollContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: sectionSpacing) {
                 #if os(iOS)
@@ -123,6 +138,7 @@ struct HomeView: View {
             .padding(.horizontal, LoBitSpacing.l)
             .padding(.top, LoBitSpacing.m)
             .padding(.bottom, LoBitSpacing.xl)
+            .id(Self.scrollTopID)
         }
         #if os(iOS)
         .pixelScreenBackground()

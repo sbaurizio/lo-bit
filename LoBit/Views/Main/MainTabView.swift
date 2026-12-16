@@ -12,6 +12,7 @@ struct MainTabView: View {
     @State private var searchText = ""
     @State private var searchPath = NavigationPath()
     @State private var homePath = NavigationPath()
+    @State private var homeScrollToTopToken = 0
     @State private var selectedTab: AppTab = .home
     @State private var showingFullPlayer = false
     @Namespace private var playerZoom
@@ -139,7 +140,14 @@ struct MainTabView: View {
             set: { tab in
                 switch tab {
                 case .home:
-                    if selectedTab == .home { homePath = NavigationPath() }
+                    if selectedTab == .home {
+                        // Re-tap: pop to the root, or scroll the root back to the top.
+                        if homePath.isEmpty {
+                            homeScrollToTopToken += 1
+                        } else {
+                            homePath = NavigationPath()
+                        }
+                    }
                     selectedTab = .home
                 case .discover:
                     selectedTab = .discover
@@ -156,7 +164,7 @@ struct MainTabView: View {
         TabView(selection: $selectedTab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 NavigationStack(path: $homePath) {
-                    HomeView()
+                    HomeView(scrollToTopToken: homeScrollToTopToken)
                 }
                 #if os(iOS)
                 .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
