@@ -24,9 +24,23 @@ private struct MiniPlayerBottomMargin: ViewModifier {
         container?.playerState.currentTrack != nil || container?.playerState.isLiveStream == true
     }
 
+    /// iPhone pixel bars (MainTabView): the 62-pt PixelTabBar plus its 4-pt bottom padding, and the 60-pt
+    /// PixelMiniPlayer with its 8-pt gap when a track is loaded, plus breathing room above them.
+    private static let pixelTabBarReserve: CGFloat = 62 + 4 + 12
+    private static let pixelMiniPlayerReserve: CGFloat = 60 + 8
+
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            // The pixel bars sit in a safeAreaInset on the TabView, which reserves no scroll space inside the
+            // tabs, so every scroll view reserves it here, on every iOS version.
+            content
+                .contentMargins(
+                    .bottom,
+                    Self.pixelTabBarReserve + (isMiniPlayerVisible ? Self.pixelMiniPlayerReserve : 0),
+                    for: .scrollContent
+                )
+        } else if #available(iOS 26.0, *) {
             if bleedsToBottom {
                 content
                     .contentMargins(.bottom, isMiniPlayerVisible ? LoBitSpacing.miniPlayerBottomMargin : 0, for: .scrollContent)
