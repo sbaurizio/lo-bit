@@ -53,8 +53,9 @@ struct PixelMiniPlayer: View {
         }()
 
         return PixelPanel(padding: 0) {
-            HStack(spacing: 10) {
-                // Only the avatar + text open the full player, so play/pause and next never trigger it.
+            HStack(spacing: 0) {
+                // Everything but play/pause and next opens the full player: this button fills the panel
+                // (margins included) up to the transport buttons, which keep their own taps.
                 Button {
                     showingFullPlayer = true
                 } label: {
@@ -62,6 +63,9 @@ struct PixelMiniPlayer: View {
                         annaAvatar
                         trackText(title: title, artist: artist, isAvailable: isAvailable, text: text, dim: dim)
                     }
+                    .padding(.leading, 8)
+                    .padding(.trailing, 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -70,14 +74,23 @@ struct PixelMiniPlayer: View {
                 if isAvailable && !isLiveStream {
                     nextButton(color: text)
                 }
+                Button {
+                    showingFullPlayer = true
+                } label: {
+                    Color.clear
+                        .frame(width: 8)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
             .frame(height: 60)
         }
         .overlay(alignment: .bottom) {
             progressLine(fraction: progress, accent: accent, track: track)
                 .padding(.horizontal, 2)
+                .allowsHitTesting(false)
         }
         .pixelBrackets()
         .offset(x: dragOffset)
@@ -163,7 +176,7 @@ struct PixelMiniPlayer: View {
             }
         } label: {
             PixelIcon(isPlaying ? .pause : .play, size: 32, color: color)
-                .frame(width: 36, height: 36)
+                .frame(width: 44, height: 60)
                 .contentShape(Rectangle())
                 .opacity(isAvailable ? 1 : 0.3)
         }
@@ -178,7 +191,7 @@ struct PixelMiniPlayer: View {
             Task { try? await container?.playerService.skipToNext() }
         } label: {
             PixelIcon(.next, size: 32, color: color)
-                .frame(width: 36, height: 36)
+                .frame(width: 44, height: 60)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
