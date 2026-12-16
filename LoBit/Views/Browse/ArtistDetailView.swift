@@ -47,6 +47,13 @@ struct ArtistDetailView: View {
     /// reveal downward from a fixed top instead of the whole block jumping. The hero itself has NO fixed
     /// height: the ZStack grows to fit the content, so the text is never height-constrained (no deadlock).
     private var heroContentTopInset: CGFloat { max(0, heroCoverHeight - heroCollapsedContentHeight) }
+    #if os(iOS)
+    /// Width of the pixel hero measured from the layout (the cover art is a full-width square).
+    @State private var pixelHeroWidth: CGFloat = 390
+    /// Height of the collapsed pixel hero content, measured while collapsed so expanding the bio
+    /// grows the hero downward while the cover art stays put.
+    @State private var pixelHeroCollapsedContentHeight: CGFloat = 280
+    #endif
 
     init(artist: ArtistID3) {
         self.artist = artist
@@ -90,6 +97,14 @@ struct ArtistDetailView: View {
     ]
 
     var body: some View {
+        #if os(iOS)
+        pixelBody
+        #else
+        legacyBody
+        #endif
+    }
+
+    private var legacyBody: some View {
         Group {
             if let vm = viewModel {
                 if let error = vm.error, vm.artist == nil {
@@ -946,3 +961,602 @@ struct OutOfLibraryArtistSheet: View {
         .buttonStyle(.plain)
     }
 }
+
+// MARK: - Pixel skin (iOS)
+
+#if os(iOS)
+extension ArtistDetailView {
+    var pixelBody: some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+
+        return Group {
+            if let vm = viewModel {
+                if let error = vm.error, vm.artist == nil {
+                    PixelArtistDetailEmptyState(
+                        icon: .info,
+                        title: "Unable to Load Artist",
+                        subtitle: LocalizedStringKey(error.displayMessage),
+                        action: error.retryAction { Task { await vm.load() } }
+                    )
+                } else {
+                    let albums = vm.artist?.album ?? []
+                    if albums.isEmpty {
+                        if vm.isOffline || !isOnline {
+                            PixelArtistDetailEmptyState(
+                                icon: .radioOff,
+                                title: "You're Offline",
+                                subtitle: "Nothing from this artist is downloaded. Download albums while online to browse them here."
+                            )
+                        } else {
+                            PixelArtistDetailEmptyState(
+                                icon: .album,
+                                title: "No Albums",
+                                subtitle: "This artist has no albums in the library."
+                            )
+                        }
+                    } else {
+                        pixelScrollContent(vm: vm, albums: albums)
+                    }
+                }
+            } else {
+                pixelSkeletonGrid
+            }
+        }
+        .pixelScreenBackground()
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .tint(text)
+        // Keyed on connectivity so going offline (or coming back) re-resolves the artist against the
+        // right source, as the album and playlist screens already do.
+        .task(id: container?.serverState.isOnline) {
+            guard let c = container else { return }
+            if viewModel == nil {
+                viewModel = ArtistDetailViewModel(
+                    artistId: artist.id,
+                    artistName: artist.name,
+                    libraryService: c.libraryService,
+                    downloadService: c.downloadService,
+                    recommendationService: c.recommendationService,
+                    imageResolver: c.externalArtistImageResolver,
+                    serverState: c.serverState
+                )
+            }
+            await viewModel?.load()
+            await viewModel?.loadTopSongs()
+            await viewModel?.loadLikedSongs()
+            await viewModel?.loadSimilarArtists()
+            await viewModel?.loadArtistInfo()
+        }
+        .loBitFullScreenCover(isPresented: $isCoverExpanded) {
+            ExpandedCoverOverlay(
+                coverArtId: heroCoverArtId,
+                title: artist.name,
+                backgroundColor: Color(pixelHex: palette.bg),
+                contentColor: text,
+                initialImage: nil,
+                onClose: { isCoverExpanded = false }
+            )
+            .loBitZoomTransition(sourceID: coverZoomID, in: coverZoom)
+        }
+        .sheet(item: $selectedOutOfLibraryArtist) { rec in
+            PixelArtistDetailOutOfLibrarySheet(
+                artist: rec,
+                imageURL: viewModel?.outOfLibraryArtistImages[rec.id] ?? nil,
+                providers: container?.externalProvidersStore.load() ?? []
+            )
+        }
+    }
+
+    private func pixelScrollContent(vm: ArtistDetailViewModel, albums: [AlbumID3]) -> some View {
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                pixelHero(vm: vm, albums: albums)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    // Hidden offline: downloads carry no release year, so "Latest" would be
+                    // an arbitrary pick.
+                    if !vm.isOffline, let featured = latestRelease(vm) {
+                        pixelFeaturedReleaseSection(featured)
+                    }
+                    if vm.isLoadingTopSongs {
+                        pixelTopSongsSkeleton
+                    } else if !vm.topSongs.isEmpty {
+                        pixelTopSongsSection(vm: vm)
+                    }
+                    // Both forms of the liked tracks occupy the SAME slot: few of them list
+                    // inline, enough of them collapse into the best-of card. Crossing the
+                    // threshold swaps the content in place instead of moving the discography.
+                    let liked = likedSongs(vm)
+                    if vm.isLoadingLikedSongs {
+                        pixelLikedSongsSkeleton
+                    } else if liked.count >= ArtistBestOf.minimumSongs {
+                        pixelBestOfSection(liked)
+                    } else if !liked.isEmpty {
+                        pixelLikedSongsSection(liked)
+                    }
+                    pixelAlbumsSection(albums)
+                    if vm.isLoadingSimilarArtists || !vm.similarArtists.isEmpty {
+                        pixelSimilarArtistsSection(vm: vm)
+                    }
+                }
+                .padding(.horizontal, LoBitSpacing.l)
+                .padding(.bottom, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .ignoresSafeArea(.container, edges: .top)
+        .loBitHideTopScrollEdgeEffect()
+        .miniPlayerBottomMargin()
+        .refreshable {
+            await vm.load()
+            await vm.loadLikedSongs()
+        }
+    }
+
+    // MARK: Pixel hero
+
+    /// Pixel hero (prototype `.hero`): square pixelated artist art, shade gradient, name, album
+    /// count, biography, and the Instant Mix / Play / Favorite actions. The art keeps its size
+    /// when the biography expands: the hero grows downward while the content top stays put.
+    private func pixelHero(vm: ArtistDetailViewModel, albums: [AlbumID3]) -> some View {
+        let palette = ThemeStore.shared.palette
+        let background = Color(pixelHex: palette.bg)
+        let measuredWidth = pixelHeroWidth > 0 ? pixelHeroWidth : 390
+        let coverSide = min(measuredWidth, 460)
+        let topInset = max(88, coverSide - pixelHeroCollapsedContentHeight)
+
+        return ZStack(alignment: .top) {
+            Button {
+                expandCover()
+            } label: {
+                PixelCoverArt(coverArtId: heroCoverArtId, tier: .grid)
+                    .frame(width: coverSide, height: coverSide)
+                    .overlay {
+                        LinearGradient(
+                            stops: [
+                                .init(color: background.opacity(0.20), location: 0.00),
+                                .init(color: background.opacity(0.38), location: 0.30),
+                                .init(color: background.opacity(0.85), location: 0.58),
+                                .init(color: background.opacity(0.96), location: 0.80),
+                                .init(color: background, location: 1.00)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .allowsHitTesting(false)
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Artist photo")
+            .loBitMatchedTransitionSource(id: coverZoomID, in: coverZoom)
+
+            VStack(spacing: 0) {
+                Color.clear
+                    .frame(height: topInset)
+                    .allowsHitTesting(false)
+
+                pixelHeroContent(vm: vm, albums: albums)
+                    .padding(.horizontal, LoBitSpacing.l)
+                    .padding(.bottom, 18)
+                    .frame(maxWidth: .infinity)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        // Only track the collapsed baseline (drives the top inset). While expanded
+                        // the baseline is frozen, so the name/top of the bio never move.
+                        if !bioExpanded, height > 0 {
+                            pixelHeroCollapsedContentHeight = height
+                        }
+                    }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity)
+        .background(background)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+            if newWidth > 0, abs(newWidth - pixelHeroWidth) > 0.5 {
+                pixelHeroWidth = newWidth
+            }
+        }
+    }
+
+    private func pixelHeroContent(vm: ArtistDetailViewModel, albums: [AlbumID3]) -> some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        return VStack(spacing: 0) {
+            Text(artist.name)
+                .pixelFont(.title)
+                .foregroundStyle(text)
+                .multilineTextAlignment(.center)
+                .shadow(color: accent2, radius: 0, x: 2, y: 2)
+                .shadow(color: Color.black.opacity(0.5), radius: 0, x: 0, y: 2)
+
+            Text("\(albums.count) albums")
+                .pixelFont(.label)
+                .foregroundStyle(dim)
+                .shadow(color: Color.black.opacity(0.55), radius: 0, x: 1, y: 1)
+                .padding(.top, 2)
+
+            // Biography sits between the name and the Play disc, over the cover — a skeleton
+            // while it loads, then the bio fades in (or the area collapses if there is none).
+            if vm.isLoadingArtistInfo {
+                PixelArtistDetailBioSkeleton()
+                    .frame(maxWidth: 340)
+                    .padding(.top, 6)
+                    .padding(.bottom, 2)
+                    .transition(.opacity)
+            } else if let bio = vm.biography {
+                PixelArtistDetailBioView(
+                    bio: bio,
+                    lastFmURL: vm.lastFmURL,
+                    onExpandedChange: { bioExpanded = $0 }
+                )
+                .frame(maxWidth: 340)
+                .padding(.top, 6)
+                .padding(.bottom, 2)
+                .transition(.opacity)
+            }
+
+            HStack(spacing: 18) {
+                pixelMixButton(albums: albums, text: text)
+                pixelPlayButton(vm: vm, albums: albums)
+                pixelFavoriteButton(text: text, accent2: accent2)
+            }
+            .padding(.top, 10)
+        }
+        // Cross-fade the skeleton into the bio (and grow the hero) smoothly when it resolves.
+        .animation(.easeInOut(duration: 0.35), value: vm.isLoadingArtistInfo)
+    }
+
+    private func pixelMixButton(albums: [AlbumID3], text: Color) -> some View {
+        return Button {
+            guard !isGeneratingMix else { return }
+            Task {
+                isGeneratingMix = true
+                await runInstantMix(from: .artist(id: artist.id), using: container)
+                isGeneratingMix = false
+            }
+        } label: {
+            Group {
+                if isGeneratingMix {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(text)
+                } else {
+                    PixelIcon(.sparkles, size: 32, color: text)
+                }
+            }
+            .frame(width: 46, height: 46)
+            .pixelPanel(padding: 0)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isOnline || albums.isEmpty || isGeneratingMix)
+        .opacity((!isOnline || albums.isEmpty) ? 0.4 : 1)
+        .accessibilityLabel("Instant Mix")
+    }
+
+    private func pixelPlayButton(vm: ArtistDetailViewModel, albums: [AlbumID3]) -> some View {
+        let background = Color(pixelHex: ThemeStore.shared.palette.bg)
+
+        return Button {
+            Task { await playAll() }
+        } label: {
+            PixelIcon(.play, size: 34, color: background)
+        }
+        .buttonStyle(PixelArtistDetailHeroPlayButtonStyle())
+        .disabled(vm.isPlayLoading || albums.isEmpty)
+        .opacity((vm.isPlayLoading || albums.isEmpty) ? 0.4 : 1)
+        .accessibilityLabel("Play")
+    }
+
+    private func pixelFavoriteButton(text: Color, accent2: Color) -> some View {
+        return Button {
+            HapticFeedback.light.trigger()
+            Task {
+                if isArtistFavorite {
+                    try? await container?.favoritesService.unstar(itemType: .artist, itemId: artist.id)
+                } else {
+                    try? await container?.favoritesService.star(itemType: .artist, itemId: artist.id)
+                }
+            }
+        } label: {
+            PixelIcon(.star, size: 32, color: isArtistFavorite ? accent2 : text)
+                .frame(width: 46, height: 46)
+                .pixelPanel(padding: 0)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isOnline)
+        .opacity(isOnline ? 1 : 0.4)
+        .accessibilityLabel(isArtistFavorite ? "Remove from Favorites" : "Add to Favorites")
+    }
+
+    // MARK: Pixel sections
+
+    private func pixelFeaturedReleaseSection(_ album: AlbumID3) -> some View {
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Latest Release")
+            NavigationLink(value: HomeDestination.album(album)) {
+                PixelArtistDetailStripCard(
+                    coverArtId: album.coverArt ?? album.id,
+                    kicker: album.year.map { Text(verbatim: "\($0)") },
+                    title: Text(album.name),
+                    subtitle: Text("\(album.songCount) songs")
+                )
+            }
+            .buttonStyle(.plain)
+            .lazyCollectionContextMenu(
+                itemType: .album,
+                itemId: album.id,
+                displayName: album.name,
+                displaySubtitle: album.artist ?? "",
+                coverArtId: album.coverArt ?? album.id,
+                favoriteType: .album,
+                songLoader: { await albumTracks(album) }
+            )
+        }
+    }
+
+    private func pixelTopSongsSection(vm: ArtistDetailViewModel) -> some View {
+        let songs = Array(vm.topSongs.prefix(5))
+
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Top Songs")
+            VStack(spacing: 0) {
+                ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
+                    Button {
+                        Task { try? await container?.playerService.play(tracks: vm.topSongs, startIndex: index) }
+                    } label: {
+                        PixelArtistDetailTrackRow(song: song, isFavorite: false)
+                    }
+                    .buttonStyle(.plain)
+
+                    if index < songs.count - 1 {
+                        PixelDivider()
+                    }
+                }
+            }
+        }
+    }
+
+    private var pixelTopSongsSkeleton: some View {
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Top Songs")
+            VStack(spacing: 10) {
+                ForEach(0..<5, id: \.self) { _ in
+                    HStack(spacing: 10) {
+                        PixelArtistDetailSkeletonBlock(width: 44, height: 44)
+                        VStack(alignment: .leading, spacing: 6) {
+                            PixelArtistDetailSkeletonBlock(width: 180, height: 13)
+                            PixelArtistDetailSkeletonBlock(width: 120, height: 11)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .padding(.horizontal, 2)
+            .padding(.bottom, 4)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func pixelBestOfSection(_ songs: [DisplayableSong]) -> some View {
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Made For You")
+            NavigationLink(value: HomeDestination.artistBestOf(
+                artistId: artist.id,
+                artistName: artist.name,
+                coverArtId: viewModel?.artist?.coverArt ?? artist.coverArt
+            )) {
+                PixelArtistDetailStripCard(
+                    coverArtId: heroCoverArtId,
+                    kicker: Text("Playlist"),
+                    title: Text("The best of \(artist.name)"),
+                    subtitle: Text("\(songs.count) songs"),
+                    showsChevron: true
+                )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func pixelLikedSongsSection(_ songs: [DisplayableSong]) -> some View {
+        let accent = Color(pixelHex: ThemeStore.shared.palette.accent)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 4) {
+                PixelSectionHeader("Liked Songs")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    Task { try? await container?.playerService.playShuffled(tracks: songs) }
+                } label: {
+                    PixelIcon(.shuffle, size: 24, color: accent)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Shuffle liked songs")
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
+                    Button {
+                        Task { try? await container?.playerService.play(tracks: songs, startIndex: index) }
+                    } label: {
+                        PixelArtistDetailTrackRow(song: song, isFavorite: true)
+                    }
+                    .buttonStyle(.plain)
+
+                    if index < songs.count - 1 {
+                        PixelDivider()
+                    }
+                }
+            }
+        }
+    }
+
+    private var pixelLikedSongsSkeleton: some View {
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Liked Songs")
+            VStack(spacing: 10) {
+                ForEach(0..<3, id: \.self) { _ in
+                    HStack(spacing: 10) {
+                        PixelArtistDetailSkeletonBlock(width: 44, height: 44)
+                        VStack(alignment: .leading, spacing: 6) {
+                            PixelArtistDetailSkeletonBlock(width: 180, height: 13)
+                            PixelArtistDetailSkeletonBlock(width: 120, height: 11)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .padding(.horizontal, 2)
+            .padding(.bottom, 4)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var pixelAlbumColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 12)]
+    }
+
+    private var pixelAlbumHGridRows: [GridItem] {
+        [GridItem(.fixed(212), spacing: 12),
+         GridItem(.fixed(212), spacing: 12)]
+    }
+
+    private func pixelAlbumsSection(_ albums: [AlbumID3]) -> some View {
+        let accent = Color(pixelHex: ThemeStore.shared.palette.accent)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 4) {
+                PixelSectionHeader("Albums")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                PixelArtistDetailAlbumSortMenu(sort: $albumSort)
+                Button {
+                    artistAlbumsGrid.toggle()
+                } label: {
+                    PixelIcon(artistAlbumsGrid ? .listView : .gridView, size: 24, color: accent)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(artistAlbumsGrid ? "Horizontal view" : "Grid view")
+            }
+
+            if artistAlbumsGrid {
+                LazyVGrid(columns: pixelAlbumColumns, spacing: 16) {
+                    ForEach(albumSort.sorted(albums)) { album in
+                        pixelAlbumCell(album, grid: true)
+                    }
+                }
+                .padding(.bottom, 6)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHGrid(rows: pixelAlbumHGridRows, alignment: .top, spacing: 12) {
+                        ForEach(albumSort.sorted(albums)) { album in
+                            pixelAlbumCell(album, grid: false)
+                        }
+                    }
+                }
+                .padding(.bottom, 8)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pixelAlbumCell(_ album: AlbumID3, grid: Bool) -> some View {
+        NavigationLink(value: HomeDestination.album(album)) {
+            PixelArtistDetailAlbumCell(album: album, isGrid: grid)
+        }
+        .buttonStyle(.plain)
+        .lazyCollectionContextMenu(
+            itemType: .album,
+            itemId: album.id,
+            displayName: album.name,
+            displaySubtitle: album.artist ?? "",
+            coverArtId: album.coverArt ?? album.id,
+            favoriteType: .album,
+            songLoader: { await albumTracks(album) }
+        )
+    }
+
+    @ViewBuilder
+    private func pixelSimilarArtistsSection(vm: ArtistDetailViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Similar Artists")
+
+            if vm.isLoadingSimilarArtists {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(0..<8, id: \.self) { _ in
+                            VStack(spacing: 4) {
+                                PixelArtistDetailSkeletonBlock(width: 64, height: 64)
+                                    .clipShape(Circle())
+                                PixelArtistDetailSkeletonBlock(width: 72, height: 10)
+                            }
+                            .frame(width: 80)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.top, 2)
+                    .padding(.bottom, 6)
+                }
+                .allowsHitTesting(false)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(vm.similarArtists) { rec in
+                            Group {
+                                if rec.inLibrary {
+                                    NavigationLink(value: HomeDestination.artist(ArtistID3(id: rec.id, name: rec.name))) {
+                                        PixelArtistDetailSimilarCell(
+                                            recommendation: rec,
+                                            externalImageURL: vm.outOfLibraryArtistImages[rec.id] ?? nil,
+                                            onOutOfLibraryTap: { selectedOutOfLibraryArtist = rec }
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                } else {
+                                    PixelArtistDetailSimilarCell(
+                                        recommendation: rec,
+                                        externalImageURL: vm.outOfLibraryArtistImages[rec.id] ?? nil,
+                                        onOutOfLibraryTap: { selectedOutOfLibraryArtist = rec }
+                                    )
+                                }
+                            }
+                            .frame(width: 80)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.top, 2)
+                    .padding(.bottom, 6)
+                }
+            }
+        }
+    }
+
+    private var pixelSkeletonGrid: some View {
+        return ScrollView {
+            LazyVGrid(columns: pixelAlbumColumns, spacing: 16) {
+                ForEach(0..<6, id: \.self) { _ in
+                    VStack(alignment: .leading, spacing: 0) {
+                        PixelArtistDetailSkeletonBlock(square: true)
+                        PixelArtistDetailSkeletonBlock(height: 13)
+                            .padding(.top, 8)
+                        PixelArtistDetailSkeletonBlock(width: 96, height: 11)
+                            .padding(.top, 5)
+                            .opacity(0.7)
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .allowsHitTesting(false)
+    }
+}
+#endif

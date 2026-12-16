@@ -15,7 +15,222 @@ struct ArtistListView: View {
 
     private let gridColumns = [GridItem(.adaptive(minimum: 110, maximum: 150), spacing: LoBitSpacing.l)]
 
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+
     var body: some View {
+        #if os(iOS)
+        pixelBody
+        #else
+        legacyBody
+        #endif
+    }
+
+    #if os(iOS)
+    private var pixelBody: some View {
+        Group {
+            if let vm = viewModel {
+                pixelBrowseContent(vm)
+            } else {
+                PixelArtistListLoadingState()
+            }
+        }
+        .loBitContentWidth()
+        .navigationTitle("")
+        .navigationBarTitleDisplayModeInline()
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        .pixelScreenBackground()
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                HStack(spacing: 6) {
+                    PixelArtistListSortMenu(sort: $artistSort)
+                    PixelArtistListLayoutToggle(gridLayout: $gridLayout)
+                }
+            }
+        }
+        .task(id: container?.serverState.libraryLoadKey) {
+            guard let svc = container?.libraryService else { return }
+            if viewModel == nil { viewModel = ArtistListViewModel(libraryService: svc) }
+            guard container?.serverState.isOnline == true else { return }
+            await viewModel?.load()
+        }
+    }
+
+    @ViewBuilder
+    private func pixelBrowseContent(_ vm: ArtistListViewModel) -> some View {
+        if vm.isLoading && vm.indexes.isEmpty {
+            PixelArtistListLoadingState()
+        } else if container?.serverState.isOnline == false && vm.indexes.isEmpty {
+            if let serverId = container?.serverState.activeServer?.id {
+                OfflineBrowseContent(serverId: serverId)
+            } else {
+                pixelStateScreen {
+                    PixelArtistListEmptyState(
+                        systemImage: "wifi.slash",
+                        pixelIcon: .radioOff,
+                        title: "You're Offline",
+                        subtitle: "Connect to your server to browse artists."
+                    )
+                }
+            }
+        } else if let error = vm.error, vm.indexes.isEmpty {
+            pixelStateScreen {
+                PixelArtistListEmptyState(
+                    systemImage: "exclamationmark.triangle",
+                    pixelIcon: .info,
+                    title: "Unable to Load Artists",
+                    subtitle: LocalizedStringKey(error.displayMessage),
+                    action: error.retryAction { Task { await vm.load() } }
+                )
+            }
+        } else if vm.indexes.isEmpty {
+            pixelStateScreen {
+                PixelArtistListEmptyState(
+                    systemImage: "music.mic",
+                    pixelIcon: .mic,
+                    title: "No Artists",
+                    subtitle: "Your library appears to be empty."
+                )
+            }
+        } else if gridLayout {
+            pixelArtistsGrid(vm)
+        } else if artistSort == .name {
+            pixelIndexedList(vm)
+        } else {
+            pixelFlatList(vm)
+        }
+    }
+
+    private func pixelStateScreen<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                PixelBigTitle("Artists")
+                    .padding(.horizontal, 16)
+                content()
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .miniPlayerBottomMargin()
+    }
+
+    /// Alphabetical indexed list with letter headers + A–Z jump bar (Name sort, list mode).
+    private func pixelIndexedList(_ vm: ArtistListViewModel) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    PixelBigTitle("Artists")
+                    PixelArtistListPanel {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(vm.indexes.enumerated()), id: \.element.name) { groupIndex, index in
+                                if groupIndex > 0 {
+                                    PixelDivider()
+                                }
+                                PixelArtistListAlphaHeader(letter: index.name)
+                                    .id(index.name)
+                                ForEach(Array(index.artist.enumerated()), id: \.element.id) { rowIndex, artist in
+                                    if rowIndex > 0 {
+                                        PixelDivider()
+                                    }
+                                    NavigationLink(value: HomeDestination.artist(artist)) {
+                                        PixelArtistListRow(
+                                            name: artist.name,
+                                            coverArtId: artist.coverArt ?? artist.id,
+                                            albumCount: artist.albumCount
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
+            .refreshable { await vm.load() }
+            .miniPlayerBottomMargin()
+            .safeAreaInset(edge: .trailing, spacing: 0) {
+                if vm.indexes.count >= 5 {
+                    PixelAlphabetJumpBar(
+                        availableLetters: Set(vm.indexes.map(\.name)),
+                        onLetterTap: { letter in
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                proxy.scrollTo(letter, anchor: .top)
+                            }
+                        }
+                    )
+                    .padding(.trailing, 4)
+                }
+            }
+        }
+    }
+
+    /// Flat list in the chosen order (Album Count / Starred / Rating sort, list mode).
+    private func pixelFlatList(_ vm: ArtistListViewModel) -> some View {
+        let artists = artistSort.sorted(vm.indexes.flatMap(\.artist))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                PixelBigTitle("Artists")
+                PixelArtistListPanel {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(artists.enumerated()), id: \.element.id) { index, artist in
+                            if index > 0 {
+                                PixelDivider()
+                            }
+                            NavigationLink(value: HomeDestination.artist(artist)) {
+                                PixelArtistListRow(
+                                    name: artist.name,
+                                    coverArtId: artist.coverArt ?? artist.id,
+                                    albumCount: artist.albumCount
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+        }
+        .refreshable { await vm.load() }
+        .miniPlayerBottomMargin()
+    }
+
+    /// Grid of artist avatars in the chosen order.
+    private func pixelArtistsGrid(_ vm: ArtistListViewModel) -> some View {
+        let artists = artistSort.sorted(vm.indexes.flatMap(\.artist))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                PixelBigTitle("Artists")
+                LazyVGrid(columns: pixelGridColumns, spacing: 16) {
+                    ForEach(artists) { artist in
+                        NavigationLink(value: HomeDestination.artist(artist)) {
+                            PixelArtistListGridCard(artist: artist)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.bottom, 8)
+            }
+            .padding(.horizontal, 16)
+        }
+        .refreshable { await vm.load() }
+        .miniPlayerBottomMargin()
+    }
+
+    private var pixelGridColumns: [GridItem] {
+        if horizontalSizeClass == .regular {
+            return [GridItem(.adaptive(minimum: 110, maximum: 180), spacing: 16)]
+        }
+        return [
+            GridItem(.flexible(), spacing: 16),
+            GridItem(.flexible(), spacing: 16)
+        ]
+    }
+    #else
+    private var legacyBody: some View {
         Group {
             if let vm = viewModel {
                 browseContent(vm)
@@ -45,6 +260,7 @@ struct ArtistListView: View {
             await viewModel?.load()
         }
     }
+    #endif
 
     @ViewBuilder
     private func browseContent(_ vm: ArtistListViewModel) -> some View {
@@ -225,6 +441,68 @@ private struct OfflineBrowseContent: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        pixelBody
+        #else
+        legacyBody
+        #endif
+    }
+
+    #if os(iOS)
+    @ViewBuilder
+    private var pixelBody: some View {
+        if tracks.isEmpty {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    PixelBigTitle("Artists")
+                        .padding(.horizontal, 16)
+                    PixelArtistListEmptyState(
+                        systemImage: "wifi.slash",
+                        pixelIcon: .radioOff,
+                        title: "You're Offline",
+                        subtitle: "No downloaded music available. Download albums or playlists while online to listen offline."
+                    )
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .miniPlayerBottomMargin()
+        } else {
+            let items = artistSummaries
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    PixelBigTitle("Artists")
+                    PixelSectionHeader("Downloaded Artists")
+                    PixelArtistListPanel {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { index, artist in
+                                if index > 0 {
+                                    PixelDivider()
+                                }
+                                // With an artist id the real artist screen can rebuild itself from downloads —
+                                // covers, album grid, working Play. Without one, the flat album list is all we can offer.
+                                NavigationLink(value: destination(for: artist)) {
+                                    PixelArtistListRow(
+                                        name: artist.name,
+                                        coverArtId: artist.coverArtId ?? artist.id,
+                                        albumCount: artist.albums.count,
+                                        showsChevron: true,
+                                        squareCover: true
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
+            .miniPlayerBottomMargin()
+        }
+    }
+    #else
+    @ViewBuilder
+    private var legacyBody: some View {
         if tracks.isEmpty {
             EmptyStateView(
                 systemImage: "wifi.slash",
@@ -246,6 +524,7 @@ private struct OfflineBrowseContent: View {
             .listStyle(.plain)
         }
     }
+    #endif
 
     private func destination(for artist: OfflineArtistSummary) -> HomeDestination {
         guard let artistId = artist.artistId else { return .offlineArtist(artist) }
@@ -281,6 +560,46 @@ struct OfflineArtistAlbumsView: View {
     let artist: OfflineArtistSummary
 
     var body: some View {
+        #if os(iOS)
+        pixelBody
+        #else
+        legacyBody
+        #endif
+    }
+
+    #if os(iOS)
+    private var pixelBody: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                PixelBigTitle(verbatim: artist.name)
+                ForEach(Array(artist.albums.enumerated()), id: \.element.id) { index, album in
+                    if index > 0 {
+                        PixelDivider()
+                    }
+                    NavigationLink(value: HomeDestination.offlineAlbum(album)) {
+                        PixelArtistListAlbumRow(
+                            name: album.albumName,
+                            artist: album.artistName,
+                            coverArtId: album.coverArtId
+                        )
+                        .padding(.vertical, 10)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+        }
+        .miniPlayerBottomMargin()
+        .navigationTitle("")
+        .navigationBarTitleDisplayModeInline()
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        .pixelScreenBackground()
+        .loBitContentWidth()
+    }
+    #else
+    private var legacyBody: some View {
         List {
             ForEach(artist.albums) { album in
                 NavigationLink(value: HomeDestination.offlineAlbum(album)) {
@@ -299,4 +618,5 @@ struct OfflineArtistAlbumsView: View {
         .navigationBarTitleDisplayModeInline()
         .loBitContentWidth()
     }
+    #endif
 }

@@ -27,6 +27,12 @@ struct ArtistBestOfView: View {
     /// Unfiltered — the active server isn't known at init, so it's applied at read time (as PlaylistDetailView does).
     @Query private var downloadedTracks: [DownloadedTrack]
 
+    #if os(iOS)
+    @Environment(\.dismiss) private var dismiss
+    @State private var isDismissing = false
+    @State private var swipeGroup = SwipeRevealGroup()
+    #endif
+
     private let heroHeight: CGFloat = 420
 
     private var theme: PlaylistTheme { PlaylistTheme(dominantColor: dominantColor) }
@@ -51,6 +57,281 @@ struct ArtistBestOfView: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        pixelBody
+        #else
+        legacyBody
+        #endif
+    }
+
+    #if os(iOS)
+    // MARK: - Pixel layout
+
+    private var pixelBody: some View {
+        Group {
+            if let vm = viewModel, !vm.isLoading, songs.isEmpty {
+                if let error = vm.error {
+                    pixelEmptyState(
+                        systemImage: "exclamationmark.triangle",
+                        pixelIcon: .info,
+                        title: "Unable to Load Favorites",
+                        subtitle: LocalizedStringKey(error.displayMessage),
+                        action: error.retryAction { Task { await vm.load() } }
+                    )
+                } else {
+                    pixelEmptyState(
+                        systemImage: "star",
+                        pixelIcon: .star,
+                        title: "No Liked Songs",
+                        subtitle: "Songs you favorite from this artist will appear here."
+                    )
+                }
+            } else {
+                pixelTrackList
+            }
+        }
+        .loBitContentWidth()
+        .navigationTitle("")
+        .navigationBarTitleDisplayModeInline()
+        .navigationBarBackButtonHidden(true)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        .pixelScreenBackground()
+        .enableSwipeBack()
+        .environment(swipeGroup)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                pixelBackButton
+            }
+        }
+        .task { await loadBestOf() }
+        .task(id: effectiveCoverArtId) { await loadHeaderColor() }
+    }
+
+    private var pixelBackButton: some View {
+        let hi = Color(pixelHex: ThemeStore.shared.palette.hi)
+
+        return Button {
+            guard !isDismissing else { return }
+            isDismissing = true
+            dismiss()
+        } label: {
+            HStack(spacing: 4) {
+                PixelIcon(.chevronLeft, size: 24, color: hi)
+                if !artistName.isEmpty {
+                    Text(verbatim: artistName)
+                        .pixelFont(.body)
+                        .foregroundStyle(hi)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: 200, alignment: .leading)
+            .frame(height: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back")
+    }
+
+    private func pixelEmptyState(
+        systemImage: String,
+        pixelIcon: PixelIconName,
+        title: LocalizedStringKey,
+        subtitle: LocalizedStringKey,
+        action: EmptyStateView.Action? = nil
+    ) -> some View {
+        ScrollView {
+            PixelArtistListEmptyState(
+                systemImage: systemImage,
+                pixelIcon: pixelIcon,
+                title: title,
+                subtitle: subtitle,
+                action: action,
+                topPadding: 72
+            )
+        }
+        .miniPlayerBottomMargin()
+    }
+
+    private var pixelTrackList: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                pixelHero
+
+                if let serverId = container?.serverState.activeServer?.id {
+                    Color.clear
+                        .frame(height: 10)
+                    PixelArtistListSongRows(
+                        songs: songs,
+                        serverId: serverId,
+                        downloadingIds: viewModel?.downloadingIds ?? [],
+                        onTap: { index in play(from: index) },
+                        onDownload: { id in Task { await viewModel?.download(songIds: [id]) } },
+                        onRemoveDownload: { id in Task { await viewModel?.removeDownload(songId: id) } }
+                    )
+                    Color.clear
+                        .frame(height: 10)
+                }
+            }
+        }
+        .refreshable { await viewModel?.load() }
+        .ignoresSafeArea(.container, edges: .top)
+        .loBitHideTopScrollEdgeEffect()
+        .miniPlayerBottomMargin()
+    }
+
+    private var pixelHero: some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+        let bg = Color(pixelHex: palette.bg)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        return VStack(spacing: 0) {
+            Text("The best of \(artistName)")
+                .pixelFont(.title)
+                .foregroundStyle(text)
+                .multilineTextAlignment(.center)
+                .shadow(color: accent2, radius: 0, x: 2, y: 2)
+                .shadow(color: .black.opacity(0.5), radius: 0, x: 0, y: 2)
+
+            // Held back until the fetch resolves — the hero renders before it, and "0 songs" flashing
+            // under the title reads like an empty playlist.
+            if viewModel?.isLoading == false {
+                Text("\(songs.count) songs")
+                    .pixelFont(.label)
+                    .foregroundStyle(dim)
+                    .shadow(color: .black.opacity(0.6), radius: 0, x: 1, y: 1)
+                    .padding(.top, 2)
+            }
+
+            // Shuffle and download flank the Play disc so it stays centred, mirroring the artist hero.
+            HStack(spacing: 18) {
+                pixelShuffleButton(text: text)
+                pixelPlayButton
+                pixelDownloadButton(text: text, accent2: accent2)
+            }
+            .padding(.top, 10)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity)
+        .frame(minHeight: 350, alignment: .bottom)
+        .background {
+            ZStack(alignment: .top) {
+                bg
+
+                GeometryReader { geo in
+                    PixelArtistListCoverArt(coverArtId: effectiveCoverArtId, tier: .hero)
+                        .frame(width: geo.size.width, height: geo.size.width)
+                }
+
+                LinearGradient(
+                    stops: [
+                        .init(color: bg.opacity(0.20), location: 0.0),
+                        .init(color: bg.opacity(0.38), location: 0.30),
+                        .init(color: bg.opacity(0.85), location: 0.58),
+                        .init(color: bg.opacity(0.97), location: 0.80),
+                        .init(color: bg, location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .clipped()
+            .allowsHitTesting(false)
+        }
+        .clipped()
+    }
+
+    private func pixelShuffleButton(text: Color) -> some View {
+        Button {
+            Task { try? await container?.playerService.playShuffled(tracks: songs) }
+        } label: {
+            PixelPanel(padding: 0) {
+                PixelIcon(.shuffle, size: 32, color: text)
+                    .frame(width: 46, height: 46)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(songs.isEmpty)
+        .accessibilityLabel("Shuffle")
+    }
+
+    private var pixelPlayButton: some View {
+        let bg = Color(pixelHex: ThemeStore.shared.palette.bg)
+
+        return Button {
+            play(from: 0)
+        } label: {
+            PixelIcon(.play, size: 32, color: bg)
+        }
+        .buttonStyle(PixelArtistListPlayButtonStyle())
+        .disabled(songs.isEmpty)
+        .accessibilityLabel("Play")
+    }
+
+    /// Downloads every track of the list individually (no playlist record — see the view model). Turns into
+    /// a check once they're all on disk; per-track removal stays available from each row's context menu.
+    private func pixelDownloadButton(text: Color, accent2: Color) -> some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+        let isDownloading = viewModel?.isDownloadingAll == true
+        let isDisabled = songs.isEmpty || allDownloaded || isDownloading
+
+        return Button {
+            let ids = songs.map(\.id)
+            Task { await viewModel?.downloadAll(songIds: ids) }
+        } label: {
+            PixelPanel(padding: 0) {
+                Group {
+                    if isDownloading {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(accent)
+                    } else {
+                        PixelIcon(
+                            allDownloaded ? .downloadDone : .download,
+                            size: 24,
+                            color: allDownloaded ? accent2 : text
+                        )
+                    }
+                }
+                .frame(width: 46, height: 46)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.85 : 1)
+        .accessibilityLabel("Download")
+    }
+
+    private func loadBestOf() async {
+        guard let c = container else { return }
+        if viewModel == nil {
+            viewModel = ArtistBestOfViewModel(
+                artistId: artistId,
+                artistName: artistName,
+                libraryService: c.libraryService,
+                downloadService: c.downloadService,
+                serverState: c.serverState
+            )
+        }
+        await viewModel?.load()
+    }
+
+    private func loadHeaderColor() async {
+        let cached = colorExtractor.bottomStripColor(for: effectiveCoverArtId, image: nil)
+        if cached != .clear {
+            dominantColor = cached
+        } else if let image = await container?.artworkImageCache.load(coverArtId: effectiveCoverArtId) {
+            let color = colorExtractor.bottomStripColor(for: effectiveCoverArtId, image: image)
+            withAnimation(.easeIn(duration: 0.2)) { dominantColor = color }
+        }
+    }
+    #else
+    private var legacyBody: some View {
         Group {
             if let vm = viewModel, !vm.isLoading, songs.isEmpty {
                 if let error = vm.error {
@@ -100,6 +381,7 @@ struct ArtistBestOfView: View {
             }
         }
     }
+    #endif
 
     private var trackList: some View {
         List {
