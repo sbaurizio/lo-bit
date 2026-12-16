@@ -1,0 +1,257 @@
+// Lo-Bit — pixel-art music client for Subsonic/OpenSubsonic servers
+// Based on Cassette by Mathieu Dubart — https://github.com/CassetteLab/cassette
+// Licensed under the Mozilla Public License 2.0.
+// See LICENSE file in the project root for full license information.
+
+import CoreGraphics
+import SwiftData
+import SwiftUI
+
+/// Pilot panel on the left and cover, equalizer and telemetry column on the right.
+struct PixelMediaRow: View {
+    let playerState: PlayerState
+    let coverImage: CGImage?
+    let availableWidth: CGFloat
+
+    var body: some View {
+        let panelWidth = max(120, min(200, availableWidth - 154))
+        let isPlaying = playerState.playbackState == .playing
+
+        HStack(alignment: .top, spacing: 10) {
+            PixelPilotPanel(isPlaying: isPlaying, width: panelWidth)
+
+            VStack(spacing: 10) {
+                PixelatedImage(cgImage: coverImage)
+                    .frame(width: 144, height: 144)
+                    .overlay(HoloBand())
+                    .pixelBrackets()
+
+                PixelEqualizerPanel(isPlaying: isPlaying)
+                PixelStatusPanel(isPlaying: isPlaying)
+            }
+            .frame(width: 144)
+        }
+    }
+}
+
+private struct PixelPilotPanel: View {
+    let isPlaying: Bool
+    let width: CGFloat
+
+    var body: some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        PixelPanel(padding: 5) {
+            VStack(spacing: 4) {
+                HStack(spacing: 0) {
+                    Text(verbatim: "Anna")
+                        .pixelFont(.label)
+                        .foregroundStyle(accent)
+                        .textCase(.uppercase)
+                    Spacer(minLength: 0)
+                    Text(verbatim: isPlaying ? "●" : "○")
+                        .pixelFont(.label)
+                        .foregroundStyle(accent2)
+                }
+                .padding(.horizontal, 5)
+                .padding(.top, 3)
+
+                PilotPortrait(isActive: isPlaying)
+                    .frame(
+                        width: max(width - 10, 0),
+                        height: max(width - 10, 0) * 127.0 / 95.0
+                    )
+            }
+        }
+        .frame(width: width)
+    }
+}
+
+private struct PixelEqualizerPanel: View {
+    let isPlaying: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+
+    var body: some View {
+        let store = ThemeStore.shared
+        let accent = Color(pixelHex: store.palette.accent)
+        let live = isPlaying && !store.reduceMotion && !systemReduceMotion
+
+        PixelPanel(padding: 4) {
+            TimelineView(.periodic(from: .now, by: 0.25)) { timeline in
+                let tick = Int(timeline.date.timeIntervalSinceReferenceDate / 0.25)
+                HStack(alignment: .bottom, spacing: 2) {
+                    ForEach(0..<12, id: \.self) { index in
+                        let level = live
+                            ? 1 + ((index * 5 + tick * (index % 3 + 2)) % 7)
+                            : 1
+                        Rectangle()
+                            .fill(accent)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: CGFloat(min(20, 3 * level)))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 20, alignment: .bottom)
+            }
+        }
+        .frame(width: 144, height: 28)
+    }
+}
+
+private struct PixelStatusPanel: View {
+    let isPlaying: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+
+    var body: some View {
+        let store = ThemeStore.shared
+        let palette = store.palette
+        let dim = Color(pixelHex: palette.dim)
+        let text = Color(pixelHex: palette.text)
+        let accent2 = Color(pixelHex: palette.accent2)
+        let live = isPlaying && !store.reduceMotion && !systemReduceMotion
+
+        TimelineView(.periodic(from: .now, by: 0.25)) { timeline in
+            let tick = Int(timeline.date.timeIntervalSinceReferenceDate / 0.25)
+            let syncValue = live ? "\(94 + ((tick % 5) + 5) % 5)%" : "--"
+            let linkDot = isPlaying ? "●" : "○"
+
+            PixelPanel(padding: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "PILOT")
+                        .foregroundStyle(dim)
+                    Text(verbatim: "Anna")
+                        .foregroundStyle(text)
+                    HStack(spacing: 4) {
+                        Text(verbatim: "SYNC")
+                            .foregroundStyle(dim)
+                        Text(verbatim: syncValue)
+                            .foregroundStyle(accent2)
+                    }
+                    HStack(spacing: 4) {
+                        Text(verbatim: "LINK")
+                            .foregroundStyle(dim)
+                        Text(verbatim: linkDot)
+                            .foregroundStyle(accent2)
+                    }
+                }
+                .pixelFont(.label)
+                .textCase(.uppercase)
+                .lineSpacing(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+                .padding(.horizontal, 10)
+            }
+        }
+    }
+}
+
+/// Track title, artist, album and the favourite button (its own SwiftData query).
+struct PixelTrackBlock: View {
+    let playerState: PlayerState
+    let container: AppContainer?
+
+    var body: some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let accent = Color(pixelHex: palette.accent)
+        let accent2 = Color(pixelHex: palette.accent2)
+        let dim = Color(pixelHex: palette.dim)
+        let track = playerState.currentTrack
+        let trackId = track?.id ?? ""
+
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(playerState.isLiveStream ? (playerState.currentRadio?.name ?? "") : (track?.title ?? ""))
+                    .pixelFont(.title)
+                    .foregroundStyle(text)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .shadow(color: accent2, radius: 0, x: 2, y: 2)
+
+                if playerState.isLiveStream {
+                    Text(verbatim: "LIVE")
+                        .pixelFont(.body)
+                        .foregroundStyle(accent)
+                } else {
+                    if let artist = track?.artist, !artist.isEmpty {
+                        Text(artist)
+                            .pixelFont(.body)
+                            .foregroundStyle(accent)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    if let album = track?.albumName, !album.isEmpty {
+                        Text(album)
+                            .pixelFont(.label)
+                            .foregroundStyle(dim)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !playerState.isLiveStream {
+                PixelFavoriteButton(
+                    playerState: playerState,
+                    container: container,
+                    textColor: text,
+                    accent2Color: accent2
+                )
+                .id(trackId)
+            }
+        }
+    }
+}
+
+private struct PixelFavoriteButton: View {
+    let playerState: PlayerState
+    let container: AppContainer?
+    let textColor: Color
+    let accent2Color: Color
+
+    @Query private var favoriteMatches: [FavoriteRecord]
+
+    init(
+        playerState: PlayerState,
+        container: AppContainer?,
+        textColor: Color,
+        accent2Color: Color
+    ) {
+        self.playerState = playerState
+        self.container = container
+        self.textColor = textColor
+        self.accent2Color = accent2Color
+        let cid = "song:\(playerState.currentTrack?.id ?? "")"
+        _favoriteMatches = Query(filter: #Predicate<FavoriteRecord> { $0.id == cid })
+    }
+
+    private var isFavorite: Bool { !favoriteMatches.isEmpty }
+    private var isOnline: Bool { container?.serverState.isOnline == true }
+
+    var body: some View {
+        Button {
+            HapticFeedback.light.trigger()
+            let fav = isFavorite
+            let songId = playerState.currentTrack?.id ?? ""
+            Task {
+                if fav {
+                    try? await container?.favoritesService.unstar(itemType: .song, itemId: songId)
+                } else {
+                    try? await container?.favoritesService.star(itemType: .song, itemId: songId)
+                }
+            }
+        } label: {
+            PixelIcon(.heart, size: 32, color: isFavorite ? accent2Color : textColor)
+                .frame(width: 40, height: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isOnline)
+        .accessibilityLabel(isFavorite ? "Remove from Favorites" : "Add to Favorites")
+    }
+}

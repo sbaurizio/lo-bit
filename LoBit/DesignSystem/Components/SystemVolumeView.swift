@@ -132,3 +132,72 @@ private struct HiddenVolumeWriter: UIViewRepresentable {
     }
 }
 #endif
+
+#if os(iOS)
+/// Pixel-art volume bar for the pixel player. Same display/write protocol as `SystemVolumeView`:
+/// it displays the real system volume observed through KVO and writes only a user-posted value,
+/// through the hidden `MPVolumeView` writer.
+struct PixelSystemVolumeBar: View {
+    @State private var observer = SystemVolumeObserver()
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            PixelSegmentBar(
+                value: Double(observer.displayVolume),
+                segments: 16,
+                height: 10,
+                showsHead: false
+            )
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesture in
+                        guard width > 0 else { return }
+                        let fraction = max(0, min(1, gesture.location.x / width))
+                        observer.isEditing = true
+                        observer.displayVolume = Float(fraction)
+                        observer.userTarget = Float(fraction)
+                    }
+                    .onEnded { _ in
+                        observer.isEditing = false
+                    }
+            )
+        }
+        .frame(height: 10)
+        .background {
+            HiddenVolumeWriter(observer: observer)
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .accessibilityLabel("Volume")
+        .accessibilityValue("\(Int(observer.displayVolume * 100))%")
+        .accessibilityAdjustableAction { direction in
+            let step: Float = 1.0 / 16.0
+            switch direction {
+            case .increment:
+                let next = min(1, observer.displayVolume + step)
+                observer.displayVolume = next
+                observer.userTarget = next
+            case .decrement:
+                let next = max(0, observer.displayVolume - step)
+                observer.displayVolume = next
+                observer.userTarget = next
+            @unknown default:
+                break
+            }
+        }
+        .task {
+            observer.refreshFromSystem()
+        }
+    }
+}
+#else
+struct PixelSystemVolumeBar: View {
+    var body: some View {
+        EmptyView()
+    }
+}
+#endif

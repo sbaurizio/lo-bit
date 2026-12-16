@@ -48,7 +48,7 @@ struct MainTabView: View {
                     }
                 }
                 .fullScreenCover(isPresented: $showingFullPlayer) {
-                    FullPlayerView()
+                    PixelPlayerView()
                         .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
                 }
         } else {
@@ -77,7 +77,7 @@ struct MainTabView: View {
                     }
                 }
                 .fullScreenCover(isPresented: $showingFullPlayer) {
-                    FullPlayerView()
+                    PixelPlayerView()
                         .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
                 }
         }

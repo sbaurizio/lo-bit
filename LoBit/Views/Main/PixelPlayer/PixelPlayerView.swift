@@ -1,0 +1,375 @@
+// Lo-Bit — pixel-art music client for Subsonic/OpenSubsonic servers
+// Based on Cassette by Mathieu Dubart — https://github.com/CassetteLab/cassette
+// Licensed under the Mozilla Public License 2.0.
+// See LICENSE file in the project root for full license information.
+
+import CoreGraphics
+import SwiftUI
+#if canImport(UIKit)
+import AVKit
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+/// Pixel-art full player (prototype 02, style C) with the pilot Anna.
+struct PixelPlayerView: View {
+    @Environment(\.appContainer) private var container
+    @Environment(\.dismiss) private var dismiss
+    @Environment(ArtworkImageCache.self) private var artworkImageCache
+
+    @State private var lyricsViewModel: LyricsViewModel?
+    @State private var showLyrics = false
+    @State private var showQueue = false
+    @State private var showAlbumSheet = false
+    @State private var songToAddToPlaylist: DisplayableSong?
+    @State private var coverImage: CGImage?
+
+    var body: some View {
+        if let playerState = container?.playerState {
+            content(playerState)
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ playerState: PlayerState) -> some View {
+        let palette = ThemeStore.shared.palette
+        let coverArtId: String = playerState.isLiveStream
+            ? (playerState.currentRadio?.coverArt ?? "")
+            : (playerState.currentTrack?.coverArtId ?? playerState.currentTrack?.id ?? "")
+
+        ZStack {
+            PixelGridBackground()
+
+            GeometryReader { geometry in
+                let contentWidth = geometry.size.width - 32
+                VStack(spacing: 0) {
+                    header(playerState)
+                        .padding(.horizontal, 16)
+
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            PixelMediaRow(
+                                playerState: playerState,
+                                coverImage: coverImage,
+                                availableWidth: contentWidth
+                            )
+                            .padding(.top, 8)
+
+                            PixelTrackBlock(playerState: playerState, container: container)
+                                .padding(.top, 14)
+
+                            if !playerState.isLiveStream {
+                                PixelScrubberSection(
+                                    playerState: playerState,
+                                    playerService: container?.playerService
+                                )
+                                .padding(.top, 14)
+                            }
+
+                            PixelPlaybackControls(
+                                playerState: playerState,
+                                playerService: container?.playerService
+                            )
+                            .padding(.top, 14)
+
+                            #if canImport(UIKit)
+                            HStack(spacing: 10) {
+                                PixelIcon(.speaker, size: 24, color: Color(pixelHex: palette.dim))
+                                PixelSystemVolumeBar()
+                            }
+                            .padding(.top, 14)
+                            #endif
+
+                            Spacer(minLength: 12)
+
+                            actionsRow(playerState)
+                                .padding(.bottom, 16)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: max(geometry.size.height - 56, 0), alignment: .top)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.hidden)
+                }
+            }
+        }
+        .pixelScanlines()
+        .environment(\.colorScheme, .dark)
+        .task(id: coverArtId) {
+            await loadCover(coverArtId)
+        }
+        .task(id: playerState.currentTrack?.id) {
+            await reloadLyrics(for: playerState)
+        }
+        .sheet(isPresented: $showLyrics) {
+            if let lyricsViewModel {
+                LyricsView(viewModel: lyricsViewModel)
+            }
+        }
+        .sheet(isPresented: $showQueue) {
+            NavigationStack {
+                InlineQueueList(
+                    playerState: playerState,
+                    contentColor: Color(pixelHex: palette.text),
+                    secondaryContentColor: Color(pixelHex: palette.dim)
+                )
+                .navigationTitle("Queue")
+            }
+            .background(Color(pixelHex: palette.bg).ignoresSafeArea())
+        }
+        .sheet(isPresented: $showAlbumSheet) {
+            if let track = playerState.currentTrack,
+               let albumId = track.albumId,
+               let albumName = track.albumName {
+                #if os(macOS)
+                AlbumDetailMacOS(albumId: albumId, albumName: albumName, coverArtId: track.coverArtId)
+                #else
+                NavigationStack {
+                    AlbumDetailView(albumId: albumId, albumName: albumName, coverArtId: track.coverArtId)
+                }
+                #endif
+            }
+        }
+        .sheet(item: $songToAddToPlaylist) { song in
+            AddToPlaylistSheet(song: song)
+                .environment(artworkImageCache)
+        }
+    }
+
+    // MARK: - Header
+
+    private func header(_ playerState: PlayerState) -> some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+        let accent = Color(pixelHex: palette.accent)
+
+        return HStack(spacing: 0) {
+            Button {
+                dismiss()
+            } label: {
+                PixelIcon(.chevronDown, size: 32, color: text)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+
+            VStack(spacing: 2) {
+                Text("Now Playing")
+                    .pixelFont(.label)
+                    .foregroundStyle(dim)
+                    .textCase(.uppercase)
+                HStack(spacing: 6) {
+                    MechaBadge(size: 24)
+                    Text(verbatim: "UNIT LB-01")
+                        .pixelFont(.label)
+                        .foregroundStyle(accent)
+                }
+            }
+            .frame(maxWidth: .infinity)
+
+            Menu {
+                menuItems(playerState)
+            } label: {
+                PixelIcon(.more, size: 32, color: text)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("More options")
+        }
+        .frame(height: 56)
+    }
+
+    @ViewBuilder
+    private func menuItems(_ playerState: PlayerState) -> some View {
+        let isOnline = container?.serverState.isOnline == true
+        if !playerState.isLiveStream {
+            Button("Go to Album", systemImage: "square.stack") {
+                guard playerState.currentTrack?.albumId != nil else { return }
+                showAlbumSheet = true
+            }
+            .disabled(playerState.currentTrack?.albumId == nil || !isOnline)
+            Button("Go to Artist", systemImage: "music.mic") {
+                goToArtist(playerState)
+            }
+            .disabled(playerState.currentTrack?.artist == nil || !isOnline)
+            Divider()
+            Button("Add to Playlist...", systemImage: "music.note.list") {
+                songToAddToPlaylist = playerState.currentTrack
+            }
+            .disabled(!isOnline || playerState.currentTrack == nil)
+            Divider()
+            if let track = playerState.currentTrack {
+                SongShareButton(song: track)
+                Divider()
+            }
+            Button("Instant Mix", systemImage: instantMixSymbol) {
+                guard let track = playerState.currentTrack else { return }
+                startInstantMix(from: .song(id: track.id), using: container, startingWith: track)
+            }
+            .disabled(!isOnline || playerState.currentTrack == nil)
+            Divider()
+        }
+        Button {
+            Task { await SmartShuffleControl.toggle(container) }
+        } label: {
+            Label(
+                playerState.isSmartShuffleActive ? "Exit Smart Shuffle" : "Smart Shuffle",
+                systemImage: playerState.isSmartShuffleActive ? "sparkles" : "shuffle.circle"
+            )
+        }
+    }
+
+    private func goToArtist(_ playerState: PlayerState) {
+        guard let track = playerState.currentTrack else { return }
+        if track.artistId != nil {
+            postNavigateToArtist(track: track)
+            return
+        }
+        guard let name = track.artist else { return }
+        Task {
+            guard let c = container,
+                  let result = try? await c.libraryService.search(name),
+                  let found = result.artist?.first else { return }
+            postNavigateToArtist(artistId: found.id, artistName: found.name, coverArtId: found.coverArt)
+        }
+    }
+
+    // MARK: - Bottom actions
+
+    private func actionsRow(_ playerState: PlayerState) -> some View {
+        let palette = ThemeStore.shared.palette
+        let dim = Color(pixelHex: palette.dim)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        return HStack(spacing: 0) {
+            Button {
+                showLyrics = true
+            } label: {
+                PixelActionColumn(
+                    icon: .lyrics,
+                    title: "Lyrics",
+                    color: showLyrics ? accent2 : dim
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(playerState.isLiveStream || lyricsViewModel == nil)
+            .accessibilityLabel("Lyrics")
+
+            Spacer(minLength: 0)
+
+            Button {
+                showQueue = true
+            } label: {
+                PixelActionColumn(
+                    icon: .queue,
+                    title: "Queue",
+                    color: showQueue ? accent2 : dim
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Queue")
+
+            Spacer(minLength: 0)
+
+            PixelOutputAction(color: dim)
+        }
+    }
+
+    // MARK: - Loading
+
+    private func loadCover(_ coverArtId: String) async {
+        guard !coverArtId.isEmpty else {
+            coverImage = nil
+            return
+        }
+        let loaded = await artworkImageCache.load(coverArtId: coverArtId, tier: .thumb)
+        guard !Task.isCancelled else { return }
+        if let loaded {
+            coverImage = pixelCGImage(from: loaded)
+        } else {
+            coverImage = nil
+        }
+    }
+
+    private func pixelCGImage(from image: PlatformImage) -> CGImage? {
+        #if canImport(UIKit)
+        return image.cgImage
+        #else
+        return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        #endif
+    }
+
+    private func reloadLyrics(for playerState: PlayerState) async {
+        guard let track = playerState.currentTrack,
+              let serverId = container?.serverState.activeServer?.id,
+              let lyricsService = container?.lyricsService,
+              let playerService = container?.playerService else {
+            lyricsViewModel = nil
+            return
+        }
+        let newVM = LyricsViewModel(
+            songId: track.id,
+            serverId: serverId,
+            lyricsService: lyricsService,
+            playerService: playerService,
+            playerState: playerState
+        )
+        lyricsViewModel = newVM
+        await newVM.load()
+    }
+}
+
+private struct PixelActionColumn: View {
+    let icon: PixelIconName
+    let title: LocalizedStringKey
+    let color: Color
+
+    var body: some View {
+        VStack(spacing: 6) {
+            PixelIcon(icon, size: 32, color: color)
+            Text(title)
+                .pixelFont(.label)
+                .foregroundStyle(color)
+                .textCase(.uppercase)
+        }
+        .frame(minWidth: 64)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct PixelOutputAction: View {
+    let color: Color
+
+    var body: some View {
+        #if canImport(UIKit)
+        ZStack {
+            PixelActionColumn(icon: .output, title: "Output", color: color)
+            PixelRoutePicker()
+                .frame(width: 80, height: 64)
+        }
+        #else
+        PixelActionColumn(icon: .output, title: "Output", color: color)
+        #endif
+    }
+}
+
+#if canImport(UIKit)
+private struct PixelRoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.tintColor = .clear
+        view.activeTintColor = .clear
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        uiView.tintColor = .clear
+        uiView.activeTintColor = .clear
+    }
+}
+#endif
