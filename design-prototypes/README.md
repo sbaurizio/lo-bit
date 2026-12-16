@@ -15,4 +15,6 @@ All artwork in these pages (pilot, mecha, cover scenes, icons) is original and d
 | 04 | [`04-album/`](04-album/index.html) | Album detail (hero cover, actions, two-disc tracklist with now-playing row, more menu) and the download sheet (Original / MP3 320 / MP3 192 / Opus 128, cellular toggle, storage, progress) | Approved |
 | 05 | [`05-queue/`](05-queue/index.html) | Queue: now-playing card, shuffle / repeat (off, all, one) / endless (Smart Shuffle auto-extend), drag to reorder, swipe to remove with undo, track menu, clear; empty state with Anna | Awaiting review |
 
+Prototypes 02–05 are linked like the app: in the library (03) the mini player opens the player (02) and an album opens the album detail (04); in the player, Queue opens the queue (05); the back and close buttons go back.
+
 Concept art used as drawing reference lives in `_refs/`, which is kept local and not published.

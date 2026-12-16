@@ -1330,5 +1330,29 @@ renderNow(); renderPlay(); renderCtrls(); renderLists();
 drawAnnaMini(noteCtx, { blink: false }); drawAnnaFull(fullCtx, false);
 
 </script>
+<script>
+// ---------------------------------------------------------------- prototype navigation (links the prototype pages)
+(() => {
+  "use strict";
+  const ROUTES = [
+    {
+      "selector": "[aria-label=\"Close queue\"]",
+      "href": "../02-player-anna/index.html"
+    }
+  ];
+  document.addEventListener("click", (e) => {
+    for (const r of ROUTES) {
+      const el = e.target.closest(r.selector);
+      if (!el || (r.skip && e.target.closest(r.skip)) || (r.text && !el.textContent.includes(r.text))) continue;
+      location.href = new URL(r.href, location.href).href;
+      return;
+    }
+  });
+  const style = document.createElement("style");
+  style.textContent = ROUTES.map((r) => r.selector).join(", ") + " { cursor: pointer; }";
+  document.head.appendChild(style);
+})();
+</script>
+
 </body>
 </html>
