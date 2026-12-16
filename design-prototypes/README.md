@@ -9,4 +9,7 @@ All artwork in these pages (pilot, mecha, cover scenes, icons) is original and d
 
 | # | Page | Purpose | Status |
 |---|------|---------|--------|
-| 01 | [`01-player-styles/`](01-player-styles/index.html) | Player screen in three styles (4-color, 16-bit, hybrid), "holographic night" theme, pilot portrait that reacts to playback, cover pixelation test with your own image | Awaiting style choice |
+| 01 | [`01-player-styles/`](01-player-styles/index.html) | Player screen in three styles (4-color, 16-bit, hybrid), "holographic night" theme, pilot portrait that reacts to playback, cover pixelation test with your own image | Done: style C (hybrid) chosen |
+| 02 | [`02-player-anna/`](02-player-anna/index.html) | Player in style C with Anna, Lo-Bit's original pilot (48x48 sprite: blink, sing, pulsing headset, sparkles), 10-color palette, sprite sheet | Awaiting review |
+
+Concept art used as drawing reference lives in `_refs/`, which is kept local and not published.

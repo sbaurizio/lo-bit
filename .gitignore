@@ -32,3 +32,6 @@ graphify-out/
 # embedded.mobileprovision — never versioned. Re-downloadable for 5 days via the ADP ID, and
 # the hosted copy lives on R2; see .claude/notes/altstore-pal.md.
 altstore-adp/
+
+# Local design references (concept art), not published
+design-prototypes/_refs/
