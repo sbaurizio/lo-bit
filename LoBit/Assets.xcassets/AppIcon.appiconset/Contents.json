@@ -1,7 +1,7 @@
 {
   "images" : [
     {
-      "filename" : "cassette-icon-1024.png",
+      "filename" : "lobit-icon-1024.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -13,7 +13,7 @@
           "value" : "dark"
         }
       ],
-      "filename" : "cassette-icon-1024 1.png",
+      "filename" : "lobit-icon-1024-dark.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -25,67 +25,67 @@
           "value" : "tinted"
         }
       ],
-      "filename" : "cassette-icon-1024 2.png",
+      "filename" : "lobit-icon-1024-tinted.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
     },
     {
-      "filename" : "cassette-icon-16.png",
+      "filename" : "lobit-icon-16.png",
       "idiom" : "mac",
       "scale" : "1x",
       "size" : "16x16"
     },
     {
-      "filename" : "cassette-icon-32.png",
+      "filename" : "lobit-icon-32.png",
       "idiom" : "mac",
       "scale" : "2x",
       "size" : "16x16"
     },
     {
-      "filename" : "cassette-icon-32 1.png",
+      "filename" : "lobit-icon-32.png",
       "idiom" : "mac",
       "scale" : "1x",
       "size" : "32x32"
     },
     {
-      "filename" : "cassette-icon-64.png",
+      "filename" : "lobit-icon-64.png",
       "idiom" : "mac",
       "scale" : "2x",
       "size" : "32x32"
     },
     {
-      "filename" : "cassette-icon-128.png",
+      "filename" : "lobit-icon-128.png",
       "idiom" : "mac",
       "scale" : "1x",
       "size" : "128x128"
     },
     {
-      "filename" : "cassette-icon-256.png",
+      "filename" : "lobit-icon-256.png",
       "idiom" : "mac",
       "scale" : "2x",
       "size" : "128x128"
     },
     {
-      "filename" : "cassette-icon-256 1.png",
+      "filename" : "lobit-icon-256.png",
       "idiom" : "mac",
       "scale" : "1x",
       "size" : "256x256"
     },
     {
-      "filename" : "cassette-icon-512.png",
+      "filename" : "lobit-icon-512.png",
       "idiom" : "mac",
       "scale" : "2x",
       "size" : "256x256"
     },
     {
-      "filename" : "cassette-icon-512 1.png",
+      "filename" : "lobit-icon-512.png",
       "idiom" : "mac",
       "scale" : "1x",
       "size" : "512x512"
     },
     {
-      "filename" : "cassette-icon-1024 3.png",
+      "filename" : "lobit-icon-1024.png",
       "idiom" : "mac",
       "scale" : "2x",
       "size" : "512x512"

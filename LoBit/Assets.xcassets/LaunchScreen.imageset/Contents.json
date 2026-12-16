@@ -1,17 +1,17 @@
 {
   "images" : [
     {
-      "filename" : "cassette-launch-violet.png",
+      "filename" : "lobit-launch.png",
       "idiom" : "universal",
       "scale" : "1x"
     },
     {
-      "filename" : "cassette-launch-violet 1.png",
+      "filename" : "lobit-launch 1.png",
       "idiom" : "universal",
       "scale" : "2x"
     },
     {
-      "filename" : "cassette-launch-violet 2.png",
+      "filename" : "lobit-launch 2.png",
       "idiom" : "universal",
       "scale" : "3x"
     }
