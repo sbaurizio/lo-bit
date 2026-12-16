@@ -142,7 +142,8 @@ struct PixelPlaybackControls: View {
         let text = Color(pixelHex: palette.text)
         let background = Color(pixelHex: palette.bg)
         let isLive = playerState.isLiveStream
-        let isPlaying = playerState.playbackState == .playing
+        // Loading (e.g. right after next/previous) counts as playing, so the icon and Anna do not flicker.
+        let isPlaying = playerState.playbackState == .playing || playerState.playbackState == .loading
 
         HStack(spacing: 0) {
             if isLive {

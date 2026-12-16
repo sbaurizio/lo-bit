@@ -16,7 +16,7 @@ struct PixelMediaRow: View {
 
     var body: some View {
         let panelWidth = max(120, min(200, availableWidth - 154))
-        let isPlaying = playerState.playbackState == .playing
+        let isPlaying = playerState.playbackState == .playing || playerState.playbackState == .loading
 
         HStack(alignment: .top, spacing: 10) {
             PixelPilotPanel(isPlaying: isPlaying, width: panelWidth)
