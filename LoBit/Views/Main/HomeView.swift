@@ -14,7 +14,8 @@ struct HomeView: View {
     @Query(sort: \PinnedItem.sortOrder) private var allPinnedItems: [PinnedItem]
     @Query private var recentDownloadedAlbums: [DownloadedAlbum]
     @Query private var recentDownloadedPlaylists: [DownloadedPlaylist]
-    init() {
+    init(scrollToTopToken: Int = 0) {
+        self.scrollToTopToken = scrollToTopToken
         var albumDescriptor = FetchDescriptor<DownloadedAlbum>(
             sortBy: [SortDescriptor(\DownloadedAlbum.downloadedAt, order: .reverse)]
         )
@@ -32,7 +33,7 @@ struct HomeView: View {
     @Namespace private var recentlyAddedZoomNamespace
     @Namespace private var playlistZoomNamespace
     /// Bumped by the tab bar when Home is tapped again at its root: scroll back to the top.
-    var scrollToTopToken: Int = 0
+    let scrollToTopToken: Int
     private static let scrollTopID = "home.top"
 
     @State private var viewModel: HomeViewModel?
