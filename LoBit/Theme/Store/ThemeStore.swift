@@ -13,12 +13,12 @@ final class ThemeStore {
     private(set) var theme: PixelTheme
     var readableFont: Bool {
         didSet {
-            UserDefaults.standard.set(newValue, forKey: Self.readableFontKey)
+            UserDefaults.standard.set(readableFont, forKey: Self.readableFontKey)
         }
     }
     var reduceMotion: Bool {
         didSet {
-            UserDefaults.standard.set(newValue, forKey: Self.reduceMotionKey)
+            UserDefaults.standard.set(reduceMotion, forKey: Self.reduceMotionKey)
         }
     }
     private(set) var installed: [PixelTheme]
