@@ -44,7 +44,7 @@ nonisolated enum PixelIconName: String, CaseIterable, Sendable {
     case queue
     case radioOff
     case radioOn
-    case repeat
+    case `repeat`
     case search
     case server
     case shuffle
@@ -762,7 +762,7 @@ nonisolated enum PixelIcons {
                 "................",
                 "................",
             ]
-        case .repeat:
+        case .`repeat`:
             return [
                 "................",
                 ".........x......",
