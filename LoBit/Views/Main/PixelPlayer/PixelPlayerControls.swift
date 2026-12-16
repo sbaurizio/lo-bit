@@ -222,9 +222,13 @@ struct PixelPlaybackControls: View {
                     PixelIcon(.`repeat`, size: 32, color: playerState.repeatMode != .off ? accent2 : text)
                         .overlay(alignment: .bottomTrailing) {
                             if playerState.repeatMode == .one {
+                                // A filled badge pushed off the icon's corner, so the "1" reads apart from the arrows.
                                 Text(verbatim: "1")
-                                    .pixelFont(.label)
-                                    .foregroundStyle(accent2)
+                                    .pixelFont(.caption)
+                                    .foregroundStyle(background)
+                                    .padding(.horizontal, 3)
+                                    .background(accent2)
+                                    .offset(x: 10, y: 8)
                             }
                         }
                         .frame(width: 48, height: 48)
