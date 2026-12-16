@@ -111,12 +111,29 @@ struct SearchView: View {
                 )
             } else if let vm = viewModel, !vm.isSearching,
                       let results = vm.searchResults, !hasAnyResults(results) {
+                #if os(iOS)
+                PixelSearchScrollContainer {
+                    PixelSearchEmptyState(
+                        icon: .search,
+                        title: "No results",
+                        subtitle: "Try a different search term."
+                    )
+                }
+                #else
                 EmptyStateView(
                     systemImage: "magnifyingglass",
                     title: "No results",
                     subtitle: "Try a different search term."
                 )
+                #endif
             } else {
+                #if os(iOS)
+                PixelSearchScrollContainer {
+                    if let vm = viewModel {
+                        activeSearchContent(vm)
+                    }
+                }
+                #else
                 List {
                     if let vm = viewModel {
                         activeSearchContent(vm)
@@ -124,8 +141,12 @@ struct SearchView: View {
                 }
                 .listStyle(.plain)
                 .miniPlayerBottomMargin()
+                #endif
             }
         }
+        #if os(iOS)
+        .pixelScreenBackground()
+        #endif
         .navigationDestination(for: ArtistID3.self) { artist in
             HistoryRecordingView {
                 await container?.searchHistoryService.record(
@@ -254,6 +275,9 @@ struct SearchView: View {
                 onAddToPlaylist: { s in songToAddToPlaylist = s }
             )
         } else if vm.isSearching {
+            #if os(iOS)
+            PixelSearchLoadingIndicator()
+            #else
             HStack {
                 Spacer()
                 ProgressView()
@@ -261,7 +285,17 @@ struct SearchView: View {
             }
             .listRowSeparator(.hidden)
             .padding(.vertical, LoBitSpacing.xl)
+            #endif
         } else if let error = vm.searchError {
+            #if os(iOS)
+            PixelSearchEmptyState(
+                icon: .info,
+                title: "Search Unavailable",
+                subtitle: LocalizedStringKey(error.localizedDescription),
+                action: error.retryAction { Task { await vm.search(query: searchQuery) } },
+                compact: true
+            )
+            #else
             EmptyStateView(
                 systemImage: "exclamationmark.triangle",
                 title: "Search Unavailable",
@@ -269,6 +303,7 @@ struct SearchView: View {
                 action: error.retryAction { Task { await vm.search(query: searchQuery) } }
             )
             .listRowSeparator(.hidden)
+            #endif
             // The server is unreachable while the device still has a path (server down, off-VPN):
             // downloads are the only thing we can still answer with.
             LocalSearchResultsSection(
@@ -296,6 +331,9 @@ struct SearchView: View {
     @ViewBuilder
     private func artistResultsSection(_ artists: [ArtistID3]) -> some View {
         if !artists.isEmpty {
+            #if os(iOS)
+            PixelSearchArtistsSection(artists: artists)
+            #else
             Section("Artists") {
                 ForEach(artists) { artist in
                     NavigationLink(value: artist) {
@@ -303,12 +341,16 @@ struct SearchView: View {
                     }
                 }
             }
+            #endif
         }
     }
 
     @ViewBuilder
     private func albumResultsSection(_ albums: [AlbumID3]) -> some View {
         if !albums.isEmpty {
+            #if os(iOS)
+            PixelSearchAlbumsSection(albums: albums, showsYear: true)
+            #else
             Section("Albums") {
                 ForEach(albums) { album in
                     NavigationLink(value: album) {
@@ -322,6 +364,7 @@ struct SearchView: View {
                     }
                 }
             }
+            #endif
         }
     }
 
@@ -391,6 +434,38 @@ struct SearchView: View {
             let songs = matchingTracks
                 .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
                 .map { DisplayableSong(from: $0) }
+            #if os(iOS)
+            pixelBody(songs: songs)
+            #else
+            legacyBody(songs: songs)
+            #endif
+        }
+
+        #if os(iOS)
+        @ViewBuilder
+        private func pixelBody(songs: [DisplayableSong]) -> some View {
+            if songs.isEmpty && artists.isEmpty && albums.isEmpty {
+                PixelSearchEmptyState(
+                    icon: .search,
+                    title: "No Downloaded Matches",
+                    subtitle: "Only downloaded music can be searched while offline.",
+                    compact: true
+                )
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !artists.isEmpty {
+                        PixelSearchArtistsSection(artists: artists)
+                    }
+                    if !albums.isEmpty {
+                        PixelSearchAlbumsSection(albums: albums, showsYear: false)
+                    }
+                    SearchSongResultsSection(songs: songs, onAddToPlaylist: onAddToPlaylist)
+                }
+            }
+        }
+        #else
+        @ViewBuilder
+        private func legacyBody(songs: [DisplayableSong]) -> some View {
             if songs.isEmpty && artists.isEmpty && albums.isEmpty {
                 EmptyStateView(
                     systemImage: "wifi.slash",
@@ -424,6 +499,7 @@ struct SearchView: View {
                 SearchSongResultsSection(songs: songs, onAddToPlaylist: onAddToPlaylist)
             }
         }
+        #endif
     }
 
     // MARK: - Song results section (isolated to prevent @Query re-renders in SearchView body)
@@ -440,6 +516,50 @@ struct SearchView: View {
         }
 
         var body: some View {
+            #if os(iOS)
+            pixelBody
+            #else
+            legacyBody
+            #endif
+        }
+
+        #if os(iOS)
+        @ViewBuilder
+        private var pixelBody: some View {
+            if !songs.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    PixelSectionHeader("Songs")
+                    PixelPanel(padding: 0) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
+                                PixelSearchSongRow(
+                                    song: song,
+                                    isFavorite: favoriteSongIds.contains("song:\(song.id)"),
+                                    onTap: { play(songAt: index) },
+                                    onAddToPlaylist: { s in onAddToPlaylist(s) }
+                                )
+                                if index < songs.count - 1 {
+                                    PixelDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private func play(songAt index: Int) {
+            Task {
+                do {
+                    try await container?.playerService.play(tracks: songs, startIndex: index)
+                } catch {
+                    Logger.player.error("[PLAYBACK] play failed: \(error, privacy: .public)")
+                }
+            }
+        }
+        #else
+        @ViewBuilder
+        private var legacyBody: some View {
             if !songs.isEmpty {
                 Section("Songs") {
                     ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
@@ -464,6 +584,7 @@ struct SearchView: View {
                 }
             }
         }
+        #endif
     }
 
     // MARK: - Search history list
@@ -506,6 +627,103 @@ struct SearchView: View {
             let filterMs = Int((CFAbsoluteTimeGetCurrent() - bodyStart) * 1000)
             let _ = Logger.ui.debug("[SEARCH-OPEN] SearchHistoryListView.body — @Query:\(historyEntries.count) server-filtered:\(history.count) filter:\(filterMs)ms")
             let _ = { if filterMs > 16 { Logger.ui.warning("[BODY-SLOW] SearchHistoryListView filter=\(filterMs)ms (main thread)") } }()
+            #if os(iOS)
+            pixelBody(history: history, rowsData: rowsData)
+            #else
+            legacyBody(history: history, rowsData: rowsData)
+            #endif
+        }
+
+        #if os(iOS)
+        @ViewBuilder
+        private func pixelBody(history: [SearchHistoryEntry], rowsData: [SearchHistoryRowData]) -> some View {
+            if history.isEmpty {
+                PixelSearchScrollContainer {
+                    PixelSearchEmptyState(
+                        icon: .search,
+                        title: "Search your library",
+                        subtitle: "Find songs, albums, artists, and playlists from your server."
+                    )
+                }
+            } else {
+                ZStack {
+                    PixelSearchScrollContainer {
+                        recentHeader
+                        PixelPanel(padding: 0) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(rowsData.enumerated()), id: \.element.id) { index, rowData in
+                                    Button {
+                                        openHistory(rowData)
+                                    } label: {
+                                        PixelSearchHistoryRow(data: rowData)
+                                    }
+                                    .buttonStyle(.plain)
+                                    if index < rowsData.count - 1 {
+                                        PixelDivider()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // [DIAG] Fires after the scroll content is on-screen — gap between body log and this
+                    // log is the main-thread cost of the @Query fetch + SwiftUI layout pass.
+                    .onAppear {
+                        Logger.ui.debug("[SEARCH-OPEN] SearchHistoryListView appeared — \(history.count) row(s) visible")
+                    }
+                    if showClearConfirm {
+                        // Clearing search history is destructive with no undo, so gate it behind a
+                        // confirmation; the clear runs ONLY on confirm, Cancel leaves the history intact.
+                        PixelSearchClearHistoryAlert(
+                            onCancel: { showClearConfirm = false },
+                            onClear: {
+                                showClearConfirm = false
+                                Task { await container?.searchHistoryService.clear(serverId: serverId) }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        private var recentHeader: some View {
+            let accent = Color(pixelHex: ThemeStore.shared.palette.accent)
+            return HStack(spacing: 10) {
+                PixelSectionHeader("Recent")
+                Button {
+                    showClearConfirm = true
+                } label: {
+                    Text("Clear")
+                        .pixelFont(.label)
+                        .foregroundStyle(accent)
+                        .textCase(.uppercase)
+                        .padding(.horizontal, 2)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
+            }
+        }
+
+        private func openHistory(_ rowData: SearchHistoryRowData) {
+            let target = SearchHistoryNavTarget(
+                itemId: rowData.itemId,
+                itemType: rowData.itemType,
+                displayName: rowData.displayName,
+                coverArtId: rowData.coverArtId
+            )
+            Task {
+                await container?.searchHistoryService.record(
+                    itemId: rowData.itemId, itemType: rowData.itemType,
+                    displayName: rowData.displayName, coverArtId: rowData.coverArtId,
+                    serverId: serverId
+                )
+            }
+            path.append(target)
+        }
+        #else
+        @ViewBuilder
+        private func legacyBody(history: [SearchHistoryEntry], rowsData: [SearchHistoryRowData]) -> some View {
             if history.isEmpty {
                 EmptyStateView(
                     systemImage: "magnifyingglass",
@@ -576,6 +794,7 @@ struct SearchView: View {
                 }
             }
         }
+        #endif
     }
 
     // MARK: - History recording wrapper

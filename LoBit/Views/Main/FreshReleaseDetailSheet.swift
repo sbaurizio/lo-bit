@@ -10,6 +10,10 @@ struct FreshReleaseDetailView: View {
     let release: AlbumRecommendation
     let providers: [ExternalReleaseProvider]
 
+    #if os(iOS)
+    @Environment(\.dismiss) private var dismiss
+    #endif
+
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateStyle = .long
@@ -18,6 +22,139 @@ struct FreshReleaseDetailView: View {
     }()
 
     var body: some View {
+        #if os(iOS)
+        pixelBody
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(true)
+            .enableSwipeBack()
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        PixelIcon(.chevronLeft, size: 24, color: Color(pixelHex: ThemeStore.shared.palette.text))
+                            .frame(width: 40, height: 40)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Back")
+                }
+            }
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+            .task { validateProviders() }
+        #else
+        legacyBody
+            .navigationTitle(release.title)
+            .task { validateProviders() }
+        #endif
+    }
+
+    private func validateProviders() {
+        for provider in providers {
+            if provider.buildURL(artistName: release.artistName, albumTitle: release.title) == nil {
+                Logger.integrations.warning("buildURL returned nil for provider '\(provider.name, privacy: .public)'")
+            }
+        }
+    }
+
+    // MARK: - Pixel (iOS)
+
+    #if os(iOS)
+    private var pixelBody: some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        return ScrollView {
+            VStack(spacing: 0) {
+                PixelDiscoverExternalCover(url: release.coverArtURL)
+                    .frame(width: 248, height: 248)
+                    .pixelBrackets()
+                    .padding(.top, 6)
+
+                Text(release.title)
+                    .pixelFont(.title)
+                    .foregroundStyle(text)
+                    .multilineTextAlignment(.center)
+                    .shadow(color: accent2, radius: 0, x: 2, y: 2)
+                    .padding(.top, 14)
+                    .padding(.bottom, 5)
+                    .frame(maxWidth: .infinity)
+
+                Text(release.artistName)
+                    .pixelFont(.body)
+                    .foregroundStyle(text)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+
+                if let date = release.releaseDate {
+                    Text(verbatim: Self.dateFormatter.string(from: date))
+                        .pixelFont(.label)
+                        .foregroundStyle(dim)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 4)
+                        .frame(maxWidth: .infinity)
+                }
+
+                pixelExternalLinksSection
+                    .padding(.top, 16)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+        }
+        .pixelScreenBackground()
+        .miniPlayerBottomMargin()
+    }
+
+    @ViewBuilder
+    private var pixelExternalLinksSection: some View {
+        if providers.isEmpty {
+            if let id = release.id,
+               let lbURL = URL(string: "https://listenbrainz.org/release-group/\(id)") {
+                pixelExternalLinkButton(title: "View on ListenBrainz", url: lbURL)
+            }
+        } else {
+            VStack(spacing: 10) {
+                ForEach(providers) { provider in
+                    if let url = provider.buildURL(artistName: release.artistName, albumTitle: release.title) {
+                        pixelExternalLinkButton(title: "View on \(provider.name)", url: url)
+                    }
+                }
+            }
+        }
+    }
+
+    private func pixelExternalLinkButton(title: String, url: URL) -> some View {
+        let accent = Color(pixelHex: ThemeStore.shared.palette.accent)
+
+        return Button {
+            ExternalLinkOpener.open(url)
+        } label: {
+            HStack(spacing: 10) {
+                Text(title)
+                    .pixelFont(.body)
+                    .foregroundStyle(accent)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                PixelDiscoverGlyph(.arrowUpRight, size: 24, color: accent)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 52)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .pixelPanel(padding: 0)
+    }
+    #endif
+
+    // MARK: - Legacy (macOS)
+
+    private var legacyBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: LoBitSpacing.l) {
                 Color.clear
@@ -49,17 +186,6 @@ struct FreshReleaseDetailView: View {
                 externalLinksSection
             }
             .padding(LoBitSpacing.l)
-        }
-        .navigationTitle(release.title)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .task {
-            for provider in providers {
-                if provider.buildURL(artistName: release.artistName, albumTitle: release.title) == nil {
-                    Logger.integrations.warning("buildURL returned nil for provider '\(provider.name, privacy: .public)'")
-                }
-            }
         }
     }
 

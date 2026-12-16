@@ -28,6 +28,9 @@ struct DiscoverView: View {
 
     var body: some View {
         ScrollView {
+            #if os(iOS)
+            pixelContent
+            #else
             LazyVStack(alignment: .leading, spacing: LoBitSpacing.l) {
                 if let vm {
                     if vm.isErrorState {
@@ -44,7 +47,13 @@ struct DiscoverView: View {
                 }
             }
             .padding(.vertical, LoBitSpacing.m)
+            #endif
         }
+        #if os(iOS)
+        .pixelScreenBackground()
+        .toolbar(.hidden, for: .navigationBar)
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        #endif
         .miniPlayerBottomMargin()
         .loBitContentWidth()
         .navigationTitle("Discover")
@@ -103,11 +112,58 @@ struct DiscoverView: View {
         }
     }
 
+    #if os(iOS)
+    // MARK: - Pixel content (iOS)
+
+    private var pixelContent: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            PixelBigTitle("Discover")
+                .padding(.horizontal, 16)
+            if let vm {
+                if vm.isErrorState {
+                    PixelDiscoverErrorBanner(message: vm.loadError?.localizedDescription) {
+                        Task { await vm.load(forceRefresh: true) }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                } else {
+                    freshReleasesSection(vm: vm)
+                    recentlyPlayedSection(vm: vm)
+                    mostPlayedSection(vm: vm)
+                }
+                smartShuffleSection
+                moodsSection
+                wrappedSection
+                internetRadioSection
+            }
+        }
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    #endif
+
     // MARK: - Moods
 
     @ViewBuilder
     private var moodsSection: some View {
         if !availableMoods.isEmpty {
+            #if os(iOS)
+            VStack(alignment: .leading, spacing: 0) {
+                PixelSectionHeader("Moods")
+                    .padding(.horizontal, 16)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 10) {
+                        ForEach(availableMoods, id: \.mood) { entry in
+                            MoodCard(mood: entry.mood, playlistId: entry.playlistId)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
+                    .padding(.bottom, 10)
+                }
+            }
+            #else
             VStack(alignment: .leading, spacing: LoBitSpacing.s) {
                 Text("Moods")
                     .font(.loBitSectionTitle)
@@ -122,6 +178,7 @@ struct DiscoverView: View {
                     .padding(.horizontal, LoBitSpacing.m)
                 }
             }
+            #endif
         }
     }
 
@@ -185,15 +242,13 @@ struct DiscoverView: View {
             }
         }
         #else
-        section(title: "Recently Played") {
-            if vm.isInitialLoading {
-                skeletonScroll()
-            } else if vm.recentlyPlayed.isEmpty {
-                emptyStateMessage("No history yet — start playing some tracks.")
-            } else {
-                horizontalAlbumScroll(albums: vm.recentlyPlayed, namespace: recentlyPlayedNS)
-            }
-        }
+        PixelDiscoverAlbumSection(
+            title: "Recently Played",
+            albums: vm.recentlyPlayed,
+            isLoading: vm.isInitialLoading,
+            emptyMessage: "No history yet — start playing some tracks.",
+            namespace: recentlyPlayedNS
+        )
         #endif
     }
 
@@ -215,21 +270,24 @@ struct DiscoverView: View {
             }
         }
         #else
-        section(title: "Most Played") {
-            if vm.isInitialLoading {
-                skeletonScroll()
-            } else if vm.mostPlayed.isEmpty {
-                emptyStateMessage("No frequent plays yet — your top tracks will appear here.")
-            } else {
-                horizontalAlbumScroll(albums: vm.mostPlayed, namespace: mostPlayedNS)
-            }
-        }
+        PixelDiscoverAlbumSection(
+            title: "Most Played",
+            albums: vm.mostPlayed,
+            isLoading: vm.isInitialLoading,
+            emptyMessage: "No frequent plays yet — your top tracks will appear here.",
+            namespace: mostPlayedNS
+        )
         #endif
     }
 
     private var isSmartShuffleActive: Bool { container?.playerState.isSmartShuffleActive == true }
 
     private var smartShuffleSection: some View {
+        #if os(iOS)
+        PixelDiscoverSmartShuffleSection(isActive: isSmartShuffleActive) {
+            Task { await SmartShuffleControl.toggle(container) }
+        }
+        #else
         section(title: "Smart Shuffle") {
             Button {
                 Task { await SmartShuffleControl.toggle(container) }
@@ -258,9 +316,17 @@ struct DiscoverView: View {
             .buttonStyle(.plain)
             .padding(.horizontal, LoBitSpacing.m)
         }
+        #endif
     }
 
     private var wrappedSection: some View {
+        #if os(iOS)
+        PixelDiscoverWrappedSection(
+            yearlyPlaylists: yearlyPlaylists,
+            currentYearCardYear: currentYearCardYear,
+            currentYearMonths: currentYearMonths
+        )
+        #else
         VStack(alignment: .leading, spacing: LoBitSpacing.s) {
             HStack {
                 Text("Wrapped")
@@ -292,6 +358,7 @@ struct DiscoverView: View {
                 .padding(.horizontal, LoBitSpacing.m)
             }
         }
+        #endif
     }
 
     private var currentYearCardYear: Int? {
@@ -309,6 +376,9 @@ struct DiscoverView: View {
     }
 
     private var internetRadioSection: some View {
+        #if os(iOS)
+        PixelDiscoverRadioSection(stations: radioStations)
+        #else
         VStack(alignment: .leading, spacing: LoBitSpacing.s) {
             HStack {
                 Text("Internet Radio")
@@ -359,6 +429,7 @@ struct DiscoverView: View {
                 }
             }
         }
+        #endif
     }
 
     // MARK: - Helpers

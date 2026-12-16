@@ -18,6 +18,63 @@ struct FreshReleasesCard: View {
     var zoomNamespace: Namespace.ID? = nil
 
     var body: some View {
+        #if os(iOS)
+        pixelBody
+        #else
+        legacyBody
+        #endif
+    }
+
+    #if os(iOS)
+    private var pixelBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PixelDiscoverSectionHeaderRow("Fresh Releases") {
+                Group {
+                    if !releases.isEmpty {
+                        Button(action: onSeeAll) {
+                            PixelDiscoverTextLinkLabel("See all")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+
+            if isLoading {
+                PixelDiscoverSkeletonScroll()
+            } else if !releases.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 10) {
+                        ForEach(Array(releases.enumerated()), id: \.offset) { _, release in
+                            FreshReleaseAlbumCell(
+                                release: release,
+                                zoomSourceId: release.id ?? "\(release.artistName)-\(release.title)",
+                                zoomNamespace: zoomNamespace
+                            )
+                            .frame(width: 140)
+                        }
+                        PixelDiscoverSeeAllCell(onSeeAll: onSeeAll)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
+                    .padding(.bottom, 10)
+                }
+            } else if !isListenBrainzConnected {
+                PixelDiscoverFreshPlaceholder(
+                    icon: .waveformCircle,
+                    message: "Connect ListenBrainz in Settings to discover fresh releases based on your listening history."
+                )
+            } else {
+                PixelDiscoverFreshPlaceholder(
+                    icon: .note,
+                    message: "No fresh releases found based on your recent listening history."
+                )
+            }
+        }
+    }
+    #endif
+
+    private var legacyBody: some View {
         VStack(alignment: .leading, spacing: LoBitSpacing.s) {
             HStack {
                 Text("Fresh Releases")
@@ -163,7 +220,52 @@ struct FreshReleaseAlbumCell: View {
         #endif
     }
 
+    @ViewBuilder
     private var cellContent: some View {
+        #if os(iOS)
+        pixelCellContent
+        #else
+        legacyCellContent
+        #endif
+    }
+
+    #if os(iOS)
+    private var pixelCellContent: some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelDiscoverExternalCover(url: release.coverArtURL)
+                .aspectRatio(1, contentMode: .fit)
+
+            Text(release.title)
+                .pixelFont(.label)
+                .foregroundStyle(text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 4)
+
+            Text(release.artistName)
+                .pixelFont(.caption)
+                .foregroundStyle(dim)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let date = release.releaseDate {
+                Text(verbatim: Self.relativeFormatter.localizedString(for: date, relativeTo: Date()))
+                    .pixelFont(.caption)
+                    .foregroundStyle(dim.opacity(0.85))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+    #endif
+
+    private var legacyCellContent: some View {
         VStack(alignment: .leading, spacing: LoBitSpacing.xs) {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)

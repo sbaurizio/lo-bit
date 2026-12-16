@@ -18,6 +18,37 @@ struct MoodCard: View {
     private let cardSize: CGFloat = 140
 
     var body: some View {
+        #if os(iOS)
+        pixelBody
+        #else
+        legacyBody
+        #endif
+    }
+
+    #if os(iOS)
+    private var pixelBody: some View {
+        let palette = ThemeStore.shared.palette
+        NavigationLink {
+            PlaylistDetailView(playlistId: playlistId, name: String(localized: mood.title), coverArtId: playlistId)
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                PixelDiscoverMoodCover(mood: mood)
+                    .aspectRatio(1, contentMode: .fit)
+                Text(String(localized: mood.title))
+                    .pixelFont(.label)
+                    .foregroundStyle(Color(pixelHex: palette.text))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.top, 4)
+            }
+            .frame(width: cardSize, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: mood.title))
+    }
+    #endif
+
+    private var legacyBody: some View {
         NavigationLink {
             PlaylistDetailView(playlistId: playlistId, name: String(localized: mood.title), coverArtId: playlistId)
         } label: {

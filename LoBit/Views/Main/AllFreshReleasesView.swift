@@ -17,6 +17,7 @@ struct AllFreshReleasesView: View {
     let vm: AllFreshReleasesViewModel
 
     #if os(iOS)
+    @Environment(\.dismiss) private var dismiss
     @Namespace private var releaseZoomNamespace
     #else
     @State private var selectedRelease: AlbumRecommendation?
@@ -38,22 +39,20 @@ struct AllFreshReleasesView: View {
 
     var body: some View {
         Group {
-            if vm.isLoading {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.groupedReleases.isEmpty {
-                ContentUnavailableView {
-                    Label("No Recent Releases", systemImage: "sparkles")
-                } description: {
-                    Text("Nothing in the past 3 months from artists you listen to.")
-                }
-            } else {
-                scrollContent
-            }
+            #if os(iOS)
+            pixelContent
+            #else
+            legacyContent
+            #endif
         }
         .navigationTitle("Fresh Releases")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .enableSwipeBack()
+        .pixelScreenBackground()
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .navigationDestination(for: AlbumRecommendation.self) { release in
             FreshReleaseDetailView(
                 release: release,
@@ -81,6 +80,83 @@ struct AllFreshReleasesView: View {
         #endif
         .task { await vm.loadReleases() }
     }
+
+    @ViewBuilder
+    private var legacyContent: some View {
+        if vm.isLoading {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if vm.groupedReleases.isEmpty {
+            ContentUnavailableView {
+                Label("No Recent Releases", systemImage: "sparkles")
+            } description: {
+                Text("Nothing in the past 3 months from artists you listen to.")
+            }
+        } else {
+            scrollContent
+        }
+    }
+
+    #if os(iOS)
+    /// Pixel-styled Fresh Releases list: back row, big title, month sections with checkered
+    /// panels of pixel rows, pixel spinner while loading and pixel empty state.
+    private var pixelContent: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                PixelDiscoverNavRow(title: "Discover") {
+                    dismiss()
+                }
+                .padding(.horizontal, 16)
+
+                PixelBigTitle("Fresh Releases")
+                    .padding(.horizontal, 16)
+
+                if vm.isLoading {
+                    PixelDiscoverSpinner()
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 96)
+                        .padding(.bottom, 24)
+                } else if vm.groupedReleases.isEmpty {
+                    PixelDiscoverEmptyState(
+                        icon: .sparkles,
+                        title: "No Recent Releases",
+                        message: "Nothing in the past 3 months from artists you listen to."
+                    )
+                } else {
+                    ForEach(vm.groupedReleases, id: \.month) { section in
+                        PixelSectionHeader(verbatim: Self.monthFormatter.string(from: section.month))
+                            .padding(.horizontal, 16)
+
+                        PixelPanel(padding: 0) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(section.items.enumerated()), id: \.offset) { index, release in
+                                    NavigationLink(value: release) {
+                                        PixelDiscoverFreshReleaseRow(
+                                            release: release,
+                                            zoomSourceId: release.id ?? "\(release.artistName)-\(release.title)",
+                                            zoomNamespace: releaseZoomNamespace
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    if index < section.items.count - 1 {
+                                        PixelDivider()
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                }
+            }
+            .padding(.bottom, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .miniPlayerBottomMargin()
+        .refreshable { await vm.loadReleases() }
+    }
+    #endif
 
     // MARK: - Scroll content
 
