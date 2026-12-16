@@ -26,6 +26,7 @@ struct MoodCard: View {
     }
 
     #if os(iOS)
+    @ViewBuilder
     private var pixelBody: some View {
         let palette = ThemeStore.shared.palette
         NavigationLink {
