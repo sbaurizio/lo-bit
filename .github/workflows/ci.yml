@@ -6,10 +6,9 @@ name: CI
 # branches on this repository. Release signing and notarisation stay in
 # release.yml, which runs on tags.
 
+# Lo-Bit: manual only for now. build-ipa.yml is the per-push build; run this one by hand
+# (Actions tab, or `gh workflow run ci.yml`) when a change needs the test suite.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch: {}
 
 # A new push to a pull request supersedes the run in flight. Pushes to `main` never
