@@ -260,6 +260,9 @@ struct AlbumDetailView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Back")
             }
+            #if os(iOS)
+            .loBitSharedBackgroundVisibility(.hidden)
+            #endif
         }
         .loBitFullScreenCover(isPresented: $isCoverExpanded) {
             ExpandedCoverOverlay(

@@ -104,6 +104,7 @@ struct ArtistBestOfView: View {
             ToolbarItem(placement: .navigation) {
                 pixelBackButton
             }
+            .loBitSharedBackgroundVisibility(.hidden)
         }
         .task { await loadBestOf() }
         .task(id: effectiveCoverArtId) { await loadHeaderColor() }

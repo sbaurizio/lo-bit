@@ -50,6 +50,9 @@ struct SongsListView: View {
                 SongSortMenu(sort: $songSort)
                 #endif
             }
+            #if os(iOS)
+            .loBitSharedBackgroundVisibility(.hidden)
+            #endif
         }
         .task(id: container?.serverState.libraryLoadKey) {
             guard let container else { return }

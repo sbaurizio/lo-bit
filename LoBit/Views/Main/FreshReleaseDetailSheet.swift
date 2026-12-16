@@ -40,6 +40,7 @@ struct FreshReleaseDetailView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Back")
                 }
+                .loBitSharedBackgroundVisibility(.hidden)
             }
             .toolbarBackground(.hidden, for: .navigationBar)
             .tint(Color(pixelHex: ThemeStore.shared.palette.accent))

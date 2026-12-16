@@ -67,6 +67,10 @@ struct MainTabView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 4)
+                .background {
+                    Color(pixelHex: ThemeStore.shared.palette.bg)
+                        .ignoresSafeArea(edges: .bottom)
+                }
             }
             .fullScreenCover(isPresented: $showingFullPlayer) {
                 PixelPlayerView()

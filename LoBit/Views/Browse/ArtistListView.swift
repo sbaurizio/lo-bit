@@ -49,6 +49,7 @@ struct ArtistListView: View {
                     PixelArtistListLayoutToggle(gridLayout: $gridLayout)
                 }
             }
+            .loBitSharedBackgroundVisibility(.hidden)
         }
         .task(id: container?.serverState.libraryLoadKey) {
             guard let svc = container?.libraryService else { return }

@@ -82,6 +82,9 @@ struct AlbumsListView: View {
                 }
                 #endif
             }
+            #if os(iOS)
+            .loBitSharedBackgroundVisibility(.hidden)
+            #endif
         }
         .task(id: container?.serverState.libraryLoadKey) {
             Logger.boot.notice("🟢 AlbumsListView task fired — activeServer=\(String(describing: container?.serverState.activeServer?.baseURL), privacy: .public) isOnline=\(String(describing: container?.serverState.isOnline), privacy: .public)")

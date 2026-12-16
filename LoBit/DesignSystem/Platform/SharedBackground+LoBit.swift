@@ -19,3 +19,18 @@ extension ToolbarContent {
     }
 }
 #endif
+
+#if os(iOS)
+extension ToolbarContent {
+    /// Guards `.sharedBackgroundVisibility` behind iOS 26.0 availability.
+    /// Falls back to a no-op on earlier iOS versions.
+    @ToolbarContentBuilder
+    func loBitSharedBackgroundVisibility(_ visibility: Visibility) -> some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            self.sharedBackgroundVisibility(visibility)
+        } else {
+            self
+        }
+    }
+}
+#endif

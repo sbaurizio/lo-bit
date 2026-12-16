@@ -57,6 +57,7 @@ struct PlaylistListView: View {
                 ToolbarItem(placement: .primaryAction) {
                     PixelPlaylistListFilterMenu()
                 }
+                .loBitSharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         gridLayout.toggle()
@@ -72,6 +73,7 @@ struct PlaylistListView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(gridLayout ? "List view" : "Grid view")
                 }
+                .loBitSharedBackgroundVisibility(.hidden)
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -90,6 +92,7 @@ struct PlaylistListView: View {
                 .disabled(container?.serverState.isOnline != true)
                 .accessibilityLabel("New Playlist")
             }
+            .loBitSharedBackgroundVisibility(.hidden)
             #else
             // Declared before the create button so "+" keeps the trailing edge it has always had.
             // Online only: offline the screen lists downloaded playlists, which this does not filter.
