@@ -54,25 +54,18 @@ struct PixelMiniPlayer: View {
 
         return PixelPanel(padding: 0) {
             HStack(spacing: 10) {
-                annaAvatar
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title)
-                        .pixelFont(.body)
-                        .foregroundStyle(text)
-                        .lineLimit(1)
-                    if !isAvailable {
-                        Text("Reconnect to resume")
-                            .pixelFont(.label)
-                            .foregroundStyle(dim)
-                            .lineLimit(1)
-                    } else if let artist, !artist.isEmpty {
-                        Text(artist)
-                            .pixelFont(.label)
-                            .foregroundStyle(dim)
-                            .lineLimit(1)
+                // Only the avatar + text open the full player, so play/pause and next never trigger it.
+                Button {
+                    showingFullPlayer = true
+                } label: {
+                    HStack(spacing: 10) {
+                        annaAvatar
+                        trackText(title: title, artist: artist, isAvailable: isAvailable, text: text, dim: dim)
                     }
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Open player"))
                 playPauseButton(playerState, isPlaying: isPlaying, isAvailable: isAvailable, color: text)
                 if isAvailable && !isLiveStream {
                     nextButton(color: text)
@@ -90,9 +83,29 @@ struct PixelMiniPlayer: View {
         .offset(x: dragOffset)
         .opacity(1.0 - min(abs(dragOffset) / 200, 0.4))
         .contentShape(Rectangle())
-        .onTapGesture { showingFullPlayer = true }
         .gesture(isAvailable && !isLiveStream ? swipeSkipGesture : nil)
         .accessibilityAction(named: Text("Open player")) { showingFullPlayer = true }
+    }
+
+    private func trackText(title: String, artist: String?, isAvailable: Bool, text: Color, dim: Color) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .pixelFont(.body)
+                .foregroundStyle(text)
+                .lineLimit(1)
+            if !isAvailable {
+                Text("Reconnect to resume")
+                    .pixelFont(.label)
+                    .foregroundStyle(dim)
+                    .lineLimit(1)
+            } else if let artist, !artist.isEmpty {
+                Text(artist)
+                    .pixelFont(.label)
+                    .foregroundStyle(dim)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var annaAvatar: some View {
