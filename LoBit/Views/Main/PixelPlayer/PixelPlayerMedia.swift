@@ -5,6 +5,7 @@
 
 import CoreGraphics
 import SwiftData
+import SwiftSonic
 import SwiftUI
 
 /// Pilot panel on the left and cover, equalizer and telemetry column on the right.

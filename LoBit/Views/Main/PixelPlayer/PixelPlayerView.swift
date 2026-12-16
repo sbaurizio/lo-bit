@@ -4,6 +4,7 @@
 // See LICENSE file in the project root for full license information.
 
 import CoreGraphics
+import SwiftSonic
 import SwiftUI
 #if canImport(UIKit)
 import AVKit

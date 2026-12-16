@@ -4,6 +4,7 @@
 // See LICENSE file in the project root for full license information.
 
 import Foundation
+import SwiftSonic
 import SwiftUI
 
 /// Segmented seek bar with drag-to-seek and +/- 5 s accessibility adjustment.
