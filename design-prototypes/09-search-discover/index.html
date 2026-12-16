@@ -153,7 +153,8 @@
   .fr-card:focus-visible, .see-all-cell:focus-visible, .mood-card:focus-visible, .wrap-card:focus-visible,
   .radio-card:focus-visible, .smart-card:focus-visible, .browse-card:focus-visible, .trash-btn:focus-visible,
   .clear-btn:focus-visible, .retry-btn:focus-visible, .ext-link:focus-visible, .alert-btn:focus-visible,
-  .search-clear:focus-visible, .menu-item:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+  .search-clear:focus-visible, .menu-item:focus-visible, .dl-cancel:focus-visible,
+  .dl-retry:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
 
   /* ---------- pixel search field (always visible, from 03 + clear) ---------- */
   .search { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 10px; margin: 0 0 8px; }
@@ -391,6 +392,21 @@
   }
   .clear-btn .ic { line-height: 0; }
 
+  /* In progress downloads (segments like prototype 04's album bar) */
+  .dl-row { align-items: flex-start; }
+  .dl-row .cov44 { margin-top: 1px; }
+  .segbar { display: grid; grid-template-columns: repeat(20, 1fr); gap: 2px; }
+  .dl-segbar { height: 8px; margin: 5px 0 3px; }
+  .seg { display: block; background: var(--bg2); }
+  .seg.fill { background: var(--accent); }
+  .seg.head { background: var(--accent2); }
+  .dl-state { display: flex; align-items: center; gap: 4px; color: var(--dim); font-size: calc(var(--body-size) * .68); line-height: 1.15; }
+  .dl-state.failed { color: var(--accent2); }
+  .dl-retry { padding: 0; background: none; border: 0; color: var(--accent); font: inherit; line-height: 1.15; cursor: pointer; }
+  .dl-retry:hover { color: var(--accent2); }
+  .dl-cancel { width: 32px; height: 32px; flex: none; display: grid; place-items: center; padding: 0; background: none; border: 0; color: var(--dim); line-height: 0; cursor: pointer; }
+  .dl-cancel:hover { color: var(--accent2); }
+
   /* ---------- Radio ---------- */
   .radio-ph { width: 56px; height: 56px; flex: none; display: grid; place-items: center; color: var(--accent); line-height: 0; background-color: var(--bg2); }
 
@@ -411,8 +427,8 @@
 <body>
 <header class="page-head">
   <h1>Lo-Bit · Prototype 09 · Search, Discover, Downloads, Radio</h1>
-  <p>Style <strong>C · Hybrid</strong>, theme <strong>Holographic Night</strong>. Search (always-visible pixel field, recent searches, grouped results, song menu, offline fallback), Discover (Fresh Releases, Recently Played, Most Played, Smart Shuffle, Moods, Wrapped, Internet Radio), All Fresh Releases, the fresh release detail sheet, Downloads (storage summary, albums and playlists, delete) and Internet Radio. All covers, mood art and Wrapped cards are generated from code.</p>
-  <p>Try: type in the first Search field (recent searches turn into grouped results), press <strong>Clear</strong> to open the confirmation alert, toggle <strong>Smart Shuffle</strong>, delete downloads or clear them all, and tap a radio station to play it in the mini player.</p>
+  <p>Style <strong>C · Hybrid</strong>, theme <strong>Holographic Night</strong>. Search (always-visible pixel field, recent searches, grouped results, song menu, offline fallback), Discover (Fresh Releases, Recently Played, Most Played, Smart Shuffle, Moods, Wrapped, Internet Radio), All Fresh Releases, the fresh release detail sheet, Downloads (in-progress queue with per-track segments, cancel and retry, storage summary, albums and playlists, delete) and Internet Radio. All covers, mood art and Wrapped cards are generated from code.</p>
+  <p>Try: type in the first Search field (recent searches turn into grouped results), press <strong>Clear</strong> to open the confirmation alert, toggle <strong>Smart Shuffle</strong>, cancel or retry an in-progress download, delete downloads or clear them all, and tap a radio station to play it in the mini player.</p>
   <div class="toolbar">
     <label><input type="checkbox" id="readable"> Readable font</label>
     <label><input type="checkbox" id="still"> Reduce motion</label>
@@ -440,8 +456,9 @@
   <div class="slot"><div class="caption">All Fresh Releases · Empty</div><div class="phone" id="pFreshEmpty"></div></div>
   <div class="slot"><div class="caption">Fresh Release detail · Sheet</div><div class="phone" id="pFreshDetail"></div></div>
 
-  <div class="slot"><div class="caption">Downloads · Storage summary, albums &amp; playlists, delete</div><div class="phone" id="pDownloads"></div></div>
-  <div class="slot"><div class="caption">Downloads · Nothing downloaded</div><div class="phone" id="pDownloadsEmpty"></div></div>
+  <div class="slot"><div class="caption">Downloads · In progress (one active track), storage summary, albums &amp; playlists, delete</div><div class="phone" id="pDownloads"></div></div>
+  <div class="slot"><div class="caption">Downloads · In progress with several states (45%, Failed — Retry, Queued) — tapping the download progress bar on an album or playlist leads here</div><div class="phone" id="pDownloadsInProgress"></div></div>
+  <div class="slot"><div class="caption">Downloads · Nothing downloaded, nothing running (no In progress section)</div><div class="phone" id="pDownloadsEmpty"></div></div>
 
   <div class="slot"><div class="caption">Internet Radio · Stations</div><div class="phone" id="pRadio"></div></div>
   <div class="slot"><div class="caption">Internet Radio · No stations</div><div class="phone" id="pRadioEmpty"></div></div>
@@ -452,6 +469,7 @@
   <h2>Notes</h2>
   <ul>
     <li>Phone content follows the current SwiftUI: SearchView + SearchHistoryListView, DiscoverView + MoodCard + FreshReleasesCard, AllFreshReleasesView, FreshReleaseDetailSheet, DownloadedView (+ the Downloads storage / delete actions from Settings' DownloadsSectionView) and RadioListView.</li>
+    <li>Downloads · In progress is shown at the top only while something downloads: one row per active/queued/failed track with cover, title, "album · format", the 20-segment bar from prototype 04, state text (45% / Failed — Retry / Queued) and a cancel (x) button; the header shows completed/total ("In progress · 3/12") with Cancel all. Cancel removes one track, Retry requeues a failed one, Cancel all empties the queue and hides the section. Tapping the download progress bar on an album or playlist screen leads here. This queue is the target design: the app today only shows batch counts on album/playlist/list screens and has no per-track queue, byte progress, failure/retry state or Cancel all.</li>
     <li>Discover is one long scroll: the two Discover phones show the same screen at two scroll positions, so Smart Shuffle, Moods, Wrapped and Internet Radio are visible too.</li>
     <li>Fresh Releases and fresh release detail show the default state with no external release providers configured (so the link is "View on ListenBrainz"); configured providers replace it with "View on &lt;name&gt;".</li>
     <li>Artist, album, song, radio station names and external links are invented placeholders.</li>
@@ -1060,6 +1078,24 @@ ICONS.share = fromRows([
   "................",
   "................"
 ]);
+ICONS.close = fromRows([
+  "................",
+  "................",
+  "..xx........xx..",
+  "..xxx......xxx..",
+  "...xxx....xxx...",
+  "....xxx..xxx....",
+  ".....xxxxxx.....",
+  "......xxxx......",
+  "......xxxx......",
+  ".....xxxxxx.....",
+  "....xxx..xxx....",
+  "...xxx....xxx...",
+  "..xxx......xxx..",
+  "..xx........xx..",
+  "................",
+  "................"
+]);
 
 // ---------------------------------------------------------------- generated covers (original art from code)
 const COVER_COLORS = {
@@ -1500,7 +1536,30 @@ const downloads = {
   playlists: [
     { title: "Night Drive Mix", tracks: 12, complete: true, seed: 61, mb: 130 },
     { title: "Rainy Window", tracks: 14, complete: false, seed: 62, mb: 110 }
-  ]
+  ],
+  // Prototype-only in-progress queues: one per phone so interactions stay local.
+  queues: {
+    main: {
+      album: "Paper Comets", format: "MP3 320 kbps", seed: 1, done: 3,
+      items: [
+        { id: "m1", title: "Comet Tail", state: "active", progress: 0.45 }
+      ]
+    },
+    demo: {
+      album: "Low Tide Engines", format: "MP3 320 kbps", seed: 2, done: 3,
+      items: [
+        { id: "d1", title: "Anchor Light", state: "active", progress: 0.45 },
+        { id: "d2", title: "Moonpull Engine", state: "failed", progress: 0.3 },
+        { id: "d3", title: "Rustwater", state: "queued", progress: 0 },
+        { id: "d4", title: "Pier Fifteen", state: "queued", progress: 0 },
+        { id: "d5", title: "Undertow Arcade", state: "queued", progress: 0 },
+        { id: "d6", title: "Foghorn Lullaby", state: "queued", progress: 0 },
+        { id: "d7", title: "Ballast", state: "queued", progress: 0 },
+        { id: "d8", title: "Saltline", state: "queued", progress: 0 },
+        { id: "d9", title: "Last Ferry Home", state: "queued", progress: 0 }
+      ]
+    }
+  }
 };
 function formatMB(mb) {
   return mb >= 1000 ? (mb / 1000).toFixed(1) + " GB" : Math.round(mb) + " MB";
@@ -1938,11 +1997,42 @@ function downloadsEmptyBodyHTML() {
       <p>Albums and playlists you download will be available here, even offline.</p>
     </div>`;
 }
-function downloadsBodyHTML(forceEmpty) {
+function inProgressHTML(queueKey) {
+  const queue = queueKey && downloads.queues[queueKey];
+  if (!queue || !queue.items.length) return "";
+  const total = queue.done + queue.items.length;
+  const rows = queue.items.map((item) => {
+    const pct = Math.round(item.progress * 100);
+    const filled = Math.max(0, Math.min(20, Math.round(item.progress * 20)));
+    const segments = Array.from({ length: 20 }, (_, i) => {
+      let cls = "seg";
+      if (i < filled) cls += item.state === "active" && i === filled - 1 ? " head" : " fill";
+      return `<span class="${cls}"></span>`;
+    }).join("");
+    const state = item.state === "failed"
+      ? `<span class="dl-state failed">Failed — <button class="dl-retry" type="button" data-retry-download="${queueKey}:${item.id}">Retry</button></span>`
+      : `<span class="dl-state">${item.state === "queued" ? "Queued" : `${pct}%`}</span>`;
+    return `<div class="lrow dl-row">
+      ${cover(queue.seed, "cov44")}
+      <span class="ltext">
+        <span class="ltitle">${esc(item.title)}</span>
+        <span class="lsub">${esc(queue.album)} · ${esc(queue.format)}</span>
+        <span class="segbar dl-segbar" aria-hidden="true">${segments}</span>
+        ${state}
+      </span>
+      <button class="dl-cancel" type="button" data-cancel-download="${queueKey}:${item.id}" aria-label="Cancel download of ${esc(item.title)}">${icon("close", 16)}</button>
+    </div>`;
+  }).join("");
+  return `<div class="sec-row"><h3 class="sec">In progress · ${queue.done}/${total}</h3><button class="text-btn" type="button" data-cancel-all="${queueKey}">Cancel all</button></div>
+    <div class="pbox list">${rows}</div>`;
+}
+function downloadsBodyHTML(forceEmpty, queueKey) {
   const albums = forceEmpty ? [] : downloads.albums;
   const playlists = forceEmpty ? [] : downloads.playlists;
-  if (!albums.length && !playlists.length) return downloadsEmptyBodyHTML();
+  const progress = forceEmpty ? "" : inProgressHTML(queueKey);
+  if (!albums.length && !playlists.length && !progress) return downloadsEmptyBodyHTML();
   const used = [...albums, ...playlists].reduce((sum, item) => sum + item.mb, 0);
+  const hasSaved = albums.length > 0 || playlists.length > 0;
   const albumRows = albums.map((a, i) => `<div class="lrow">
       ${cover(a.seed, "cov56")}
       <span class="ltext"><span class="ltitle">${esc(a.title)}</span><span class="lsub">${esc(a.artist)} · ${a.tracks} tracks</span></span>
@@ -1953,28 +2043,39 @@ function downloadsBodyHTML(forceEmpty) {
       <span class="ltext"><span class="ltitle">${esc(p.title)}</span><span class="lsub">${p.tracks} tracks${p.complete ? "" : " (incomplete)"}</span></span>
       <button class="trash-btn" type="button" data-del-playlist="${i}" aria-label="Delete ${esc(p.title)}">${icon("trash", 24)}</button>
     </div>`).join("");
-  return `<div class="nav-row"><button class="back-btn" type="button">${icon("chevronLeft", 24)}<span class="back-label">Home</span></button></div>
-    <h2 class="big">Downloads</h2>
-    <div class="storage-panel pbox brackets">
+  const storage = hasSaved ? `<div class="storage-panel pbox brackets">
       <span class="storage-ic">${icon("downloadDone", 32)}</span>
       <span class="ltext">
         <span class="storage-val">${formatMB(used)} used</span>
         <span class="storage-sub">${albums.length} ${albums.length === 1 ? "album" : "albums"} · ${playlists.length} ${playlists.length === 1 ? "playlist" : "playlists"} · offline</span>
       </span>
-    </div>
+    </div>` : "";
+  const clearBtn = hasSaved ? `<button class="clear-btn pbox danger" type="button" data-clear-downloads>${icon("trash", 24)}Clear all downloads</button>` : "";
+  return `<div class="nav-row"><button class="back-btn" type="button">${icon("chevronLeft", 24)}<span class="back-label">Home</span></button></div>
+    <h2 class="big">Downloads</h2>
+    ${progress}
+    ${storage}
     ${albums.length ? `<h3 class="sec">Albums</h3><div class="pbox list">${albumRows}</div>` : ""}
     ${playlists.length ? `<h3 class="sec">Playlists</h3><div class="pbox list">${playlistRows}</div>` : ""}
-    <button class="clear-btn pbox danger" type="button" data-clear-downloads>${icon("trash", 24)}Clear all downloads</button>`;
+    ${clearBtn}`;
 }
-function renderDownloadsScreen() {
-  const phone = document.getElementById("pDownloads");
-  setScreen(phone, downloadsBodyHTML(false));
+function renderDownloadsPhone(id, queueKey, forceEmpty) {
+  const phone = document.getElementById(id);
+  if (!phone) return;
+  setScreen(phone, downloadsBodyHTML(forceEmpty, queueKey));
+}
+function renderDownloadsScreens() {
+  renderDownloadsPhone("pDownloads", "main", false);
+  renderDownloadsPhone("pDownloadsInProgress", "demo", false);
+  renderDownloadsPhone("pDownloadsEmpty", null, true);
 }
 function buildDownloadsPhones() {
   const p = document.getElementById("pDownloads");
-  buildPhone(p, { tab: "home", body: downloadsBodyHTML(false) });
+  buildPhone(p, { tab: "home", body: downloadsBodyHTML(false, "main") });
+  const progress = document.getElementById("pDownloadsInProgress");
+  buildPhone(progress, { tab: "home", body: downloadsBodyHTML(false, "demo") });
   const empty = document.getElementById("pDownloadsEmpty");
-  buildPhone(empty, { tab: "home", body: downloadsBodyHTML(true) });
+  buildPhone(empty, { tab: "home", body: downloadsBodyHTML(true, null) });
 }
 
 // ---------------------------------------------------------------- Radio
@@ -2131,23 +2232,54 @@ function initInteractions() {
     }
     const smart = e.target.closest("[data-smart-toggle]");
     if (smart) { state.smartShuffle = !state.smartShuffle; renderSmartCards(); return; }
+    const cancelDownload = e.target.closest("[data-cancel-download]");
+    if (cancelDownload) {
+      const [queueKey, itemId] = cancelDownload.dataset.cancelDownload.split(":");
+      const queue = downloads.queues[queueKey];
+      if (queue) {
+        queue.items = queue.items.filter((item) => item.id !== itemId);
+        renderDownloadsScreens();
+      }
+      return;
+    }
+    const retryDownload = e.target.closest("[data-retry-download]");
+    if (retryDownload) {
+      const [queueKey, itemId] = retryDownload.dataset.retryDownload.split(":");
+      const queue = downloads.queues[queueKey];
+      const item = queue && queue.items.find((entry) => entry.id === itemId);
+      if (item) {
+        item.state = "queued";
+        item.progress = 0;
+        renderDownloadsScreens();
+      }
+      return;
+    }
+    const cancelAll = e.target.closest("[data-cancel-all]");
+    if (cancelAll) {
+      const queue = downloads.queues[cancelAll.dataset.cancelAll];
+      if (queue) {
+        queue.items = [];
+        renderDownloadsScreens();
+      }
+      return;
+    }
     const delAlbum = e.target.closest("[data-del-album]");
     if (delAlbum) {
       downloads.albums.splice(Number(delAlbum.dataset.delAlbum), 1);
-      renderDownloadsScreen();
+      renderDownloadsScreens();
       return;
     }
     const delPlaylist = e.target.closest("[data-del-playlist]");
     if (delPlaylist) {
       downloads.playlists.splice(Number(delPlaylist.dataset.delPlaylist), 1);
-      renderDownloadsScreen();
+      renderDownloadsScreens();
       return;
     }
     const clearDownloads = e.target.closest("[data-clear-downloads]");
     if (clearDownloads) {
       downloads.albums = [];
       downloads.playlists = [];
-      renderDownloadsScreen();
+      renderDownloadsScreens();
       return;
     }
     const station = e.target.closest("[data-station]");
