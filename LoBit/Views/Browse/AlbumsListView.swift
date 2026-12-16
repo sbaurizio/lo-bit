@@ -34,15 +34,43 @@ struct AlbumsListView: View {
             if let vm = viewModel {
                 content(vm)
             } else {
+                #if os(iOS)
+                AlbumsPixelLoadingState()
+                #else
                 LoadingStateView()
+                #endif
             }
         }
         #if os(iOS)
         .loBitContentWidth()
-        #endif
+        .navigationTitle("")
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        .pixelScreenBackground()
+        #else
         .navigationTitle("Albums")
+        #endif
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
+                #if os(iOS)
+                HStack(spacing: 2) {
+                    PixelAlbumSortMenu(sort: $albumSort)
+                    Button {
+                        gridLayout.toggle()
+                    } label: {
+                        PixelIcon(
+                            gridLayout ? .listView : .gridView,
+                            size: 24,
+                            color: Color(pixelHex: ThemeStore.shared.palette.text)
+                        )
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(gridLayout ? "List view" : "Grid view")
+                }
+                #else
                 HStack(spacing: 2) {
                     AlbumSortMenu(sort: $albumSort)
                     Button {
@@ -52,6 +80,7 @@ struct AlbumsListView: View {
                     }
                     .accessibilityLabel(gridLayout ? "List view" : "Grid view")
                 }
+                #endif
             }
         }
         .task(id: container?.serverState.libraryLoadKey) {
@@ -72,30 +101,59 @@ struct AlbumsListView: View {
     @ViewBuilder
     private func content(_ vm: AlbumListViewModel) -> some View {
         if vm.isLoading && vm.albums.isEmpty {
+            #if os(iOS)
+            AlbumsPixelLoadingState()
+            #else
             LoadingStateView()
+            #endif
         } else if container?.serverState.isOnline == false && vm.albums.isEmpty {
             if let serverId = container?.serverState.activeServer?.id {
                 OfflineAlbumsContent(serverId: serverId)
             } else {
+                #if os(iOS)
+                PixelAlbumEmptyState(
+                    systemImage: "wifi.slash",
+                    title: "You're Offline",
+                    subtitle: "Connect to your server to browse albums."
+                )
+                #else
                 EmptyStateView(
                     systemImage: "wifi.slash",
                     title: "You're Offline",
                     subtitle: "Connect to your server to browse albums."
                 )
+                #endif
             }
         } else if let error = vm.error, vm.albums.isEmpty {
+            #if os(iOS)
+            PixelAlbumEmptyState(
+                systemImage: "exclamationmark.triangle",
+                title: "Unable to Load Albums",
+                subtitle: LocalizedStringKey(error.displayMessage),
+                action: error.retryAction { Task { await vm.load() } }
+            )
+            #else
             EmptyStateView(
                 systemImage: "exclamationmark.triangle",
                 title: "Unable to Load Albums",
                 subtitle: LocalizedStringKey(error.displayMessage),
                 action: error.retryAction { Task { await vm.load() } }
             )
+            #endif
         } else if vm.albums.isEmpty {
+            #if os(iOS)
+            PixelAlbumEmptyState(
+                systemImage: "square.stack",
+                title: "No Albums",
+                subtitle: "Your library appears to be empty."
+            )
+            #else
             EmptyStateView(
                 systemImage: "square.stack",
                 title: "No Albums",
                 subtitle: "Your library appears to be empty."
             )
+            #endif
         } else if gridLayout {
             albumsGrid(vm)
         } else {
@@ -107,6 +165,63 @@ struct AlbumsListView: View {
     @ViewBuilder
     private func albumsList(_ vm: AlbumListViewModel) -> some View {
         let albums = sortedAlbums(vm)
+        #if os(iOS)
+        ScrollViewReader { proxy in
+            List {
+                header(vm)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+
+                ForEach(Array(albums.enumerated()), id: \.element.id) { index, album in
+                    NavigationLink(value: HomeDestination.album(album)) {
+                        VStack(spacing: 0) {
+                            PixelAlbumListRow(
+                                albumId: album.id,
+                                name: album.name,
+                                artist: album.artist,
+                                year: album.year,
+                                coverArtId: album.coverArt,
+                                showsYear: albumSort == .releaseYear
+                            )
+                            .padding(.top, index == 0 ? 0 : 10)
+                            .padding(.bottom, 10)
+
+                            if index < albums.count - 1 {
+                                PixelDivider()
+                            }
+                        }
+                    }
+                    .id(album.id)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+            }
+            .listStyle(.plain)
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .miniPlayerBottomMargin()
+            .refreshable { await vm.load() }
+            .safeAreaInset(edge: .trailing, spacing: 0) {
+                // The A–Z jump bar only makes sense when sorted alphabetically, keyed by what is
+                // sorted on — and addressing only the albums it can honestly reach.
+                if let alphabetKey = albumSort.alphabetKeyPath, albums.count >= 20 {
+                    let addressable = albumSort.alphabetAddressableAlbums(albums)
+                    PixelAlphabetJumpBar(
+                        availableLetters: addressable.availableAlphabetLetters(keyPath: alphabetKey),
+                        onLetterTap: { letter in
+                            if let id = firstAlphabetItemID(forLetter: letter, in: addressable, keyPath: alphabetKey) {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    proxy.scrollTo(id, anchor: .top)
+                                }
+                            }
+                        }
+                    )
+                    .padding(.trailing, 4)
+                }
+            }
+        }
+        #else
         ScrollViewReader { proxy in
             List(albums) { album in
                 NavigationLink(value: HomeDestination.album(album)) {
@@ -123,28 +238,46 @@ struct AlbumsListView: View {
             .listStyle(.plain)
             .miniPlayerBottomMargin()
             .refreshable { await vm.load() }
-            #if os(iOS)
-            .safeAreaInset(edge: .trailing, spacing: 0) {
-                // The A–Z jump bar only makes sense when sorted alphabetically, keyed by what is
-                // sorted on — and addressing only the albums it can honestly reach.
-                if let alphabetKey = albumSort.alphabetKeyPath, albums.count >= 20 {
-                    let addressable = albumSort.alphabetAddressableAlbums(albums)
-                    AlphabetJumpBar(
-                        availableLetters: addressable.availableAlphabetLetters(keyPath: alphabetKey),
-                        onLetterTap: { letter in
-                            if let id = firstAlphabetItemID(forLetter: letter, in: addressable, keyPath: alphabetKey) {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    proxy.scrollTo(id, anchor: .top)
-                                }
-                            }
-                        }
-                    )
-                    .padding(.trailing, 4)
-                }
-            }
-            #endif
         }
+        #endif
     }
+
+    #if os(iOS)
+    /// Content header shared by the grid and list layouts: big pixel title, count/sort subline and sort chips.
+    private func header(_ vm: AlbumListViewModel) -> some View {
+        let palette = ThemeStore.shared.palette
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelBigTitle("Albums")
+
+            Text("\(vm.albums.count) albums · sorted by \(albumSort.label)")
+                .pixelFont(.label)
+                .foregroundStyle(Color(pixelHex: palette.dim))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, -4)
+                .padding(.bottom, 10)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(AlbumSort.allCases, id: \.self) { option in
+                        Button {
+                            albumSort = option
+                        } label: {
+                            PixelAlbumSortChip(title: option.label, isSelected: albumSort == option)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(option.label)
+                        .accessibilityAddTraits(albumSort == option ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .padding(.bottom, 12)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    #endif
 
     /// Grid of AlbumGridCell — responsive column count on macOS, adaptive on iOS.
     @ViewBuilder
@@ -167,21 +300,49 @@ struct AlbumsListView: View {
             .refreshable { await vm.load() }
         }
         #else
+        let columns = pixelGridColumns
+        let spacing = pixelGridSpacing
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110, maximum: 180), spacing: LoBitSpacing.l)], spacing: LoBitSpacing.l) {
-                ForEach(sortedAlbums(vm)) { album in
-                    NavigationLink(value: HomeDestination.album(album)) {
-                        AlbumGridCell(album: album)
+            VStack(alignment: .leading, spacing: 0) {
+                header(vm)
+
+                LazyVGrid(columns: columns, spacing: spacing) {
+                    ForEach(sortedAlbums(vm)) { album in
+                        NavigationLink(value: HomeDestination.album(album)) {
+                            PixelAlbumListCard(
+                                album: album,
+                                showsYear: albumSort == .releaseYear
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.bottom, 8)
             }
-            .padding(LoBitSpacing.l)
+            .padding(.horizontal, 16)
         }
         .refreshable { await vm.load() }
         .miniPlayerBottomMargin()
         #endif
     }
+
+    #if os(iOS)
+    /// Two columns on iPhone; the existing adaptive columns on iPad.
+    private var pixelGridColumns: [GridItem] {
+        let spacing = pixelGridSpacing
+        if horizontalSizeClass == .regular {
+            return [GridItem(.adaptive(minimum: 110, maximum: 180), spacing: spacing)]
+        }
+        return [
+            GridItem(.flexible(), spacing: spacing),
+            GridItem(.flexible(), spacing: spacing)
+        ]
+    }
+
+    private var pixelGridSpacing: CGFloat {
+        horizontalSizeClass == .regular ? LoBitSpacing.l : 12
+    }
+    #endif
 
     #if os(macOS)
     private static func gridColumnCount(for width: CGFloat) -> Int {
@@ -218,12 +379,23 @@ private struct OfflineAlbumsContent: View {
 
     var body: some View {
         if displayAlbums.isEmpty {
+            #if os(iOS)
+            PixelAlbumEmptyState(
+                systemImage: "wifi.slash",
+                title: "You're Offline",
+                subtitle: "No downloaded albums available. Download albums while online to listen offline."
+            )
+            #else
             EmptyStateView(
                 systemImage: "wifi.slash",
                 title: "You're Offline",
                 subtitle: "No downloaded albums available. Download albums while online to listen offline."
             )
+            #endif
         } else {
+            #if os(iOS)
+            pixelAlbumsList
+            #else
             List {
                 Section("Downloaded Albums") {
                     ForEach(displayAlbums) { display in
@@ -240,6 +412,103 @@ private struct OfflineAlbumsContent: View {
                 }
             }
             .listStyle(.plain)
+            #endif
         }
+    }
+
+    #if os(iOS)
+    /// Pixel-styled offline albums list: same section heading, rows and destinations as the legacy list.
+    private var pixelAlbumsList: some View {
+        let items = displayAlbums
+        return List {
+            PixelSectionHeader("Downloaded Albums")
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, display in
+                NavigationLink(value: HomeDestination.downloadedAlbum(display)) {
+                    VStack(spacing: 0) {
+                        PixelAlbumListRow(
+                            albumId: display.albumId,
+                            name: display.name,
+                            artist: display.artist,
+                            year: nil,
+                            coverArtId: display.coverArtId,
+                            showsYear: false
+                        )
+                        .padding(.top, index == 0 ? 0 : 10)
+                        .padding(.bottom, 10)
+
+                        if index < items.count - 1 {
+                            PixelDivider()
+                        }
+                    }
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+        }
+        .listStyle(.plain)
+        .contentMargins(.horizontal, 16, for: .scrollContent)
+    }
+    #endif
+}
+
+// MARK: - Pixel states
+
+/// Pixel-styled loading state matching `LoadingStateView`'s spinner content.
+private struct AlbumsPixelLoadingState: View {
+    var body: some View {
+        let palette = ThemeStore.shared.palette
+        VStack(spacing: LoBitSpacing.m) {
+            ProgressView()
+                .controlSize(.large)
+                .tint(Color(pixelHex: palette.accent))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(LoBitSpacing.xl)
+    }
+}
+
+/// Pixel-styled empty/error state with the same content as `EmptyStateView`.
+private struct PixelAlbumEmptyState: View {
+    let systemImage: String
+    let title: LocalizedStringKey
+    var subtitle: LocalizedStringKey? = nil
+    var action: EmptyStateView.Action? = nil
+
+    var body: some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+
+        VStack(spacing: LoBitSpacing.l) {
+            Image(systemName: systemImage)
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(dim)
+
+            VStack(spacing: LoBitSpacing.s) {
+                Text(title)
+                    .pixelFont(.body)
+                    .foregroundStyle(text)
+                    .multilineTextAlignment(.center)
+                if let subtitle {
+                    Text(subtitle)
+                        .pixelFont(.label)
+                        .foregroundStyle(dim)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 280)
+                }
+            }
+
+            if let action {
+                Button(action.label, action: action.handler)
+                    .buttonStyle(.pixel)
+            }
+        }
+        .padding(LoBitSpacing.xxxl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
