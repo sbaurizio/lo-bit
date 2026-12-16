@@ -2,7 +2,7 @@
 <!--
   Lo-Bit design prototype 02 — Player in style C ("hybrid") with Anna, the pilot.
   Static HTML/CSS + vanilla JS, opens directly from the file system.
-  Anna is an original character drawn for Lo-Bit on a 48x48 grid; mecha, cover scene and icons
+  Anna is an original character drawn for Lo-Bit on a 48x64 grid; mecha, cover scene and icons
   are original and drawn from code. License: MPL-2.0 (see LICENSE in the repository root).
 -->
 <html lang="it">
@@ -34,7 +34,7 @@
   .side p { color: #b9c1e0; font-size: 14px; margin: 6px 0; }
   .sheet { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 12px; }
   .sheet figure { margin: 0; background: #0d1124; border: 1px solid #2a3157; border-radius: 8px; padding: 10px; text-align: center; }
-  .sheet canvas { width: 192px; height: 192px; display: block; margin: 0 auto 6px; }
+  .sheet canvas { width: 192px; height: 256px; display: block; margin: 0 auto 6px; }
   .sheet figcaption { font-size: 13px; color: #b9c1e0; }
   .swatches { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0; }
   .swatches span { width: 26px; height: 26px; border: 1px solid #ffffff22; position: relative; }
@@ -82,17 +82,20 @@
   .brackets::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
   .brackets::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
 
-  .media { display: flex; gap: 12px; margin-top: 10px; }
+  .media { display: flex; gap: 12px; margin-top: 10px; align-items: flex-start; }
+  .cover-col { display: flex; flex-direction: column; gap: 10px; flex: none; width: 192px; }
+  .cover-col .eq { height: 28px; margin: 0; padding: 4px; }
+  .cover-col .eq i { height: calc(var(--h, 1) * 3px); }
   .cover-wrap { position: relative; width: 192px; height: 192px; flex: none; }
   .cover-wrap canvas { width: 192px; height: 192px; display: block; }
   .holo-band { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .holo-band::after { content: ""; position: absolute; top: 0; bottom: 0; width: 24px; left: -40px; background: var(--hi); opacity: .14; transform: skewX(-20deg); animation: band 3.2s steps(16) infinite; }
   @keyframes band { to { left: 230px; } }
 
-  .pilot { flex: 1; display: flex; flex-direction: column; padding: 6px 5px 6px; }
-  .pilot .label { font-size: var(--label-size); color: var(--accent); text-transform: uppercase; line-height: 1; display: flex; justify-content: space-between; padding: 3px 5px 0; }
+  .pilot { flex: 1; display: flex; flex-direction: column; padding: 6px 5px 5px; }
+  .pilot .label { font-size: var(--label-size); color: var(--accent); text-transform: uppercase; line-height: 1; display: flex; justify-content: space-between; }
   .pilot .label b { font-weight: normal; color: var(--accent2); }
-  .pilot canvas { width: 144px; height: 147px; display: block; margin: 3px auto 0; }
+  .pilot canvas { width: 144px; height: 195px; display: block; margin: 4px auto 0; }
   .eq { display: flex; gap: var(--px); align-items: flex-end; height: 14px; margin: 2px 2px 0; }
   .eq i { flex: 1; background: var(--accent); height: calc(var(--h, 1) * 2px); }
 
@@ -136,8 +139,8 @@
 <body>
 <header class="page-head">
   <h1>Lo-Bit · Prototipo 02 · Player stile C con Anna</h1>
-  <p>Stile <strong>C · Ibrido</strong> (dettaglio 16-bit, palette ridotta, retino, scanline), tema <strong>Notte olografica</strong>. La pilota è <strong>Anna</strong>, personaggio originale di Lo-Bit, disegnata su griglia 48×48.</p>
-  <p>Premi <strong>▶</strong>: Anna si muove a tempo, sbatte le palpebre, canta e il visore pulsa; intorno brillano due scintille.</p>
+  <p>Stile <strong>C · Ibrido</strong> (dettaglio 16-bit, palette ridotta, retino, scanline), tema <strong>Notte olografica</strong>. La pilota è <strong>Anna</strong>, personaggio originale di Lo-Bit, disegnata su griglia 48×64.</p>
+  <p>Premi <strong>▶</strong>: Anna si muove a tempo, chiude gli occhi sorridendo, canta e il visore pulsa; intorno brillano due scintille.</p>
   <div class="toolbar">
     <label><input type="file" id="coverInput" accept="image/*">🖼️ Carica una copertina</label>
     <button type="button" id="resetCover">↺ Copertina d'esempio</button>
@@ -160,16 +163,18 @@
         <button class="icon-btn" type="button" aria-label="More"><span data-icon="more"></span></button>
       </div>
       <div class="media">
-        <div class="cover-wrap pbox brackets"><canvas class="cover"></canvas><div class="holo-band"></div></div>
+        <div class="cover-col">
+          <div class="cover-wrap pbox brackets"><canvas class="cover"></canvas><div class="holo-band"></div></div>
+          <div class="eq pbox"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
         <div class="pilot pbox">
           <div class="label"><span>Anna</span><b class="link">○</b></div>
-          <canvas class="portrait" width="48" height="49"></canvas>
-          <div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <canvas class="portrait" width="48" height="65"></canvas>
         </div>
       </div>
       <div class="track">
         <div>
-          <h2 class="title">Neon Hangar</h2>
+          <h3 class="title">Neon Hangar</h3>
           <div class="artist">Orbit Static</div>
           <div class="album">Night Shift Protocol · 2026</div>
         </div>
@@ -198,17 +203,17 @@
   </div>
 
   <section class="side">
-    <h2>Anna · foglio sprite (48×48, ingrandito ×4)</h2>
-    <p>Disegnata a mano sulla griglia partendo dal concept: capelli argento-lilla con coda laterale, occhi verde acqua, visore olografico su un lato, giacca blu notte con colletto a V bordato di ciano e magenta.</p>
+    <h2>Anna · foglio sprite (48×64, ingrandito ×4)</h2>
+    <p>Rifinita a mano sulla griglia partendo dal nuovo concept: caschetto verde lime con punte gialle, occhi rossi grandi e sorridenti, visore olografico su un lato, giacca da pilota blu notte con scollatura a V bordata di ciano e magenta.</p>
     <div class="sheet">
-      <figure><canvas data-frame="base" width="48" height="48"></canvas><figcaption>Base</figcaption></figure>
-      <figure><canvas data-frame="blink" width="48" height="48"></canvas><figcaption>Battito di ciglia</figcaption></figure>
-      <figure><canvas data-frame="sing" width="48" height="48"></canvas><figcaption>Canta (bocca aperta)</figcaption></figure>
-      <figure><canvas data-frame="glow" width="48" height="48"></canvas><figcaption>Visore acceso + scintille</figcaption></figure>
+      <figure><canvas data-frame="base" width="48" height="64"></canvas><figcaption>Base</figcaption></figure>
+      <figure><canvas data-frame="blink" width="48" height="64"></canvas><figcaption>Occhi chiusi sorridenti</figcaption></figure>
+      <figure><canvas data-frame="sing" width="48" height="64"></canvas><figcaption>Canta (bocca aperta)</figcaption></figure>
+      <figure><canvas data-frame="glow" width="48" height="64"></canvas><figcaption>Visore acceso + scintille</figcaption></figure>
     </div>
-    <h2 style="margin-top:20px">Palette stile C (10 colori)</h2>
+    <h2 style="margin-top:20px">Palette stile C (12 colori)</h2>
     <div class="swatches" id="swatches"></div>
-    <p>Rispetto al prototipo 01 ho aggiunto due lilla (segnati con +) per i capelli di Anna.</p>
+    <p>Rispetto al prototipo 01 ci sono quattro colori nuovi (segnati con +): verde lime, verde scuro e giallo per i capelli, rosso per gli occhi.</p>
   </section>
 </main>
 
@@ -216,82 +221,99 @@
 "use strict";
 // ---------------------------------------------------------------- palette (style C)
 const PAL = { "0": "#080b20", "1": "#1a2463", "2": "#3348b8", c: "#3fd9ff", m: "#ff5ac0", w: "#e6fbff",
-  s: "#f0c4ad", S: "#b9788a", L: "#c4b5ec", l: "#8673c9", v: "#3fd9ff" };
-const NEW_COLORS = ["#c4b5ec", "#8673c9"];
-const SWATCHES = ["#080b20", "#1a2463", "#3348b8", "#3fd9ff", "#ff5ac0", "#e6fbff", "#f0c4ad", "#b9788a", "#c4b5ec", "#8673c9"];
+  s: "#f0c4ad", S: "#b9788a", G: "#9be23c", g: "#3f9e3a", Y: "#eef25a", r: "#e3374f", v: "#3fd9ff" };
+const NEW_COLORS = ["#9be23c", "#3f9e3a", "#eef25a", "#e3374f"];
+const SWATCHES = ["#080b20", "#1a2463", "#3348b8", "#3fd9ff", "#ff5ac0", "#e6fbff", "#f0c4ad", "#b9788a", "#9be23c", "#3f9e3a", "#eef25a", "#e3374f"];
 
-// ---------------------------------------------------------------- Anna, 48x48 (original character)
-// 0/1/2 navy shades, c cyan (eyes, trim), v headset (pulses), m magenta, w white,
-// s/S skin, L/l lilac hair.
+// ---------------------------------------------------------------- Anna, 48x64 (original character)
+// 0/1/2 navy shades, c cyan (collar trim), v headset (pulses), m magenta, w white,
+// s/S skin, G/g/Y lime, green and yellow hair, r red eyes.
 const ANNA = [
-  "00000001LLLLLLllLLLLLLLLLLLLLLLL100LLLLLLL000000",
-  "0000000LLLLLLLLLLLLLLLLLLLLLLLLLLllLLLLLLLL00000",
-  "0000000LLLLLLLLLLLLLLllLLLLLLLLLlllllllLLLLL0000",
-  "0000LLLLLLLLLLLLLLLLLLllLLLLLLLLLLlllLLLLLLL0000",
-  "00LLLLLLLLLLLLLLLLLLLLLlLLLLLLLLLLLlllLLLLLLw000",
-  "LLlwwLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLlllllLLLLww00",
-  "00lwwLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLlllllLLwww00",
-  "00wwwLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLllllllLLLw00",
-  "1LLLLLLwwwLLLLLLLLLLLLLLLLLwwwLLLLLLllllllLLLLL0",
-  "LLLLLLLLwLLLLwwwwLLLLLLLLLLwLwLLLLLLlllllllLLLL1",
-  "wLLLLLLLLLLLLwLLLLLLSLLLLLLLLLLLLLLLlllllLlLLLL1",
-  "lLLLLLLLLLlLLLLLLLLLSLLLLLLLLLLLLLLLLllllLlLLLL2",
-  "lLLLLLLLLllLLLLLLlLLssLLLLLLLLLLLLLLllllllLLLLLl",
-  "LLLLLLLLLllLLLLLLlLSssLLLLLLLLLLlLLLllllllLLLLLl",
-  "LLLLLLLLLSlLLLLLllLSsssLLLLlLLLLlLLlllllllLLLLLl",
-  "LLLLLLLLLSlLLLLLSLLssssSLlLlLLLLllllllllllLLLLLl",
-  "LLLLLLlLSslLLLLSSLsssssSLlllLLLLllllllllllLLLLLl",
-  "LLLLlllLSslLLLLSSLssssssSlllLLLLllllllllllLLLLLl",
-  "LLLLllllsslLLLLSSSsslllLSSlllLLLLvvllllllllLLLLl",
-  "LLLLllSllsllLSssSssslllllssllLLLlvvllllllllLLLLl",
-  "LLLLlsllllssLSsssssssssssssSlLLLlvvlllllllLLLLLl",
-  "lLlLlsssssssLssssss0000000sSlLLLlSSlll2lllLLLLL1",
-  "lLlLll00000sssssss0wcc11c0sSLLLLlSSsll2llLLLLLLl",
-  "lllll0wc11c0SSsssssccc11csssLLLLllSsl22llLLLLLLl",
-  "22lllscc11cssssssss2cccc2sssLLLLLvvs22lllLLLLLlL",
-  "11llls2ccc2sssssssssSSSSssssLLLLLvvs22lllLLLLLlL",
-  "111llssSSSsssssssssssssssssslLLvvvv11llllLLLLLll",
-  "111llssssssssssssssssssssssllLvvvv111lllLLLLLLl2",
-  "111lllSssssssssssssssssssssSlvvvSS222lllLLLLLLl1",
-  "121LLlSsssssssssssssssssssSSvvvlSS222lllLLLLLLl2",
-  "221LlllssssssSsssssssssssLLvvvLll2222lllLLLLLLl2",
-  "22lLlllSsssssssssssssssvvvvllLLl12222lllLLLLLLl2",
-  "22lllllSssssssssssssssvvvvSSlLLl12222llllLLLLLL1",
-  "22llLlllsssssSsssSsssssssssSLLLl22222llllLLLLLL1",
-  "21llLll2ssssssSSSsssssssssSSLLl22222lllllLLwwLLl",
-  "21llLLl222sssssssssssssssSSSLLl22222lllLlLLLwLLL",
-  "2112LLl2222sssssssssssssSSsSLLl22222l2lLllLLLLLL",
-  "21l2LLl22222sssssssssssSSssSL2222222l22LllLLLLLL",
-  "21l2LLl2111111mcssssssSSssSssscm1111l11LLlLLLLLl",
-  "2122lLl11111111mcsssSSSsssSssscm1111l11lLllLLLLl",
-  "2222lLl11111111mcSSSSSssssSsScm11111l11lLllLLLLl",
-  "12222Ll211111111mcSSSsssssssScm11111l112lllLlLLL",
-  "122222l211111111mcSSsssssssscm1111111112lllLlLLL",
-  "22222222111111111mcssssssssscm11111111122llLlLLL",
-  "22222222111111111mcsssssssscm111111111122llllLLL",
-  "222222221111111111mcssssssscm111111111122lllllLL",
-  "222222221111111111mcsssssscm1111111111112lllllLL",
-  "2222222111111111111mcssssscm1111111111112lllllLL",
+  "00000000000000000gGGGGGGGGGGGg000000000000000000",
+  "000000000000000GGGGGGGggGGGGGGGG0000000000000000",
+  "00000000000000GGGGGGGGGGGGGGGGGGG000000000000000",
+  "000000000000GGGGGGGGGGGGGGGGGGGGGG00000000000000",
+  "00000000000GGGGGGGGGGGGGGGGGGGGGGGG0000000000000",
+  "0000000000GGGGGGGGGGGGGGGGGGGGGGGGGG000000000000",
+  "000000000YGGGGGGGGGGGGGGGGGGGGGGGGGG000000000000",
+  "000000000YGGGGGGGGGGGGGGGGGGGGGGGGGGG00000000000",
+  "00000000GGGGGGGGGGGGGGGGGGGGGGGGGGGGGG0000000000",
+  "0000000GGGGGGGGGGGGGGGGGGGGGGYYGGGGGGG0000000000",
+  "000000GGGGGGGGGGGYYGGGGGGGGGGGGGGGGGGGG000000000",
+  "000000GGGGGGGGGGGGGGGGGsGGGGGGGGGGGGGGG000000000",
+  "00000GGGGGGGGGGGGGGGGGGssGGGGGGGGGGGGGG000000001",
+  "00000GGGGGGGGGGGGGGGGGGssGGGGGGGGGGGGGGg00011111",
+  "0000GGGGGGGGGGSGGGGGGGGssGGGGGGGGgGGGGGg11111111",
+  "0000G0GGGGGGgggGGGGGGGsggggGGGGGGggGGGGg11111111",
+  "000110GGGGGgGssgGGGGGsgsssGgsGGGGggGGGGG11111111",
+  "000111GGG0ggGssgGGGsGssssssss0GGGGvvGGGG11111111",
+  "000011GGGG000000sGssss000000sSGGGgvvGGGG11111122",
+  "000110GGGG0wwrrr0Yssss0rrrww0sGGGgvsGGGGG1222222",
+  "100010GGGG0wrr0r0sssss0r0rrw0sGGGGSsSGGGGG222222",
+  "1000111GGG0rr00r0sssss0r00rr0sGGGG2sSGGGGG222222",
+  "11111111GGsrrrrrsssssssrrrrrssGGGGvsSGGGGG222222",
+  "11111111gGssrrrsssssssssrrrsssGGGGvvSGYYYYY22222",
+  "11111111gGsssssssssssssssssssYGGvvvsgGYYYYY22222",
+  "11111111YGggsssssssssssssssssYYvvvssgYYYYYY22222",
+  "11111221YGGgmmssssssssssssmmsSvvvGsggYYYYY1Y2222",
+  "12222222YYGgssssssSsssssssssvvvYYGgggYYYYY1Y2222",
+  "1222222YYYGgssssssssssssscccvvYYYGggYYYYYY112222",
+  "2222222YYYGGgsssssssssssswwsSSYYYGgYYYYYYY122222",
+  "2222222YYYYYgssSsssssSssssssSSYYYGGYYYYYY1122222",
+  "222222ssYYYYgggsSrrrSsssssssSYYYYGYYYYYYY2222222",
+  "222222ssYYYYYgggsSSSssssssssSYYYYYYYYYYYY2222222",
+  "222222s1YYYYYgggssssssssssssSYYYYYYYYYY222222222",
+  "222222211YYYYggggsssssssssssSYYYYYYYY22222222222",
+  "222222211YYY1gggggsssssssssSYYYY0Y11222222222222",
+  "2222222222YY1211gg11sssssssSYYY00011222222222222",
+  "22222222222YY2221110ssssssssYYS00022222222222222",
+  "222222222222Y12221111ssssssssss11222222222222222",
+  "222222222222111221111ssssssssss22112222222222222",
+  "222222222222221211mcsssssssssscm2212222222221111",
+  "22222222222222211mcsssssssssscm22211122111221111",
+  "22222221121122211mcssssssssscm222211222221111111",
+  "222222222211112mcSSsssssSSsscm221112222111121111",
+  "222222221122212mcssSsssssssscm221122221122122210",
+  "22222222112221mcsssssssssssscm211222221222222222",
+  "22222222111111mcsssssssssssscm111112211222222222",
+  "22222222111111mcssssssssssscm1111111111222222222",
+  "1222222111212mcssssssssssscm21111221112222222222",
+  "1122222112222mcssssssssssscm22122221112222222221",
+  "112222211222mcssssssssssscm222222221122222222221",
+  "112222212222mcSssssssssscm2222222221122122211222",
+  "112222111222mcsssSsSssscm22222222221112112222222",
+  "002211111222mcssssSssscm222222222221112222222221",
+  "002011111222mcssssSsscm2222222212221111222222220",
+  "01201111122mcSssssSscm22222111112221111112112222",
+  "01201222112mcSssssScm222222111211211111111112222",
+  "000012222122mcsssscm2222211122221111111111112221",
+  "001022222112mcsssscm2221112222221122111111122221",
+  "001122222211mcsscm222111222222221112111111112222",
+  "011222222211mcSScm211122222222222211111111110121",
+  "020222222221mcScm2112222222222222211111111122100",
+  "020222222221121221122222222222222221111111122221",
+  "110211122222111111222222222222222221111111122221",
 ];
-const EYE_L = { x: 5, y: 22, w: 7 }, EYE_R = { x: 18, y: 21, w: 8 };
-const MOUTH = { x: 13, y: 33 };
+const EYE_L = { x: 10, y: 18, w: 7 }, EYE_R = { x: 22, y: 18, w: 7 };
+const MOUTH = { x: 15, y: 29 };
 
 function annaFrame({ blink = false, sing = false } = {}) {
   const m = ANNA.map((r) => [...r]);
   if (blink) {
     for (const e of [EYE_L, EYE_R]) {
-      for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < e.w; dx++) m[e.y + dy][e.x + dx] = "s";
+      // happy closed eyes: an upward arc
+      for (let dy = 0; dy < 6; dy++) for (let dx = 0; dx < e.w; dx++) m[e.y + dy][e.x + dx] = "s";
       for (let dx = 1; dx < e.w - 1; dx++) m[e.y + 2][e.x + dx] = "0";
-      m[e.y + 3][e.x + 1] = "S"; m[e.y + 3][e.x + e.w - 2] = "S";
+      m[e.y + 3][e.x] = "0"; m[e.y + 3][e.x + e.w - 1] = "0";
     }
   }
   if (sing) {
-    const o = [".SSS.", "S1m1S", ".SSS."];
+    const o = [".SSSSS.", "S1rrr1S", "S1rrr1S", ".SSSSS."];
     o.forEach((r, dy) => [...r].forEach((ch, dx) => { if (ch !== ".") m[MOUTH.y + dy][MOUTH.x + dx] = ch; }));
   }
   return m.map((r) => r.join(""));
 }
-const SPARKLES = [{ x: 4, y: 4 }, { x: 43, y: 37 }];
+const SPARKLES = [{ x: 4, y: 6 }, { x: 43, y: 10 }];
 function drawSparkle(ctx, { x, y }, phase, dy) {
   if (phase === 0) return;
   ctx.fillStyle = PAL.w; ctx.fillRect(x, y + dy, 1, 1);
