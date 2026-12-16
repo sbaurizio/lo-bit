@@ -12,7 +12,7 @@ struct CrossfadeSettingsSection: View {
         let cf = container?.crossfadeSettings
         let duration = cf?.duration ?? 0
 
-        Section("Crossfade") {
+        Section {
             Stepper(
                 value: Binding(
                     get: { cf?.duration ?? 0 },
@@ -25,18 +25,20 @@ struct CrossfadeSettingsSection: View {
                 step: 0.5
             ) {
                 HStack {
-                    Label {
-                        Text("Duration")
-                    } icon: {
-                        SettingsIcon(systemImage: "waveform.and.magnifyingglass", color: .teal)
-                    }
+                    PixelSettingsRowLabel(
+                        "Duration",
+                        icon: .speaker,
+                        systemImage: "waveform.and.magnifyingglass",
+                        legacyColor: .teal
+                    )
                     Spacer()
-                    Text(crossfadeDurationLabel(duration))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .font(.body.weight(.medium))
+                    PixelSettingsValue(macStyle: .emphasized) {
+                        Text(crossfadeDurationLabel(duration))
+                    }
                 }
             }
+            .pixelSettingsTint()
+            .pixelSettingsRow()
 
             if duration > 0 {
                 Toggle(isOn: Binding(
@@ -46,13 +48,18 @@ struct CrossfadeSettingsSection: View {
                         Task { await container?.playerService.crossfadeSettingsDidChange() }
                     }
                 )) {
-                    Label {
-                        Text("Disable for gapless albums")
-                    } icon: {
-                        SettingsIcon(systemImage: "music.note.list", color: .teal)
-                    }
+                    PixelSettingsRowLabel(
+                        "Disable for gapless albums",
+                        icon: .album,
+                        systemImage: "music.note.list",
+                        legacyColor: .teal
+                    )
                 }
+                .pixelSettingsToggle()
+                .pixelSettingsRow()
             }
+        } header: {
+            PixelSettingsSectionHeader("Crossfade")
         }
     }
 

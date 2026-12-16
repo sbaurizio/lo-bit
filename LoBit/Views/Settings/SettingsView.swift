@@ -34,6 +34,36 @@ struct SettingsView: View {
     }
 
     private func form(downloadsVM: DownloadsViewModel) -> some View {
+        #if os(iOS)
+        pixelForm(downloadsVM: downloadsVM)
+        #else
+        legacyForm(downloadsVM: downloadsVM)
+        #endif
+    }
+
+    #if os(iOS)
+    private func pixelForm(downloadsVM: DownloadsViewModel) -> some View {
+        Form {
+            AppearanceSettingsSection()
+            DownloadsSectionView(vm: downloadsVM)
+            CacheSectionView()
+            ReplayGainSettingsSection()
+            CrossfadeSettingsSection()
+            serverSection()
+            integrationsSection()
+            aboutSection()
+        }
+        .formStyle(.grouped)
+        .pixelScreenBackground()
+        .scrollContentBackground(.hidden)
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        .miniPlayerBottomMargin()
+        .refreshable {
+            await downloadsVM.loadData()
+        }
+    }
+    #else
+    private func legacyForm(downloadsVM: DownloadsViewModel) -> some View {
         Form {
             Section {
                 NavigationLink {
@@ -57,105 +87,210 @@ struct SettingsView: View {
             await downloadsVM.loadData()
         }
     }
+    #endif
 
     // MARK: - Sections
 
     private func serverSection() -> some View {
-        Section("Server") {
+        Section {
             if let server = container?.serverState.activeServer,
                let serverService = container?.serverService {
                 NavigationLink {
                     EditServerDestinationView(server: server, serverService: serverService)
                 } label: {
-                    Label {
-                        Text("Server Configuration")
-                    } icon: {
-                        SettingsIcon(systemImage: "server.rack", color: Color.loBitAccent)
-                    }
+                    PixelSettingsRowLabel(
+                        "Server Configuration",
+                        icon: .server,
+                        systemImage: "server.rack",
+                        legacyColor: Color.loBitAccent
+                    )
                 }
+                .pixelSettingsRow()
             } else {
-                Text("No server configured.")
-                    .foregroundStyle(.secondary)
+                PixelSettingsMessageText("No server configured.")
+                    .pixelSettingsRow()
             }
             // TODO(v1.x): multi-server management (add / remove / switch servers)
+        } header: {
+            PixelSettingsSectionHeader("Server")
         }
     }
 
     private func integrationsSection() -> some View {
-        Section("Integrations") {
+        Section {
             NavigationLink {
                 ListenBrainzSettingsView()
             } label: {
-                Label {
-                    Text("ListenBrainz")
-                } icon: {
-                    SettingsIcon(systemImage: "link.circle", color: .indigo)
-                }
+                PixelSettingsRowLabel(
+                    "ListenBrainz",
+                    icon: .sparkles,
+                    systemImage: "link.circle",
+                    legacyColor: .indigo
+                )
             }
+            .pixelSettingsRow()
+
             NavigationLink {
                 AudioMuseSettingsView()
             } label: {
-                Label {
-                    Text("AudioMuse")
-                } icon: {
-                    SettingsIcon(systemImage: "waveform.badge.magnifyingglass", color: .teal)
-                }
+                PixelSettingsRowLabel(
+                    "AudioMuse",
+                    icon: .sparkles,
+                    systemImage: "waveform.badge.magnifyingglass",
+                    legacyColor: .teal
+                )
             }
+            .pixelSettingsRow()
+
             NavigationLink {
                 ExternalProvidersSettingsView()
             } label: {
-                Label {
-                    Text("Open Releases In")
-                } icon: {
-                    SettingsIcon(systemImage: "arrow.up.right.square", color: .orange)
-                }
+                PixelSettingsRowLabel(
+                    "Open Releases In",
+                    icon: nil,
+                    systemImage: "arrow.up.right.square",
+                    legacyColor: .orange
+                )
             }
+            .pixelSettingsRow()
+        } header: {
+            PixelSettingsSectionHeader("Integrations")
         }
     }
 
     private func aboutSection() -> some View {
-        Section("About") {
+        Section {
             LabeledContent {
-                Text("Lo-Bit")
-            } label: {
-                Label {
-                    Text("App")
-                } icon: {
-                    SettingsIcon(systemImage: "info.circle.fill", color: .blue)
+                PixelSettingsValue(macStyle: .automatic) {
+                    Text("Lo-Bit")
                 }
+            } label: {
+                PixelSettingsRowLabel(
+                    "App",
+                    icon: .info,
+                    systemImage: "info.circle.fill",
+                    legacyColor: .blue
+                )
             }
-            LabeledContent("Version") {
-                Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
+            .pixelSettingsRow()
+
+            LabeledContent {
+                PixelSettingsValue(macStyle: .automatic) {
+                    Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
+                }
+            } label: {
+                PixelSettingsRowText("Version")
             }
-            LabeledContent("License") {
-                Text("Mozilla Public License 2.0")
+            .pixelSettingsRow()
+
+            LabeledContent {
+                PixelSettingsValue(macStyle: .automatic) {
+                    Text("Mozilla Public License 2.0")
+                }
+            } label: {
+                PixelSettingsRowText("License")
             }
-            LabeledContent("SwiftSonic") {
-                Text("MIT License — MathieuDubart")
+            .pixelSettingsRow()
+
+            LabeledContent {
+                PixelSettingsValue(macStyle: .automatic) {
+                    Text("MIT License — MathieuDubart")
+                }
+            } label: {
+                PixelSettingsRowText("SwiftSonic")
             }
-            LabeledContent("AudioStreaming") {
+            .pixelSettingsRow()
+
+            LabeledContent {
                 Button("MIT License — dimitris-c") {
                     ExternalLinkOpener.open(LoBitURLs.audioStreaming)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
+                .pixelSettingsLinkStyle()
+            } label: {
+                PixelSettingsRowText("AudioStreaming")
             }
-            LabeledContent("Based on") {
+            .pixelSettingsRow()
+
+            LabeledContent {
                 Button {
                     ExternalLinkOpener.open(LoBitURLs.upstreamProject)
                 } label: {
                     Text(verbatim: "Cassette — Mathieu Dubart")
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
+                .pixelSettingsLinkStyle()
+            } label: {
+                PixelSettingsRowText("Based on")
             }
-            Button("View on GitHub") {
+            .pixelSettingsRow()
+
+            Button {
                 ExternalLinkOpener.open(LoBitURLs.repository)
+            } label: {
+                PixelSettingsRowText("View on GitHub")
             }
-            Link("Send Feedback / Report a Bug", destination: LoBitURLs.issues)
+            .pixelSettingsRow()
+
+            Link(destination: LoBitURLs.issues) {
+                PixelSettingsRowText("Send Feedback / Report a Bug")
+            }
+            .pixelSettingsRow()
+        } header: {
+            PixelSettingsSectionHeader("About")
         }
     }
 }
+
+#if os(iOS)
+// MARK: - Appearance section
+
+/// First section of the iOS Settings screen: readability switches and the pixel theme gallery.
+private struct AppearanceSettingsSection: View {
+    var body: some View {
+        @Bindable var store = ThemeStore.shared
+        Section {
+            Toggle(isOn: $store.readableFont) {
+                PixelSettingsRowLabel(
+                    "Readable font",
+                    icon: .textA,
+                    systemImage: "textformat",
+                    legacyColor: .blue,
+                    subtitle: "System font instead of the pixel font"
+                )
+            }
+            .pixelSettingsToggle()
+            .pixelSettingsRow()
+
+            Toggle(isOn: $store.reduceMotion) {
+                PixelSettingsRowLabel(
+                    "Reduce motion",
+                    icon: .motion,
+                    systemImage: "slowmo",
+                    legacyColor: .purple,
+                    subtitle: "No scanline sweep, no animated bars"
+                )
+            }
+            .pixelSettingsToggle()
+            .pixelSettingsRow()
+
+            NavigationLink {
+                ThemeGalleryView()
+            } label: {
+                PixelSettingsRowLabel(
+                    "Pixel theme gallery",
+                    icon: .palette,
+                    systemImage: "paintpalette",
+                    legacyColor: .purple
+                )
+            }
+            .pixelSettingsRow()
+        } header: {
+            PixelSettingsSectionHeader("Appearance")
+        }
+    }
+}
+#endif
 
 // MARK: - Shared icon component
 
@@ -189,16 +324,18 @@ struct CacheSectionView: View {
 
         return Section {
             LabeledContent {
-                Text(usageDescription(maxTracks: maxTracks))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            } label: {
-                Label {
-                    Text("Used")
-                } icon: {
-                    SettingsIcon(systemImage: "externaldrive.fill", color: .green)
+                PixelSettingsValue(macStyle: .secondaryMonospaced) {
+                    Text(usageDescription(maxTracks: maxTracks))
                 }
+            } label: {
+                PixelSettingsRowLabel(
+                    "Used",
+                    icon: .cache,
+                    systemImage: "externaldrive.fill",
+                    legacyColor: .green
+                )
             }
+            .pixelSettingsRow()
 
             if let cacheSettings {
                 Stepper(
@@ -209,18 +346,20 @@ struct CacheSectionView: View {
                     in: 1...10
                 ) {
                     HStack {
-                        Label {
-                            Text("Max tracks")
-                        } icon: {
-                            SettingsIcon(systemImage: "tray.full.fill", color: Color.loBitAccent)
-                        }
+                        PixelSettingsRowLabel(
+                            "Max tracks",
+                            icon: .queue,
+                            systemImage: "tray.full.fill",
+                            legacyColor: Color.loBitAccent
+                        )
                         Spacer()
-                        Text("\(maxTracks)")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .font(.body.weight(.medium))
+                        PixelSettingsValue(macStyle: .emphasized) {
+                            Text("\(maxTracks)")
+                        }
                     }
                 }
+                .pixelSettingsTint()
+                .pixelSettingsRow()
             }
 
             if let cacheSettings {
@@ -232,13 +371,15 @@ struct CacheSectionView: View {
                         Text(format.displayName).tag(format)
                     }
                 } label: {
-                    Label {
-                        Text("Format")
-                    } icon: {
-                        SettingsIcon(systemImage: "waveform", color: .purple)
-                    }
+                    PixelSettingsRowLabel(
+                        "Format",
+                        icon: .speaker,
+                        systemImage: "waveform",
+                        legacyColor: .purple
+                    )
                 }
                 .pickerStyle(.menu)
+                .pixelSettingsRow()
             }
 
             if let cacheSettings {
@@ -246,46 +387,46 @@ struct CacheSectionView: View {
                     get: { cacheSettings.cacheOverCellular },
                     set: { cacheSettings.cacheOverCellular = $0 }
                 )) {
-                    Label {
-                        Text("Use cellular data")
-                    } icon: {
-                        SettingsIcon(systemImage: "antenna.radiowaves.left.and.right", color: .blue)
-                    }
+                    PixelSettingsRowLabel(
+                        "Use cellular data",
+                        icon: .signal,
+                        systemImage: "antenna.radiowaves.left.and.right",
+                        legacyColor: .blue
+                    )
                 }
+                .pixelSettingsToggle()
+                .pixelSettingsRow()
             }
 
             Button(role: .destructive) {
                 Task { await clearCache() }
             } label: {
-                if isClearing {
-                    HStack(spacing: LoBitSpacing.s) {
-                        ProgressView().scaleEffect(0.8)
-                        Text("Clearing…")
-                    }
-                } else {
-                    Label("Clear cache", systemImage: "trash.fill")
-                }
+                PixelSettingsDestructiveLabel(
+                    title: "Clear cache",
+                    systemImage: "trash.fill",
+                    isWorking: isClearing
+                )
             }
             .disabled(isClearing || (usedBytes == 0 && trackCount == 0))
+            .pixelSettingsRow()
 
             Button(role: .destructive) {
                 Task { await clearArtworkCache() }
             } label: {
-                if isClearingArtwork {
-                    HStack(spacing: LoBitSpacing.s) {
-                        ProgressView().scaleEffect(0.8)
-                        Text("Clearing…")
-                    }
-                } else {
-                    Label("Clear artwork cache", systemImage: "photo.badge.arrow.down")
-                }
+                PixelSettingsDestructiveLabel(
+                    title: "Clear artwork cache",
+                    systemImage: "photo.badge.arrow.down",
+                    isWorking: isClearingArtwork
+                )
             }
             .disabled(isClearingArtwork)
+            .pixelSettingsRow()
 
         } header: {
-            Text("Cache")
+            PixelSettingsSectionHeader("Cache")
         } footer: {
             Text("Cached tracks let recently-played music load instantly without re-fetching from the server. Cache is automatic, sliding window — the oldest track is replaced when the limit is reached.")
+                .pixelSettingsFooter()
         }
         .task {
             await refreshUsage()
@@ -343,15 +484,18 @@ struct DownloadsSectionView: View {
     var body: some View {
         Section {
             LabeledContent {
-                Text(vm.usedBytesFormatted)
-                    .foregroundStyle(.secondary)
-            } label: {
-                Label {
-                    Text("Used")
-                } icon: {
-                    SettingsIcon(systemImage: "arrow.down.circle.fill", color: .green)
+                PixelSettingsValue(macStyle: .secondary) {
+                    Text(vm.usedBytesFormatted)
                 }
+            } label: {
+                PixelSettingsRowLabel(
+                    "Used",
+                    icon: .download,
+                    systemImage: "arrow.down.circle.fill",
+                    legacyColor: .green
+                )
             }
+            .pixelSettingsRow()
 
             if let cacheSettings {
                 Picker(selection: Binding<DownloadFormat>(
@@ -362,13 +506,15 @@ struct DownloadsSectionView: View {
                         Text(format.displayName).tag(format)
                     }
                 } label: {
-                    Label {
-                        Text("Format")
-                    } icon: {
-                        SettingsIcon(systemImage: "waveform", color: .purple)
-                    }
+                    PixelSettingsRowLabel(
+                        "Format",
+                        icon: .speaker,
+                        systemImage: "waveform",
+                        legacyColor: .purple
+                    )
                 }
                 .pickerStyle(.menu)
+                .pixelSettingsRow()
             }
 
             if !vm.displayAlbums.isEmpty {
@@ -377,36 +523,32 @@ struct DownloadsSectionView: View {
                         HStack(spacing: LoBitSpacing.m) {
                             CoverArtCard(id: album.coverArtId ?? album.albumId, size: 40)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(album.name)
-                                    .font(.subheadline)
-                                    .lineLimit(1)
+                                PixelSettingsNestedTitle(Text(album.name))
                                 if let total = album.totalTracksCount {
-                                    Text("\(album.downloadedTracksCount)/\(total) tracks")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                    PixelSettingsNestedSubtitle(Text("\(album.downloadedTracksCount)/\(total) tracks"))
                                 } else {
-                                    Text("\(album.downloadedTracksCount) tracks")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                    PixelSettingsNestedSubtitle(Text("\(album.downloadedTracksCount) tracks"))
                                 }
                             }
                             Spacer()
                             Button(role: .destructive) {
                                 Task { await vm.removeAlbum(album) }
                             } label: {
-                                Image(systemName: "trash")
-                                    .foregroundStyle(.red)
+                                trashIcon
                             }
                             .buttonStyle(.borderless)
                         }
+                        .pixelSettingsRow()
                     }
                 } label: {
-                    Label {
-                        Text("Albums (\(vm.displayAlbums.count))")
-                    } icon: {
-                        SettingsIcon(systemImage: "music.note.list", color: Color.loBitAccent)
-                    }
+                    PixelSettingsRowLabel(
+                        "Albums (\(vm.displayAlbums.count))",
+                        icon: .album,
+                        systemImage: "music.note.list",
+                        legacyColor: Color.loBitAccent
+                    )
                 }
+                .pixelSettingsRow()
             }
 
             if !vm.downloadedPlaylists.isEmpty {
@@ -415,56 +557,62 @@ struct DownloadsSectionView: View {
                         HStack(spacing: LoBitSpacing.m) {
                             CoverArtCard(id: playlist.playlistId, size: 40)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(playlist.name)
-                                    .font(.subheadline)
-                                    .lineLimit(1)
-                                Text("\(playlist.tracksCount)/\(playlist.totalTracksCount) tracks")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                PixelSettingsNestedTitle(Text(playlist.name))
+                                PixelSettingsNestedSubtitle(Text("\(playlist.tracksCount)/\(playlist.totalTracksCount) tracks"))
                             }
                             Spacer()
                             Button(role: .destructive) {
                                 Task { await vm.removePlaylist(playlist) }
                             } label: {
-                                Image(systemName: "trash")
-                                    .foregroundStyle(.red)
+                                trashIcon
                             }
                             .buttonStyle(.borderless)
                         }
+                        .pixelSettingsRow()
                     }
                 } label: {
-                    Label {
-                        Text("Playlists (\(vm.downloadedPlaylists.count))")
-                    } icon: {
-                        SettingsIcon(systemImage: "list.bullet", color: .indigo)
-                    }
+                    PixelSettingsRowLabel(
+                        "Playlists (\(vm.downloadedPlaylists.count))",
+                        icon: .playlist,
+                        systemImage: "list.bullet",
+                        legacyColor: .indigo
+                    )
                 }
+                .pixelSettingsRow()
             }
 
             if vm.displayAlbums.isEmpty && vm.downloadedPlaylists.isEmpty {
-                Text("No downloaded content.")
-                    .foregroundStyle(.secondary)
-                    .font(.footnote)
+                PixelSettingsMessageText("No downloaded content.", macFootnote: true)
+                    .pixelSettingsRow()
             }
 
             Button(role: .destructive) {
                 Task { await vm.clearAll() }
             } label: {
-                if vm.isClearingAll {
-                    HStack(spacing: LoBitSpacing.s) {
-                        ProgressView().scaleEffect(0.8)
-                        Text("Clearing…")
-                    }
-                } else {
-                    Label("Clear all downloads", systemImage: "trash.fill")
-                }
+                PixelSettingsDestructiveLabel(
+                    title: "Clear all downloads",
+                    systemImage: "trash.fill",
+                    isWorking: vm.isClearingAll
+                )
             }
             .disabled(vm.isClearingAll || (vm.displayAlbums.isEmpty && vm.downloadedPlaylists.isEmpty))
+            .pixelSettingsRow()
 
         } header: {
-            Text("Downloads")
+            PixelSettingsSectionHeader("Downloads")
         } footer: {
             Text("Downloaded tracks are stored permanently and available offline. Format sets the quality new downloads are fetched at.")
+                .pixelSettingsFooter()
         }
+    }
+
+    private var trashIcon: some View {
+        #if os(iOS)
+        Image(systemName: "trash")
+            .foregroundStyle(Color(pixelHex: ThemeStore.shared.palette.accent2))
+        #else
+        Image(systemName: "trash")
+            .foregroundStyle(.red)
+        #endif
     }
 }

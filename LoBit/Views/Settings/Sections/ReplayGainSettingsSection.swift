@@ -14,12 +14,15 @@ struct ReplayGainSettingsSection: View {
 
         Section {
             Toggle(isOn: $isPlaybackContinuationEnabled) {
-                Label {
-                    Text("Continue Across Devices")
-                } icon: {
-                    SettingsIcon(systemImage: "iphone.and.arrow.forward", color: .blue)
-                }
+                PixelSettingsRowLabel(
+                    "Continue Across Devices",
+                    icon: .output,
+                    systemImage: "iphone.and.arrow.forward",
+                    legacyColor: .blue
+                )
             }
+            .pixelSettingsToggle()
+            .pixelSettingsRow()
 
             Toggle(isOn: Binding(
                 get: { rg?.enabled ?? false },
@@ -28,12 +31,15 @@ struct ReplayGainSettingsSection: View {
                     Task { await container?.playerService.replayGainSettingsDidChange() }
                 }
             )) {
-                Label {
-                    Text("ReplayGain")
-                } icon: {
-                    SettingsIcon(systemImage: "speaker.wave.3", color: .purple)
-                }
+                PixelSettingsRowLabel(
+                    "ReplayGain",
+                    icon: .speaker,
+                    systemImage: "speaker.wave.3",
+                    legacyColor: .purple
+                )
             }
+            .pixelSettingsToggle()
+            .pixelSettingsRow()
 
             if rg?.enabled == true {
                 Picker(selection: Binding(
@@ -46,13 +52,15 @@ struct ReplayGainSettingsSection: View {
                     Text("Track").tag(ReplayGainMode.track)
                     Text("Album").tag(ReplayGainMode.album)
                 } label: {
-                    Label {
-                        Text("Mode")
-                    } icon: {
-                        SettingsIcon(systemImage: "music.note", color: .purple)
-                    }
+                    PixelSettingsRowLabel(
+                        "Mode",
+                        icon: .note,
+                        systemImage: "music.note",
+                        legacyColor: .purple
+                    )
                 }
                 .pickerStyle(.menu)
+                .pixelSettingsRow()
 
                 Stepper(
                     value: Binding(
@@ -66,18 +74,20 @@ struct ReplayGainSettingsSection: View {
                     step: 0.5
                 ) {
                     HStack {
-                        Label {
-                            Text("Pre-amp")
-                        } icon: {
-                            SettingsIcon(systemImage: "slider.horizontal.3", color: .purple)
-                        }
+                        PixelSettingsRowLabel(
+                            "Pre-amp",
+                            icon: .sort,
+                            systemImage: "slider.horizontal.3",
+                            legacyColor: .purple
+                        )
                         Spacer()
-                        Text(preAmpLabel(rg?.preAmp ?? 0))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .font(.body.weight(.medium))
+                        PixelSettingsValue(macStyle: .emphasized) {
+                            Text(preAmpLabel(rg?.preAmp ?? 0))
+                        }
                     }
                 }
+                .pixelSettingsTint()
+                .pixelSettingsRow()
 
                 Toggle(isOn: Binding(
                     get: { rg?.preventClipping ?? true },
@@ -86,17 +96,21 @@ struct ReplayGainSettingsSection: View {
                         Task { await container?.playerService.replayGainSettingsDidChange() }
                     }
                 )) {
-                    Label {
-                        Text("Prevent clipping")
-                    } icon: {
-                        SettingsIcon(systemImage: "waveform.path.ecg", color: .purple)
-                    }
+                    PixelSettingsRowLabel(
+                        "Prevent clipping",
+                        icon: .signal,
+                        systemImage: "waveform.path.ecg",
+                        legacyColor: .purple
+                    )
                 }
+                .pixelSettingsToggle()
+                .pixelSettingsRow()
             }
         } header: {
-            Text("Playback")
+            PixelSettingsSectionHeader("Playback")
         } footer: {
             Text("When Lo-Bit opens or becomes active while paused, load the queue, song, and position from the same server account. Playback remains paused until you press Play. This setting applies only to this device.")
+                .pixelSettingsFooter()
         }
     }
 
