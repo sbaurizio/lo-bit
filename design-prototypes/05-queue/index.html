@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<!--
+  Lo-Bit design prototype 05 — Queue.
+  Static HTML/CSS + vanilla JS, opens directly from the file system.
+  Anna (original character), covers and icons are original and drawn from code.
+  License: MPL-2.0 (see LICENSE in the repository root).
+-->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lo-Bit · Prototipo 05 · Coda</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #05060d; color: #d8def5; }
+  body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; padding: 24px 24px 64px; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+  .page-head { max-width: 1100px; margin: 0 auto 20px; }
+  .page-head h1 { font-size: 22px; margin: 0 0 4px; }
+  .page-head p { margin: 4px 0; color: #8a93b8; max-width: 860px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .toolbar label, .toolbar button {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #2a3157;
+    border-radius: 8px; background: #0d1124; color: #d8def5; font: inherit; cursor: pointer;
+  }
+  .toolbar input[type=file] { display: none; }
+  .layout { display: flex; flex-wrap: wrap; gap: 48px; justify-content: center; max-width: 1100px; margin: 0 auto; }
+
+  /* ---------- device + style C tokens ---------- */
+  .phone {
+    position: relative; width: 390px; height: 844px; overflow: hidden; border-radius: 46px; flex: none;
+    box-shadow: 0 0 0 10px #15161c, 0 0 0 11px #2b2d36, 0 30px 60px #0008;
+    --px: 2px;
+    --bg: #080b20; --bg2: #1a2463; --panel: #1a2463; --line: #3348b8; --hi: #e6fbff;
+    --accent: #3fd9ff; --accent2: #ff5ac0; --text: #e6fbff; --dim: #3fd9ff; --grid: #121a4a;
+    --font: "VT323", monospace;
+    --title-size: 36px; --body-size: 24px; --label-size: 20px;
+    background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    -webkit-font-smoothing: none;
+  }
+  body.readable .phone { --font: system-ui, "Segoe UI", sans-serif; --title-size: 22px; --body-size: 16px; --label-size: 13px; }
+
+  .bg-grid {
+    position: absolute; inset: 0; pointer-events: none; opacity: .55;
+    background-image: linear-gradient(to right, var(--grid) var(--px), transparent var(--px)),
+      linear-gradient(to bottom, var(--grid) var(--px), transparent var(--px));
+    background-size: 32px 32px;
+  }
+  .screen {
+    position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: none; padding: 0 16px 150px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 44px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 44px));
+  }
+  .screen > * { flex: none; }
+  .screen::-webkit-scrollbar { display: none; }
+  .statusbar { height: 48px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 14px 6px; font-size: var(--label-size); }
+  .status-icons { display: flex; gap: 8px; align-items: center; }
+  .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; }
+  .icon { display: block; shape-rendering: crispEdges; }
+
+  .pbox {
+    position: relative; background-color: var(--bg);
+    background-image: conic-gradient(var(--panel) 25%, transparent 0 50%, var(--panel) 0 75%, transparent 0);
+    background-size: 4px 4px;
+    box-shadow: inset 0 0 0 var(--px) var(--line);
+    clip-path: polygon(var(--px) 0, calc(100% - var(--px)) 0, 100% var(--px), 100% calc(100% - var(--px)),
+      calc(100% - var(--px)) 100%, var(--px) 100%, 0 calc(100% - var(--px)), 0 var(--px));
+  }
+  .brackets::before, .brackets::after { content: ""; position: absolute; width: 14px; height: 14px; pointer-events: none; z-index: 3; border: var(--px) solid var(--accent); }
+  .brackets::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
+  .brackets::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+
+  .home-ind { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--text); opacity: .7; }
+  .scanlines { position: absolute; inset: 0; pointer-events: none; z-index: 10; background: repeating-linear-gradient(to bottom, transparent 0 2px, #00000038 2px 4px); }
+  .scanlines::after { content: ""; position: absolute; left: 0; right: 0; height: 40px; top: -40px; background: #3fd9ff10; animation: sweep 6s steps(40) infinite; }
+  @keyframes sweep { to { top: 844px; } }
+  body.still .scanlines::after { animation: none; display: none; }
+
+  /* ---------- shared bits from prototypes 03/04 ---------- */
+  .big { font-size: var(--title-size); text-shadow: 2px 2px 0 var(--accent2); font-weight: normal; margin: 6px 0 10px; line-height: 1.05; }
+  .sec {
+    display: flex; align-items: center; gap: 10px; margin: 16px 0 8px;
+    font-size: var(--label-size); font-weight: normal; color: var(--accent);
+    letter-spacing: .08em; text-transform: uppercase; line-height: 1.1;
+  }
+  .sec::after { content: ""; flex: 1; border-top: 2px dashed var(--line); }
+  .eq { display: inline-flex; align-items: flex-end; gap: 2px; width: 16px; height: 16px; }
+  .eq i { display: block; width: 4px; background: var(--accent2); }
+  .eq i:nth-child(1) { height: 6px; } .eq i:nth-child(2) { height: 12px; } .eq i:nth-child(3) { height: 9px; }
+  .eq.on i { animation: eq-step .8s steps(1, end) infinite; }
+  .eq.on i:nth-child(2) { animation-delay: -.25s; } .eq.on i:nth-child(3) { animation-delay: -.5s; }
+  @keyframes eq-step { 0% { height: 4px; } 25% { height: 14px; } 50% { height: 7px; } 75% { height: 11px; } 100% { height: 4px; } }
+  body.still .eq i { animation: none; }
+  [hidden] { display: none !important; }
+
+  /* ---------- prototype 05: queue ---------- */
+  .phone > .screen { z-index: 1; padding-bottom: 48px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent calc(100% - 16px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent calc(100% - 16px)); }
+  .phone > .home-ind { z-index: 11; }
+
+  .q-head { height: 48px; display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; }
+  .q-from { text-align: center; line-height: 1.05; min-width: 0; }
+  .kicker { display: block; font-size: var(--label-size); color: var(--dim); letter-spacing: .08em; text-transform: uppercase; }
+  .q-from b { display: block; font-weight: normal; color: var(--accent2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title-row { display: flex; align-items: center; justify-content: space-between; }
+  .text-btn { background: none; border: 0; padding: 4px 6px; cursor: pointer; font-family: var(--font); font-size: var(--body-size); color: var(--accent); }
+  .text-btn:disabled { color: var(--line); cursor: default; }
+
+  .now { display: grid; grid-template-columns: 96px 1fr 40px; gap: 12px; align-items: center; padding: 8px; }
+  .now-cover { width: 96px; height: 96px; display: block; }
+  .now-text { min-width: 0; line-height: 1.1; }
+  .now-kicker { display: flex; align-items: center; gap: 8px; font-size: var(--label-size); color: var(--accent); text-transform: uppercase; letter-spacing: .08em; }
+  .now-title { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now-artist { color: var(--dim); font-size: calc(var(--body-size) * .85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .segbar { display: flex; gap: 2px; height: 6px; margin-top: 8px; }
+  .segbar i { flex: 1; background: var(--bg2); }
+  .segbar i.on { background: var(--accent); }
+  .segbar i.head { background: var(--accent2); }
+  .now-time { display: flex; justify-content: space-between; margin-top: 3px; font-size: var(--label-size); color: var(--dim); }
+
+  .q-ctrls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .ctrl {
+    height: 74px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    border: 0; cursor: pointer; color: var(--dim); font-family: var(--font); font-size: var(--label-size);
+    text-transform: uppercase; line-height: 1;
+  }
+  .ctrl .ic { position: relative; line-height: 0; }
+  .ctrl .val { font-size: 16px; color: var(--line); }
+  body.readable .ctrl .val { font-size: 11px; }
+  .ctrl.on .val { color: var(--text); }
+  .ctrl.on { color: var(--accent2); box-shadow: inset 0 0 0 var(--px) var(--accent2); }
+  .ctrl .one { position: absolute; right: -6px; bottom: -4px; font-size: 14px; line-height: 1; padding: 0 2px; background: var(--accent2); color: var(--bg); }
+
+  .q-meta { font-size: var(--label-size); color: var(--dim); margin: -2px 0 6px; }
+
+  .q-list { list-style: none; margin: 0; padding: 0; }
+  .q-row { position: relative; height: 62px; overflow: hidden; border-top: 2px solid var(--grid); }
+  .q-row:first-child { border-top: 0; }
+  .q-action {
+    position: absolute; top: 0; right: 0; bottom: 0; width: 96px; display: grid; place-items: center;
+    background: var(--accent2); color: var(--bg); border: 0; cursor: pointer;
+    font-family: var(--font); font-size: var(--label-size); text-transform: uppercase;
+  }
+  .q-inner {
+    position: relative; z-index: 1; height: 100%; display: grid; grid-template-columns: 48px 1fr auto 36px;
+    gap: 10px; align-items: center; padding: 0 2px; background: var(--bg); touch-action: pan-y; cursor: pointer;
+    user-select: none;
+  }
+  .q-cov { width: 48px; height: 48px; display: block; box-shadow: 0 0 0 2px var(--line); }
+  .q-text { min-width: 0; line-height: 1.05; }
+  .q-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q-artist { color: var(--dim); font-size: calc(var(--body-size) * .8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q-dur { color: var(--dim); font-size: var(--label-size); }
+  .q-grip { width: 36px; height: 48px; display: grid; place-items: center; background: none; border: 0; padding: 0; color: var(--line); cursor: grab; touch-action: none; }
+  .q-row.dragging { overflow: visible; z-index: 4; }
+  .q-row.dragging .q-inner { box-shadow: 0 0 0 2px var(--accent), 4px 4px 0 #0008; background: var(--bg2); }
+  .q-row.dragging .q-grip { color: var(--accent); cursor: grabbing; }
+  .q-row.removing { animation: collapse .24s steps(4, end) forwards; }
+  @keyframes collapse { to { height: 0; } }
+  body.still .q-row.removing { animation-duration: .01s; }
+  .q-row.flash .q-inner { animation: flash-row .6s steps(3, end); }
+  @keyframes flash-row { 0%, 66% { background: var(--bg2); } 100% { background: var(--bg); } }
+
+  .auto .q-inner { grid-template-columns: 48px 1fr auto 36px; opacity: .78; cursor: default; }
+  .auto-badge { width: 36px; display: grid; place-items: center; color: var(--accent); }
+  .anna-note { display: grid; grid-template-columns: 48px 1fr; gap: 10px; align-items: center; padding: 8px 10px; margin-bottom: 6px; }
+  .anna-mini { width: 48px; height: 48px; display: block; box-shadow: 0 0 0 2px var(--line); }
+  .anna-note p { margin: 0; font-size: var(--label-size); line-height: 1.15; color: var(--text); }
+  .anna-note p b { font-weight: normal; color: var(--accent2); }
+  .end-note { margin: 14px 0 0; padding: 12px; text-align: center; font-size: var(--label-size); color: var(--dim); }
+
+  .ctx-menu { position: absolute; right: 18px; z-index: 8; min-width: 236px; padding: 2px 0; }
+  .menu-item {
+    width: 100%; height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
+    background: none; border: 0; color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    line-height: 1; text-align: left; white-space: nowrap; cursor: pointer;
+  }
+  .menu-item + .menu-item { border-top: 2px solid var(--grid); }
+  .menu-item:hover, .menu-item:focus-visible { background: var(--bg2); outline: none; }
+  .menu-item .ic { line-height: 0; color: var(--accent); }
+  .menu-item.danger, .menu-item.danger .ic { color: var(--accent2); }
+
+  .toast {
+    position: absolute; left: 16px; right: 16px; bottom: 30px; z-index: 9; height: 48px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 8px 0 14px;
+    font-size: var(--label-size);
+  }
+  .toast span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .toast .text-btn { font-size: var(--label-size); color: var(--accent2); text-transform: uppercase; flex: none; }
+
+  /* empty state */
+  .empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 12px; }
+  .empty-portrait { padding: 6px; }
+  .anna-full { width: 190px; height: 254px; display: block; }
+  .empty .big { margin: 18px 0 6px; }
+  .empty p { margin: 0 12px; color: var(--dim); font-size: var(--body-size); line-height: 1.15; }
+  .primary-btn, .ghost-btn {
+    width: 100%; height: 52px; margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 10px;
+    border: 0; cursor: pointer; font-family: var(--font); font-size: var(--body-size);
+    clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+  }
+  .primary-btn { margin-top: 22px; background: var(--accent); color: var(--bg); box-shadow: inset 0 0 0 3px var(--hi); }
+  .ghost-btn { background: var(--bg); color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+  .primary-btn:active, .ghost-btn:active { transform: translateY(2px); }
+  .primary-btn:focus-visible, .ghost-btn:focus-visible, .ctrl:focus-visible, .text-btn:focus-visible, .q-grip:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+
+  .notes { width: 100%; max-width: 1100px; margin: 28px auto 0; color: #b9c1e0; font-size: 14px; }
+  .notes h2 { font-size: 17px; margin: 0 0 6px; color: #d8def5; }
+  .notes ul { margin: 0; padding-left: 20px; }
+
+</style>
+</head>
+<body>
+<header class="page-head">
+  <h1>Lo-Bit · Prototipo 05 · Coda</h1>
+  <p>Stile <strong>C · Ibrido</strong>, tema <strong>Notte olografica</strong>. A sinistra la coda (si apre dal pulsante Queue del player), a destra la coda vuota con Anna.</p>
+  <p>Prova: trascina <strong>≡</strong> per riordinare, trascina una riga verso sinistra per rimuoverla, tocca una riga per il menu, attiva o spegni <strong>Endless</strong> (Auto-extend dell'app: coda infinita con Smart Shuffle).</p>
+  <div class="toolbar">
+    <label><input type="checkbox" id="readable"> Font leggibile</label>
+    <label><input type="checkbox" id="still"> Riduci animazioni</label>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- Phone 1 — Queue -->
+  <div class="phone" id="phoneQueue">
+    <div class="bg-grid"></div>
+    <div class="screen" id="qScreen">
+      <div class="statusbar"><span>21:47</span><span class="status-icons"><span data-icon="signal"></span><span data-icon="battery"></span></span></div>
+      <div class="q-head">
+        <button class="icon-btn" type="button" aria-label="Close queue"><span data-icon="chevronDown"></span></button>
+        <div class="q-from"><span class="kicker">Playing from</span><b>Night Shift Protocol</b></div>
+        <span></span>
+      </div>
+      <div class="title-row">
+        <h2 class="big">Queue</h2>
+        <button class="text-btn" type="button" id="clearBtn">Clear</button>
+      </div>
+
+      <section class="now pbox brackets" aria-label="Now playing">
+        <canvas class="now-cover" width="48" height="48"></canvas>
+        <div class="now-text">
+          <div class="now-kicker">Now playing <span class="eq"><i></i><i></i><i></i></span></div>
+          <div class="now-title" id="nowTitle"></div>
+          <div class="now-artist" id="nowArtist"></div>
+          <div class="segbar" id="nowSeg"></div>
+          <div class="now-time"><span id="nowElapsed">0:00</span><span id="nowTotal">0:00</span></div>
+        </div>
+        <button class="icon-btn" type="button" id="nowPlay" aria-label="Play"></button>
+      </section>
+
+      <div class="q-ctrls">
+        <button class="ctrl pbox" type="button" id="ctrlShuffle" aria-pressed="false"><span class="ic" data-icon="shuffle"></span><span class="lbl">Shuffle</span><span class="val">Off</span></button>
+        <button class="ctrl pbox on" type="button" id="ctrlRepeat"><span class="ic"><span data-icon="repeat"></span><span class="one" hidden>1</span></span><span class="lbl">Repeat</span><span class="val">All</span></button>
+        <button class="ctrl pbox on" type="button" id="ctrlAuto" aria-pressed="true"><span class="ic" data-icon="infinity"></span><span class="lbl">Endless</span><span class="val">On</span></button>
+      </div>
+
+      <h3 class="sec">Up next</h3>
+      <div class="q-meta" id="qCount"></div>
+      <ol class="q-list" id="upNext"></ol>
+
+      <div id="autoSection">
+        <h3 class="sec">Smart Shuffle</h3>
+        <div class="anna-note pbox">
+          <canvas class="anna-mini" width="40" height="40"></canvas>
+          <p><b>Anna</b> keeps the music going: similar tracks are added when the queue runs out.</p>
+        </div>
+        <ol class="q-list auto" id="autoList"></ol>
+      </div>
+      <div class="end-note pbox" id="endNote" hidden>End of queue · turn on Endless to keep playing</div>
+    </div>
+
+    <div class="ctx-menu pbox brackets" id="ctxMenu" role="menu" hidden>
+      <button class="menu-item" type="button" role="menuitem" data-act="play"><span class="ic" data-icon="play" data-size="16"></span>Play</button>
+      <button class="menu-item" type="button" role="menuitem" data-act="next"><span class="ic" data-icon="playNext" data-size="16"></span>Play Next</button>
+      <button class="menu-item" type="button" role="menuitem" data-act="playlist"><span class="ic" data-icon="playlist" data-size="16"></span>Add to Playlist…</button>
+      <button class="menu-item danger" type="button" role="menuitem" data-act="remove"><span class="ic" data-icon="minusCircle" data-size="16"></span>Remove from Queue</button>
+    </div>
+    <div class="toast pbox brackets" id="toastQ" role="status" hidden><span></span><button class="text-btn" type="button">Undo</button></div>
+    <div class="scanlines"></div>
+    <div class="home-ind"></div>
+  </div>
+
+  <!-- Phone 2 — Empty queue -->
+  <div class="phone" id="phoneEmpty">
+    <div class="bg-grid"></div>
+    <div class="screen">
+      <div class="statusbar"><span>21:47</span><span class="status-icons"><span data-icon="signal"></span><span data-icon="battery"></span></span></div>
+      <div class="q-head">
+        <button class="icon-btn" type="button" aria-label="Close queue"><span data-icon="chevronDown"></span></button>
+        <div class="q-from"><span class="kicker">Queue</span></div>
+        <span></span>
+      </div>
+      <div class="empty">
+        <div class="empty-portrait pbox brackets"><canvas class="anna-full" width="95" height="127"></canvas></div>
+        <h2 class="big">Queue is empty</h2>
+        <p>Start playing music to see your queue here.</p>
+        <button class="primary-btn" type="button" data-toast="Shuffling 3 410 songs…"><span data-icon="shuffle"></span>Shuffle library</button>
+        <button class="ghost-btn" type="button" data-toast="Starting a station from your favorites…"><span data-icon="sparkles"></span>Start a station</button>
+      </div>
+    </div>
+    <div class="toast pbox brackets" id="toastE" role="status" hidden><span></span></div>
+    <div class="scanlines"></div>
+    <div class="home-ind"></div>
+  </div>
+</main>
+
+<section class="notes">
+  <h2>Note</h2>
+  <ul>
+    <li>Le funzioni sono quelle che l'app ha già: riordino, rimozione con swipe, menu del brano, shuffle, ripetizione (off / all / one) e Auto-extend con Smart Shuffle.</li>
+    <li>La rimozione mostra "Undo" per qualche secondo, anche dopo "Clear".</li>
+    <li>"Start a station" anticipa le stazioni della Fase 3.</li>
+  </ul>
+</section>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- palette (style C UI)
+const SWATCHES = ["#080b20", "#1a2463", "#3348b8", "#3fd9ff", "#ff5ac0", "#e6fbff", "#f0c4ad", "#b9788a"];
+
+// ---------------------------------------------------------------- Anna, 95x127 (original character, data injected later)
+const ANNA_PAL = ["080d22", "15204b", "471b39", "1c2f72", "5f2d6d", "9a2739", "244483", "334a53", "2a559b", "a23a85", "5c627c", "626a4d", "3470a8", "d4499d", "46914a", "f85969", "ac7071", "538dc6", "279dc5", "65a04d", "ba998f", "a2b344", "53cd47", "e3aca4", "5bd2e3", "89e041", "bddd3a", "b3d4d2", "bcec7b", "f1ee3d", "fdeadd", "fcf679"];
+const ANNA_CHARS = "0123456789abcdefghijklmnopqrstuv";
+const ANNA = [
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000100000000000000000000000000000000000000000000000000000002200000000000000000000",
+  "00000000000001100100100000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000100000100001100000200000000000000000000000000000000000000000000000000000000000000000",
+  "00000000010000000100000010000200000000017emmmmme77000000000000000000000000000000000000000000000",
+  "0000000070000110000011000000000000001lsmmmmmmmmmmmmmmme7700000000000000000000000000000000000000",
+  "0000000100010000010000100000000000jpsmememmmeemmmeeeemmmmm7000000000000000000000000000000000000",
+  "00000010000000000000000000010000jspmmmmmmmeemeeeeeemmmmmmmme70000000000000000000000000000000000",
+  "0000000001000000000000000000007smmmmmmmmmmmmeeemmmmmmmmmmmmmme000000000000000000000000000000000",
+  "00000600700000000000000001000lsmmmmmeeeeeemmmmmmmmmemmmmmmmmmmm10000000000000000000000000000000",
+  "0000000000000000000000000001spmmmmmeemmmmmmmmmmmmmmmmmmmmmmmmmms7000000000000000000000000000000",
+  "00001001000000000000000000esmmmmmjemmmmeemmmmmmmmmmmmmmmmmmmmmmms100000000000000000000000000000",
+  "0000100100000000000000000ssmmmmmemmmmmemmmmmmmmeeemmmmmemmmmemmmms10000000000000000000000000000",
+  "0000000000000000000000007ssmmmmemmmmmemmmmmmmmmmeeemmmmmemmmmmmmmps0000000000000000000000000000",
+  "000000000000000000000007ssmmmmmmmmmmmmmmmmmmmmmmmmemmmmmmmmmmmmmmmss000000000002000000000000000",
+  "00016111000000000000000ssmmmmmmmmmmmmmmmmmmmmmmmmmmemmmmmsmmmmmmsmss700000000004000000000000000",
+  "0000000000000000000000sssmmsmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmsmssss00000000009200000000000000",
+  "000000000000000000000ssssssmmmmmmmmmmmmmmmmmmmmmmmmmemmmmmsmmmmpssssss0000000000000000001000101",
+  "00001000000000000000bsssssppmsmmmmmmmmmmmmmmmmmmmmmmmepmmpsjmpmsspsmss0000000000000001011110000",
+  "00001001000000000007ssspsmsmsssspmeppmmmmmmmmmemmmmsmesmmsssmmpppssmmse000000000000000000000010",
+  "0000000000000000000sspmppsmssssppmmmsmmmmmsmmmemmpmmsmmsssssmmpmmsmpmps000000000000000101101001",
+  "000003001000000000jsmsmsmsmspsssmjppssssssmmsm7emmspspjssssssmmsmmmmmms700000001001001001010010",
+  "000000000100000001smmmmmmmsmmsmpmmpsssssssmmsmbemmspssmpsmmssjmmmmmmmmmj00000000010111111111111",
+  "00000010000000000smjmmmmppmmmppmemmspspmpsmmpmgemmmmmmmmsmmmsemmmmmmmmms11010010010111111111101",
+  "0000000100010000epmmmmmmmmmmmmmmemmpmmmmmmmmmenemmmmmmmepmmmpemmmmmmmmmp70010101101011111111111",
+  "0000000010001100smemmmmmmmmmmmmeemmmmmmmmmemmbngmmmmmmmmmmmmmmmmjmmmpppp71111011111111111111111",
+  "000000000100000apemmmmmmmmmmmmmemmmmmmmmmmemmgunemmmmmmmmmmmmpemjmmmppppp1111111111111111111111",
+  "000000000011000sm1mmmmmmmmmmmme7mmmmmmmmmmemmnunemmmpmmempmmmmempjppppppp1111111111111111111111",
+  "000002200000117p71ppmmmmpemmmpekmmpmmmpjpjmpjnuunmpemmmeeppmppeepepppppjp7111111111111111313313",
+  "00000000000000kp0jppmppppepmppbkpjppppmjpeppnuuunbpejppeepppppeepeppppppm7111111113113131131111",
+  "00000000000000se1sppmppppjpepjnkpeppppjppkpjnuuuunppbjpmeppppppeejppppppje131111111111311131111",
+  "00000000000001p01sppmpppejmepbnrpeppppepjjpbnuuuuujpjejpepppppp7ejepppppje131111131311331313333",
+  "00000000000007p07pppmpppejejpknrpeppppppkppnuuuuuunepkjjepppppp6eeeppppppj311313113113331333333",
+  "0000000100000je07pppjpppeeejpnurjeppp7pklpkuuuuukkkajjgeemppppp8oc7ppppppj131131133333333313333",
+  "0011000000100j717pmpjpppeegjknukjeppjbpupjnurjjeejuunpjbejppppp8io8ppppppp711113313333333333333",
+  "0000101101001j117pjpjpppeeb7ekuu7eppbpkulnreebruuuuuunjnbjppppp38iopppppppe33333333333333333333",
+  "1010111011111b117pjpjpppebnabeejgepjlnukknjuuuuuuuuuuunkneppppp38cieppppppp13333333333333333333",
+  "1011011010111b117pjpjpppeknknuuneepnkuunuuunngknnkkkguunneppppp37uubppppppp73333333333333333333",
+  "01011111111111111pjpjppp7nuunnnnnjnbuuruuuungu20000000guneppppp1unnupppppppj3333333333333333333",
+  "10110661111111111pjpjmpp7n2b000annuuuuuuuunnk002b2221000gjpppppannnubpqpqqqq7333333333333333333",
+  "10110111111111711pjjjjpp2n201k000nuuuuuuuuuukar2u2252r0nujpppppagnnulqqpqqlqj333333333333333333",
+  "111118611111111317j7qjqqe207rau220uuuuuuuuuunru252252r2uuqppqqq6cknulqqqqqqqq733333333333333333",
+  "111113211111111111e1qjeqe22aua5222uuuuuuuuuuuuu5f52fgnuuuqjqqqq8ohnulqqqqqq7qj33333333333334333",
+  "111111113113131133731qeqqbnguk5225uuuuuuuuuuuuuu5ffuuuuukqpqqqqchonujqqqqqqjbt33333333333333333",
+  "111111111311113313371jjeqenuuu5ffkuuuuuuuuuuuuuuk55bkuuulqpqqqjihonujqqqqqql7tb3333333333333333",
+  "111111113133133131373sjjeqlunuu55nuuuuuuuuuuuuuuuuuuuuuuqbqqqeocccubjqqqqqqt3jt3333333333333333",
+  "111131331313313331333qjejbluuuuuuuuuuuuuuuuuuuuuuuuuuuurteqqeoic6uujjqtqqttt77t7333333333333333",
+  "111311131313333333333tpjjj7auuuuuuuuuuuuuuuuuuuuuuuuuuulleqeoiikuubjjtttqvqtb3vb333333333333333",
+  "113131333333333333337qqjeeenuuuuuuuuuuuuuuuuuuuuuuuuuuujnbcoi8lnubejjtttltttt3bl333333333333333",
+  "33131113333333333333bqqjeeeguuuuuuukuuuuuuuuuuuuuuuuuuanncoi6ltgbeejjtttlqtqt37l333333333333333",
+  "33333333333333333333tqtleeeguuuuuunguuuuuuuuuuuuuuuuururriicltqejjeljttvlqtlt33l333333333333333",
+  "33333333333333333337tltqeee2uuuuuuuguuuuuuuuuuuuuuuurrrrr8jlttteejjljttvlqtlq33l333333333333333",
+  "3333333333333333333ltlttjjebuuuuuuuukuuuuuuuuuuuurrrrrrrkllttqteeljljvtvlltlq33l333333333333333",
+  "3333333333333433333vtqttjjjeuuuuuuuuuuuuuuuuuuuuuorrornnnqtttqtjelllltttlltbl337333333333333333",
+  "3333333333333333337vbvttjljebuuuuuuuuuuuuuuuuuuuuuunnnunnttttttjjltlqqttqltbb3b3333333333333333",
+  "333333333333333443bt7uttjlljeuuuuuuuuuuuuuuuuuuuuuuuuuungtvvtttjlltlqqttqqtb3373333333333333333",
+  "333333333333333363bq3uttlllljbuuuuuunnnnnnknuuuuuuuuuungbtvuqtejlltlqqtqlqtb3733333333333333333",
+  "333333333333333333vl3vtvtqlleebuuuuuunnnnnnuuuuuuuuuunkkkvvvqtellqllqqtqblt33333333333333333333",
+  "333333333333333333tb3vtvtqlleeebuuuuuunnnuuuuuuuuuuuugkntvttqtjjltlbqqtq7lt33333333333333333333",
+  "333333333386668833t73vlvtqlljeeebuuuuuunnnuuuuuuuuuugknnttttltjjltlbqtql3q733333333333333333333",
+  "333333336333633333t73tqttqllljeee2uuuuuuuuuuuuuuuunggnnkttttjlljlllbqtq73t333333333343333333333",
+  "333333383363333633l73lltttlljjjeeebuuuuuuuuuuuuuugggnnnbtttltbllll7qqqb3773333333334d4333333333",
+  "333333836333333333373blqttll7ljjjeebuuuuuuuuuuungggnnnnlttt7qjlllb3qql3373333333333343333333333",
+  "3333363633333333333b33tbttlj3lj7jjjeeuuuuuuuuubgggnnnnntttt7ljlll37ll33333333333333333333333333",
+  "3333363633333333333733q7tttj3bl3ljejejkuuuuugggggnnnnnqtttbb71lj33lb333333333333333333333333333",
+  "333338333333333333337377lttb33j37l7jeejbgg5gggggnnnnnuqttlnl1b733b73333333333333333333333333333",
+  "33333863333333333333833j3ttj337b3bj3jbe075gggggnnnnnuutttnb011116333333333333333333333333333333",
+  "33336cc6333333333366c3363btt3333337731610bgggnnnnnnuulttnuk011133633333333333333333333333333333",
+  "33333833333333333333833333lt7333333163111bkgnnnnnnuuuttkukng11161613333333333333333333333333333",
+  "333338333333333333833333333tl3333316011112nnnnnnnuuuqtuuuunn01833313333333333333333333333333333",
+  "3333333333333333333833333333b7333881111112nnnnnnuuukquuuuuuk78833133333333333333333333333333331",
+  "33333363333333333633333333333333c811111112nnnnnuuuuuuuuuuua886833381333333333333333333333333313",
+  "3333333336633338336333333333333cc111111114uuuuuuuuuuuuuuu68hc8831381333333333333333333333311111",
+  "3333333383368633363333333333331h81111110bguuuuuuuuuuuuu78hcc88833330111133333333333333331331111",
+  "3333333333838368333333333333300o1111110ggguuuuuuuuuuuukooc8888833311333880133333333333333113113",
+  "33333333333333333333333333318618111110gnnkuuuuuuuuuuuu3cc88888831113333336813333333331313131311",
+  "3333333333333333333331181163331811110knnnnuuuuuuuuuuuu1838c888831166333333331101333311131111111",
+  "333333333333333333318hc13166630h1111gnnnnnuuuuuunuuuuu68c8c888610888866833000668301313111111111",
+  "333333333333333331ch88310c88830h6111knnnuuuuuuunnuuuuu88c8cc8801c88888c330118333388111111111101",
+  "33333333333333331h88h3308888130h811bnnnnuuuuuuunuuuuua868838810cd8888h3301h88883333881111111111",
+  "3333333333333331h88hc300iiio3113810nukknuuuuuunnuunkk2838888013ic8dac33016888888863338111011010",
+  "33333333333333168hhh3113c133101181gnuuuunuuuungnuuuuu18688301013chc833010h8hhc88888631600110000",
+  "33333394333333h3h88830131011111131nnuuuunuuunnuuuuuuu18683011113333h3011c888chhc883663680111000",
+  "33333344333331c3866130107771111117nnnuuuuuuuuuuuunnnn1630111107711333010888888hh6c8883366100000",
+  "3333333333333h816c830110aa7003331nuuuuuuuuuuuuuuuuuu13301111117aa7130111888888c6hh8888338000000",
+  "3333333333331c6h8881111101003i810nuuuuuuuuuuuuuuuuuu3i3311311aaa7710111h3366386hhh8888338300000",
+  "333333333333h6688881111cc136c331kuuuuuuuuuuuuuuuuuu133i3111111aa7a01111838c33638ch8888633800000",
+  "131333333331c688388310h133i33331nuuuuuuuuuuuuuuuuu13333o301ch11a711111388888ch688hc888833800000",
+  "1113313333378386a7860113i3333312nuuuuuuuuuuuuuuuu033333383088chc111111868888888888h888833600000",
+  "31333333331c388371630d3i3333331kuuuuuuuuuuuuuuuuk33333333831888chc111c6886688881888888833330000",
+  "13133133333c338818601dc33333331nuuuuuuuuuuuuuuuu333333333383088c3c111c8867h188838888888333c0000",
+  "11111331331h338881301d333333311uuuuuuuuuuuuuuuu133333333336331888c111368777a888c3888888333c0000",
+  "11111113111833363603393c333333kuuuuuuuuuuuuuuu1333333333333i33388c01108816aa88883888883333c0000",
+  "1111111111163313100c323i333331nuuuuuuuuuuuuuu1333333333333i36d188c11106337718888c688883113c0000",
+  "111111111116313010c8323i333331nuuuuuuuuuuuuu1333333333338639d1688811111686688888838883133160000",
+  "1111011111163101118310di333331uuuuuuuunnuuu033333333333i63d233688801110668888888883881133110000",
+  "00101001111333011611119333333buuuuuuunnuuu73333333333i33990368838801111166688888888c31111360000",
+  "0010011111c311110111314333333auuuuuuukuuu1333333333i8349003188668c110110013666888h8886633380000",
+  "0000010000c3301106633314c3333buuuuuunuuu7333333336c36d001113388861110101100036666c8883333380000",
+  "00000000006330108633331d833334uuuuunuuu333333333i33d21111663036130010101111103666c8883333380000",
+  "000000000033110831333312383331uuuuuuuu73333333i33920113166663033171001011111106666c883311060000",
+  "0000000000011133333333314i3331uuuukuun333333i63940113333636663017aa000110111113668c883199410000",
+  "000000000001108313366331933331uuunnuu333338839911133333339666311aaa0001011111106688883333310000",
+  "0000000000811c663336833303c331nunkuu13336i39d0113333333333666631aaa7000011111101688883633360000",
+  "000000000081083133333333193333nungu0333c6491113333333883366666311a77000111111110383881333360000",
+  "000000000181c13333333333313c334nnng336i39011333333338833386666130777000111111112016830333110000",
+  "000000000611cc13333333333143331ggk13i3420133333333333333366661333171100111111141110361110100000",
+  "000000000c108863333333333304i30gg03i34011333333333333333333386333011100111111113333111111110000",
+  "00000000081066c13333333333123c1g03c320133333333333333333838683333111110011111213333c11111110000",
+  "000000003310368833333333333148101i4011333333333333333366c88863333111110011111043333o33311130000",
+  "000000006110333333333333333101c0840113333333333333331c38888633333101111011117193333i33311110000",
+  "0000000031103331111333333333126020113333333333333333c68888633333313011110177a7d1333833311110000",
+  "000000033110333311111133313310460113333333333333333336886333333331331111117aaa243333i1311111000",
+  "000000081110333111111111331111210111111333333333333c66333333333331333010117aaa193333c3631113000",
+  "000000061101033111111111113111021111333333111111111333333333313313333333011aaa7d3333i3331113000",
+  "0000000311110633111111111111110411111111111111111111333333331436131333330117a104133336331113000",
+  "0000006111111133101111111111110411111111111111111131333333314360311133600110111144333i331111000",
+  "0000003111111033311111111111100401111111111111111113333333311331311333600011111112933i331111300",
+  "00000031101111063111111111111112011101111111111111333333333336031131360000111111112138331111300",
+];
+
+function drawAnnaMini(ctx, { blink = false } = {}) {
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  if (!ANNA.length) return;
+  const m = ANNA.map((r) => [...r]);
+  if (blink) {
+    // happy closed eyes: clear both eye boxes with skin, then draw the "^ ^" lids
+    for (let y = 47; y <= 52; y++) for (let x = 26; x <= 33; x++) m[y][x] = "u";
+    for (let y = 46; y <= 52; y++) for (let x = 45; x <= 56; x++) m[y][x] = "u";
+    for (let x = 28; x <= 31; x++) m[49][x] = "0";
+    m[50][27] = "0"; m[50][32] = "0";
+    m[51][26] = "0"; m[51][33] = "0";
+    for (let x = 48; x <= 53; x++) m[48][x] = "0";
+    m[49][46] = "0"; m[49][47] = "0"; m[49][54] = "0"; m[49][55] = "0";
+    m[50][45] = "0"; m[50][56] = "0";
+  }
+  // 40x40 crop of the sheet: x 22..61, y 38..77, one cell per canvas pixel
+  const OX = 22, OY = 38;
+  for (let y = 0; y < 40; y++) {
+    const row = m[OY + y]; if (!row) continue;
+    for (let xx = 0; xx < 40; xx++) {
+      const ch = row[OX + xx]; if (ch === undefined) continue;
+      const idx = ANNA_CHARS.indexOf(ch);
+      const hex = idx >= 0 && ANNA_PAL[idx] ? "#" + ANNA_PAL[idx] : null;
+      if (!hex) continue;
+      ctx.fillStyle = hex; ctx.fillRect(xx, y, 1, 1);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- icons (16x16, original)
+function grid() { return Array.from({ length: 16 }, () => Array(16).fill(0)); }
+function fromRows(rows) { const full = rows.concat(Array(Math.max(0, 16 - rows.length)).fill("")).slice(0, 16); return full.map((r) => [...r.padEnd(16, ".").slice(0, 16)].map((c) => (c === "x" ? 1 : 0))); }
+function mirrorX(g) { return g.map((r) => r.slice().reverse()); }
+function plot(g, x, y) { if (x >= 0 && x < 16 && y >= 0 && y < 16) g[y][x] = 1; }
+const ICONS = {};
+ICONS.play = (() => { const g = grid(); const w = [1, 3, 4, 6, 7, 9]; for (let i = 0; i < 6; i++) for (let x = 0; x < w[i]; x++) { plot(g, 4 + x, 2 + i); plot(g, 4 + x, 13 - i); } return g; })();
+ICONS.pause = (() => { const g = grid(); for (let y = 3; y <= 12; y++) for (const x of [4, 5, 6, 9, 10, 11]) plot(g, x, y); return g; })();
+ICONS.next = (() => { const g = grid(); const w = [2, 3, 5, 6, 8]; for (let i = 0; i < 5; i++) for (let x = 0; x < w[i]; x++) { plot(g, 3 + x, 3 + i); plot(g, 3 + x, 12 - i); } for (let y = 3; y <= 12; y++) { plot(g, 12, y); plot(g, 13, y); } return g; })();
+ICONS.prev = mirrorX(ICONS.next);
+ICONS.shuffle = fromRows(["", "...........x....", "...........xx...", "xxx.......xxxx..", "...x.....x.xx...", "....x...x..x....", ".....x.x........", "......x.........", ".....x.x........", "....x...x..x....", "...x.....x.xx...", "xxx.......xxxx..", "...........xx...", "...........x...."]);
+ICONS.repeat = (() => { const g = grid(); const half = []; for (let x = 1; x <= 11; x++) half.push([x, 3]); for (let y = 4; y <= 8; y++) half.push([1, y]); half.push([9, 1], [10, 2], [10, 4], [9, 5]); for (const [x, y] of half) { plot(g, x, y); plot(g, 15 - x, 15 - y); } return g; })();
+ICONS.heart = fromRows(["", "", "", "", "....xx...xx.....", "...xxxx.xxxx....", "...xxxxxxxxx....", "...xxxxxxxxx....", "....xxxxxxx.....", ".....xxxxx......", "......xxx.......", ".......x........"]);
+ICONS.chevronDown = (() => { const g = grid(); for (let i = 0; i < 6; i++) { plot(g, 2 + i, 5 + i); plot(g, 3 + i, 5 + i); plot(g, 13 - i, 5 + i); plot(g, 12 - i, 5 + i); } return g; })();
+ICONS.more = (() => { const g = grid(); for (const x0 of [2, 7, 12]) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) plot(g, x0 + dx, 7 + dy); return g; })();
+ICONS.queue = fromRows(["", "", "", "", "..xx.xxxxxxxxx..", "", "", "..xx.xxxxxxxxx..", "", "", "..xx.xxxxxxxxx..", "", "", "..........x.....", ".........xx....."]);
+ICONS.lyrics = fromRows(["", "", "..xxxxxxxxxxxx..", ".x............x.", ".x..xxxxxxxx..x.", ".x............x.", ".x..xxxxxx....x.", ".x............x.", "..xxxxxxxxxxxx..", "....x...........", "...x............"]);
+ICONS.speaker = fromRows(["", "", "", "", ".......x....x...", "......xx.....x..", "..xxxxxx..x...x.", "..xxxxxx...x..x.", "..xxxxxx...x..x.", "..xxxxxx..x...x.", "......xx.....x..", ".......x....x..."]);
+ICONS.output = fromRows(["", "", "..xxxxxxxxxxxx..", "..x..........x..", "..x..........x..", "..x..........x..", "..x..........x..", "..xxxxxxxxxxxx..", "", "......xxxx......", ".....xxxxxx.....", "....xxxxxxxx....", "...xxxxxxxxxx..."]);
+ICONS.signal = fromRows(["", "", "", "", "", "", "", "", "............xx..", "............xx..", ".........xx.xx..", ".........xx.xx..", "......xx.xx.xx..", "......xx.xx.xx..", "...xx.xx.xx.xx..", "...xx.xx.xx.xx.."]);
+ICONS.battery = fromRows(["", "", "", "", "", "xxxxxxxxxxxxx...", "x...........x...", "x.xxxxxxxx..xx..", "x.xxxxxxxx..xx..", "x.xxxxxxxx..xx..", "x...........x...", "xxxxxxxxxxxxx..."]);
+// prototype 03 additions
+ICONS.house = fromRows([
+  "................",
+  ".......xx.......",
+  "......xxxx......",
+  ".....xxxxxx.....",
+  "....xxxxxxxx....",
+  "...xxxxxxxxxx...",
+  "..xxxxxxxxxxxx..",
+  ".xxxxxxxxxxxxxx.",
+  "xxxxxxxxxxxxxxxx",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xx...xxxx...xx.",
+  ".xx...x..x...xx.",
+  ".xx...x..x...xx.",
+  ".xx...xxxx...xx.",
+  "................"
+]);
+ICONS.sparkles = fromRows([
+  ".....xx.........",
+  ".....xx.........",
+  "....xxxx........",
+  "....xxxx........",
+  "...xxxxxx.......",
+  "xxxxxxxxxxxx....",
+  "xxxxxxxxxxxx....",
+  "...xxxxxx.......",
+  "....xxxx........",
+  "....xxxx........",
+  ".....xx....xx...",
+  ".....xx...xxxx..",
+  "..........xxxx..",
+  "...........xx...",
+  "................",
+  "................"
+]);
+ICONS.search = fromRows([
+  "................",
+  "....xxxxxx......",
+  "...xx....xx.....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "...xx....xx.....",
+  "....xxxxxx......",
+  ".........xxx....",
+  "...........xx...",
+  "............xx..",
+  ".............xx.",
+  "................"
+]);
+ICONS.gear = (() => {
+  const g = grid();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const dx = x - 7.5, dy = y - 7.5, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    const tooth = Math.abs(Math.sin(4 * a)) < 0.65;
+    if ((r >= 2.9 && r <= 4.9) || (r > 4.9 && r <= 7.3 && tooth)) plot(g, x, y);
+  }
+  return g;
+})();
+ICONS.playlist = fromRows([
+  "................",
+  "................",
+  "................",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "............xx..",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "............xx..",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "..........xxxx..",
+  "..........xxxx..",
+  "..........xxx...",
+  "................",
+  "................"
+]);
+ICONS.album = fromRows([
+  "................",
+  ".xxxxxxxxxx.....",
+  ".xx......xx.....",
+  ".xx......xx.....",
+  ".xx......xx.....",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xx..xx..xx.",
+  ".xx..xx..xx..xx.",
+  ".xx..xx..xx..xx.",
+  ".xx..xx..xx..xx.",
+  ".xxxxxxxxxx..xx.",
+  ".....xx......xx.",
+  ".....xx......xx.",
+  ".....xx......xx.",
+  ".....xxxxxxxxxx.",
+  "................"
+]);
+ICONS.mic = fromRows([
+  "................",
+  ".....xxxxxx.....",
+  "....xxxxxxxx....",
+  "....xxxxxxxx....",
+  "....xxxxxxxx....",
+  "....xxxxxxxx....",
+  "....xxxxxxxx....",
+  "..xx.xxxxxx.xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "...xx......xx...",
+  "....xxxxxxxx....",
+  ".......xx.......",
+  ".......xx.......",
+  "....xxxxxxxx....",
+  "................"
+]);
+ICONS.note = fromRows([
+  "................",
+  ".........xxxxxx.",
+  ".........xxxxxx.",
+  ".........xxxxx..",
+  ".........xx.xx..",
+  ".........xxxx...",
+  ".........xx.....",
+  ".........xx.....",
+  ".........xx.....",
+  ".........xx.....",
+  ".........xx.....",
+  ".....xxxxxx.....",
+  "....xxxxxx......",
+  "....xxxxxx......",
+  ".....xxxx.......",
+  "................"
+]);
+ICONS.star = fromRows([
+  "................",
+  ".......xx.......",
+  ".......xx.......",
+  "......xxxx......",
+  "......xxxx......",
+  "xxxxxxxxxxxxxxxx",
+  ".xxxxxxxxxxxxxx.",
+  "..xxxxxxxxxxxx..",
+  "...xxxxxxxxxx...",
+  "..xxxxxxxxxxxx..",
+  "..xxxxx..xxxxx..",
+  "..xxxx....xxxx..",
+  ".xxxx......xxxx.",
+  ".xx..........xx.",
+  "................",
+  "................"
+]);
+ICONS.download = fromRows([
+  "................",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  "....xxxxxxxx....",
+  ".....xxxxxx.....",
+  "......xxxx......",
+  ".......xx.......",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xxxxxxxxxxxxxx.",
+  "................",
+  "................"
+]);
+ICONS.downloadDone = fromRows([
+  "................",
+  "................",
+  "................",
+  ".............xx.",
+  "............xx..",
+  "...........xx...",
+  "..xx......xx....",
+  "...xx....xx.....",
+  "....xx..xx......",
+  ".xx..xxxx....xx.",
+  ".xx...xx.....xx.",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xxxxxxxxxxxxxx.",
+  "................",
+  "................"
+]);
+ICONS.pin = fromRows([
+  "................",
+  "................",
+  ".....xxxxxx.....",
+  "...xxxxxxxxxx...",
+  "..xxxxxxxxxxxx..",
+  "..xxxx....xxxx..",
+  "..xxxx....xxxx..",
+  "..xxxxxxxxxxxx..",
+  "...xxxxxxxxxx...",
+  "....xxxxxxxx....",
+  ".....xxxxxx.....",
+  "......xxxx......",
+  ".......xx.......",
+  ".......xx.......",
+  "................",
+  "................"
+]);
+ICONS.chevronRight = (() => { const g = grid(); for (let i = 0; i < 6; i++) { plot(g, 5 + i, 2 + i); plot(g, 5 + i, 3 + i); plot(g, 5 + i, 13 - i); plot(g, 5 + i, 12 - i); } return g; })();
+ICONS.chevronLeft = mirrorX(ICONS.chevronRight);
+ICONS.sort = fromRows([
+  "................",
+  "...xx...........",
+  "..xxxx..........",
+  ".xxxxxx.xxxxxxx.",
+  "...xx...........",
+  "...xx...........",
+  "...xx...........",
+  "...xx...xxxxxx..",
+  "................",
+  "...xx...........",
+  "...xx...........",
+  "...xx...xxxx....",
+  "...xx...........",
+  ".xxxxxx.........",
+  "..xxxx..........",
+  "...xx..........."
+]);
+ICONS.gridView = fromRows([
+  "................",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  "................",
+  "................",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  "................"
+]);
+ICONS.listView = fromRows([
+  "................",
+  "................",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xxxxxxxxxx.",
+  "................",
+  "................",
+  "................",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xxxxxxxxxx.",
+  "................",
+  "................",
+  "................",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xxxxxxxxxx.",
+  "................",
+  "................"
+]);
+// prototype 04 additions
+ICONS.close = fromRows([
+  "................",
+  "................",
+  "..xx........xx..",
+  "..xxx......xxx..",
+  "...xxx....xxx...",
+  "....xxx..xxx....",
+  ".....xxxxxx.....",
+  "......xxxx......",
+  "......xxxx......",
+  ".....xxxxxx.....",
+  "....xxx..xxx....",
+  "...xxx....xxx...",
+  "..xxx......xxx..",
+  "..xx........xx..",
+  "................",
+  "................"
+]);
+ICONS.radioOff = fromRows([
+  "................",
+  "................",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "................",
+  "................"
+]);
+ICONS.radioOn = fromRows([
+  "................",
+  "................",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "..xx........xx..",
+  "..xx.xxxxxx.xx..",
+  "..xx.xxxxxx.xx..",
+  "..xx.xxxxxx.xx..",
+  "..xx.xxxxxx.xx..",
+  "..xx.xxxxxx.xx..",
+  "..xx.xxxxxx.xx..",
+  "..xx........xx..",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "................",
+  "................"
+]);
+function iconSVG(g, size) {
+  let rects = "";
+  for (let y = 0; y < 16; y++) { let x = 0; while (x < 16) { if (!g[y][x]) { x++; continue; } let run = 1; while (x + run < 16 && g[y][x + run]) run++; rects += `<rect x="${x}" y="${y}" width="${run}" height="1"/>`; x += run; } }
+  return `<svg class="icon" viewBox="0 0 16 16" width="${size}" height="${size}" fill="currentColor" aria-hidden="true">${rects}</svg>`;
+}
+
+// ---------------------------------------------------------------- generated covers (original art from code)
+const COVER_COLORS = {
+  navy: "#0b1240", indigo: "#3b2fc4", purple: "#7b3fe4", magenta: "#ff3fb4",
+  cyan: "#35e6ff", teal: "#1fd6b0", orange: "#ff8a3d", yellow: "#ffd84a", lime: "#b8f24b"
+};
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeCover(seed) {
+  const rnd = mulberry32(seed);
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 64;
+  const ctx = cv.getContext("2d");
+  const C = COVER_COLORS;
+  const motif = Math.floor(rnd() * 6);
+
+  if (motif === 0) {
+    // (a) sunset gradient, sun disc, skyline blocks with lit windows
+    const sky = ctx.createLinearGradient(0, 0, 0, 46);
+    sky.addColorStop(0, C.navy);
+    sky.addColorStop(0.55, pick([C.purple, C.indigo, C.magenta]));
+    sky.addColorStop(1, pick([C.orange, C.magenta, C.yellow]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 64, 64);
+    const sunX = 16 + Math.floor(rnd() * 32), sunY = 15 + Math.floor(rnd() * 13), sunR = 8 + Math.floor(rnd() * 6);
+    ctx.fillStyle = pick([C.yellow, C.orange, C.cyan, C.lime]);
+    ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2); ctx.fill();
+    const winCols = [C.yellow, C.cyan, C.orange, C.magenta, C.lime, C.teal];
+    let bx = -Math.floor(rnd() * 5);
+    while (bx < 64) {
+      const bw = 6 + Math.floor(rnd() * 7), bh = 10 + Math.floor(rnd() * 28), by = 64 - bh;
+      ctx.fillStyle = pick(["#070a22", C.navy, "#0e1340"]);
+      ctx.fillRect(bx, by, bw, bh);
+      for (let wy = by + 3; wy < 60; wy += 6) for (let wx = bx + 2; wx < bx + bw - 2; wx += 4) if (rnd() < 0.5) { ctx.fillStyle = pick(winCols); ctx.fillRect(wx, wy, 2, 2); }
+      if (rnd() < 0.35) { ctx.fillStyle = "#070a22"; ctx.fillRect(bx + Math.floor(bw / 2), by - 5, 2, 5); }
+      bx += bw + (rnd() < 0.35 ? 1 : 0);
+    }
+  } else if (motif === 1) {
+    // (b) concentric rings around a planet with an orbit ellipse
+    ctx.fillStyle = pick([C.navy, "#0a0f38", "#120a3a"]);
+    ctx.fillRect(0, 0, 64, 64);
+    const cx = 32 + Math.floor((rnd() - 0.5) * 10), cy = 32 + Math.floor((rnd() - 0.5) * 10);
+    const ringCols = [C.cyan, C.magenta, C.yellow, C.purple, C.teal, C.orange, C.lime, C.indigo];
+    let r = 30;
+    while (r > 7) {
+      ctx.strokeStyle = pick(ringCols);
+      ctx.lineWidth = 2 + Math.floor(rnd() * 2);
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      r -= 4 + Math.floor(rnd() * 3);
+    }
+    const pr = 9 + Math.floor(rnd() * 4);
+    ctx.fillStyle = pick([C.orange, C.magenta, C.cyan, C.teal, C.yellow, C.lime]);
+    ctx.beginPath(); ctx.arc(cx, cy, pr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pick([C.navy, C.indigo, C.purple]);
+    ctx.beginPath(); ctx.arc(cx - 3, cy + 2, Math.max(2, pr - 6), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pick([C.magenta, C.yellow, C.cyan, C.orange]);
+    ctx.beginPath(); ctx.arc(cx - 4, cy - 4, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pick([C.cyan, C.yellow, C.magenta, C.lime]);
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 29, 9 + Math.floor(rnd() * 6), -0.45 + rnd() * 0.9, 0, Math.PI * 2); ctx.stroke();
+  } else if (motif === 2) {
+    // (c) diagonal neon stripes
+    const bg = pick([C.navy, "#0a0e36", "#160a3a"]);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 64, 64);
+    ctx.save();
+    ctx.translate(32, 32);
+    ctx.rotate((rnd() < 0.5 ? 1 : -1) * Math.PI / 4);
+    const neon = [C.magenta, C.cyan, C.yellow, C.lime, C.orange, C.teal, C.purple, C.indigo];
+    let pos = -60 - Math.floor(rnd() * 8);
+    while (pos < 60) {
+      const w = 3 + Math.floor(rnd() * 5);
+      ctx.fillStyle = pick(neon);
+      ctx.fillRect(pos, -64, w, 128);
+      pos += w + 3 + Math.floor(rnd() * 5);
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(-50 + Math.floor(rnd() * 80), -64, 3, 128);
+    ctx.restore();
+  } else if (motif === 3) {
+    // (d) starfield with a large crescent moon
+    const sky = ctx.createLinearGradient(0, 0, 0, 64);
+    sky.addColorStop(0, pick(["#050726", C.navy, "#0a0c38"]));
+    sky.addColorStop(1, pick([C.indigo, C.purple, "#1a1f6a"]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 64, 64);
+    const starCols = [C.cyan, "#e6fbff", C.yellow, C.lime, C.magenta];
+    for (let i = 0; i < 42; i++) {
+      ctx.fillStyle = pick(starCols);
+      const big = rnd() < 0.18, sx = Math.floor(rnd() * 62), sy = Math.floor(rnd() * 62);
+      ctx.fillRect(sx, sy, big ? 2 : 1, big ? 2 : 1);
+    }
+    const mx = 26 + Math.floor(rnd() * 10), my = 24 + Math.floor(rnd() * 8), mr = 17 + Math.floor(rnd() * 5);
+    const moon = document.createElement("canvas"); moon.width = moon.height = 64;
+    const mctx = moon.getContext("2d");
+    mctx.fillStyle = pick([C.yellow, "#ffe6a3", C.cyan, C.lime, C.orange]);
+    mctx.beginPath(); mctx.arc(mx, my, mr, 0, Math.PI * 2); mctx.fill();
+    mctx.globalCompositeOperation = "destination-out";
+    mctx.beginPath(); mctx.arc(mx + 7 + Math.floor(rnd() * 5), my - 4 + Math.floor(rnd() * 7), mr * 0.88, 0, Math.PI * 2); mctx.fill();
+    ctx.drawImage(moon, 0, 0);
+    const qx = 44 + Math.floor(rnd() * 10), qy = 10 + Math.floor(rnd() * 10);
+    ctx.fillStyle = pick([C.cyan, "#e6fbff", C.yellow]);
+    ctx.fillRect(qx, qy - 4, 2, 10); ctx.fillRect(qx - 4, qy, 10, 2);
+  } else if (motif === 4) {
+    // (e) perspective grid floor converging to the horizon under a gradient sky
+    const hz = 24 + Math.floor(rnd() * 10);
+    const sky = ctx.createLinearGradient(0, 0, 0, hz);
+    sky.addColorStop(0, pick([C.navy, "#090d36"]));
+    sky.addColorStop(0.55, pick([C.indigo, C.purple, C.magenta]));
+    sky.addColorStop(1, pick([C.orange, C.magenta, C.yellow, C.teal]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 64, hz);
+    const vpx = 20 + Math.floor(rnd() * 24);
+    ctx.fillStyle = pick([C.yellow, C.orange, C.cyan, C.magenta]);
+    ctx.beginPath(); ctx.arc(vpx, hz - 3, 6 + Math.floor(rnd() * 5), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pick(["#070a24", C.navy, "#0c1038"]);
+    ctx.fillRect(0, hz, 64, 64 - hz);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, hz, 64, 64 - hz); ctx.clip();
+    ctx.strokeStyle = pick([C.cyan, C.magenta, C.teal, C.lime, C.yellow, C.purple]);
+    ctx.lineWidth = 2;
+    for (let k = -9; k <= 9; k++) { ctx.beginPath(); ctx.moveTo(vpx, hz); ctx.lineTo(vpx + k * 13, 70); ctx.stroke(); }
+    ctx.strokeStyle = pick([C.cyan, C.magenta, C.lime, C.yellow, C.teal]);
+    for (let i = 1; i <= 6; i++) { const yy = hz + Math.round((64 - hz) * (i * i) / 36); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(64, yy); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = pick([C.cyan, C.magenta, C.yellow, C.lime]);
+    ctx.fillRect(0, hz - 1, 64, 2);
+  } else {
+    // (f) big geometric shape (triangle or diamond) with a halo
+    ctx.fillStyle = pick([C.navy, "#0a0d34", "#150a3c"]);
+    ctx.fillRect(0, 0, 64, 64);
+    const cx = 32, cy = 32;
+    const haloCol = pick([C.cyan, C.magenta, C.yellow, C.purple, C.teal, C.lime]);
+    const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, 30);
+    glow.addColorStop(0, haloCol); glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.55; ctx.fillStyle = glow; ctx.fillRect(0, 0, 64, 64); ctx.globalAlpha = 1;
+    ctx.strokeStyle = haloCol; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, 25, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, 29, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + rnd() * 0.2;
+      ctx.strokeStyle = haloCol; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 22, cy + Math.sin(a) * 22); ctx.lineTo(cx + Math.cos(a) * 27, cy + Math.sin(a) * 27); ctx.stroke();
+    }
+    const kind = rnd() < 0.5 ? "triangle" : "diamond";
+    const s = 17 + Math.floor(rnd() * 5);
+    const shapeCol = pick([C.magenta, C.cyan, C.orange, C.yellow, C.lime, C.teal]);
+    const innerCol = pick([C.navy, C.indigo, C.purple]);
+    const path = (scale) => {
+      ctx.beginPath();
+      if (kind === "triangle") { ctx.moveTo(cx, cy - s * scale); ctx.lineTo(cx + s * scale, cy + s * 0.82 * scale); ctx.lineTo(cx - s * scale, cy + s * 0.82 * scale); }
+      else { ctx.moveTo(cx, cy - s * scale); ctx.lineTo(cx + s * 0.78 * scale, cy); ctx.lineTo(cx, cy + s * scale); ctx.lineTo(cx - s * 0.78 * scale, cy); }
+      ctx.closePath();
+    };
+    ctx.fillStyle = shapeCol; path(1); ctx.fill();
+    ctx.strokeStyle = pick([C.cyan, C.yellow, "#e6fbff"]); ctx.lineWidth = 2; path(1); ctx.stroke();
+    ctx.fillStyle = innerCol; path(0.5); ctx.fill();
+    ctx.fillStyle = pick([C.cyan, C.yellow, C.magenta]); ctx.fillRect(cx - 1, cy - 2, 3, 3);
+  }
+  return cv;
+}
+
+// ---------------------------------------------------------------- pixelation (48x48, 8 colours + Bayer dither)
+const BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+function pixelateInto(canvas, source) {
+  const n = 48; canvas.width = canvas.height = n;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  const sw = source.width, sh = source.height, side = Math.min(sw, sh);
+  ctx.drawImage(source, (sw - side) / 2, (sh - side) / 2, side, side, 0, 0, n, n);
+  const img = ctx.getImageData(0, 0, n, n), d = img.data, pal = SWATCHES.map(hexToRgb);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4, t = BAYER4[y % 4][x % 4] / 16 - 0.5;
+    const r = d[i] + t * 56, g = d[i + 1] + t * 56, b = d[i + 2] + t * 56;
+    let best = 0, bd = Infinity; pal.forEach((p, k) => { const dd = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2; if (dd < bd) { bd = dd; best = k; } });
+    [d[i], d[i + 1], d[i + 2]] = pal[best]; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function hydrateIcons(root) {
+  root.querySelectorAll("[data-icon]").forEach((s) => {
+    const g = ICONS[s.dataset.icon];
+    const size = Number(s.dataset.size) || (s.closest(".statusbar") ? 20 : 32);
+    s.innerHTML = iconSVG(g, size);
+  });
+}
+// ---------------------------------------------------------------- extra icons (16x16, original)
+ICONS.infinity = fromRows(["", "", "", "", "..xxx.....xxx...", ".x...x...x...x..", "x.....x.x.....x.", "x......x......x.", "x.....x.x.....x.", ".x...x...x...x..", "..xxx.....xxx..."]);
+ICONS.grip = fromRows(["", "", "", "..xxxxxxxxxxxx..", "..xxxxxxxxxxxx..", "", "", "..xxxxxxxxxxxx..", "..xxxxxxxxxxxx..", "", "", "..xxxxxxxxxxxx..", "..xxxxxxxxxxxx.."]);
+ICONS.playNext = fromRows(["", "..xxxxxxxxxxxx..", "..xxxxxxxxxxxx..", "", "...x............", "...xx...........", "...xxx...xxxxxx.", "...xx...........", "...x............", "", ".........xxxxxx.", "", "..xxxxxxxxxxxx..", "..xxxxxxxxxxxx.."]);
+ICONS.minusCircle = fromRows(["", ".....xxxxxx.....", "...xx......xx...", "..x..........x..", ".x............x.", ".x............x.", "x..............x", "x..xxxxxxxxxx..x", "x..xxxxxxxxxx..x", "x..............x", ".x............x.", ".x............x.", "..x..........x..", "...xx......xx...", ".....xxxxxx....."]);
+
+// ---------------------------------------------------------------- Anna, full portrait (empty state)
+function annaMatrix(blink) {
+  const m = ANNA.map((r) => [...r]);
+  if (blink && m.length) {
+    for (let y = 47; y <= 52; y++) for (let x = 26; x <= 33; x++) m[y][x] = "u";
+    for (let y = 46; y <= 52; y++) for (let x = 45; x <= 56; x++) m[y][x] = "u";
+    for (let x = 28; x <= 31; x++) m[49][x] = "0";
+    m[50][27] = "0"; m[50][32] = "0"; m[51][26] = "0"; m[51][33] = "0";
+    for (let x = 48; x <= 53; x++) m[48][x] = "0";
+    m[49][46] = "0"; m[49][47] = "0"; m[49][54] = "0"; m[49][55] = "0";
+    m[50][45] = "0"; m[50][56] = "0";
+  }
+  return m;
+}
+function drawAnnaFull(ctx, blink) {
+  const m = annaMatrix(blink);
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  m.forEach((row, y) => row.forEach((ch, x) => {
+    const i = ANNA_CHARS.indexOf(ch); if (i < 0) return;
+    ctx.fillStyle = "#" + ANNA_PAL[i]; ctx.fillRect(x, y, 1, 1);
+  }));
+}
+
+// ---------------------------------------------------------------- queue data (fictional, original)
+const SONGS = {
+  a: { title: "Neon Hangar", artist: "Orbit Static", dur: 228, seed: 8 },
+  b: { title: "Graveyard Shift", artist: "Orbit Static", dur: 251, seed: 8 },
+  c: { title: "Coolant", artist: "Orbit Static", dur: 185, seed: 8 },
+  d: { title: "Signal Over Water", artist: "Orbit Static", dur: 320, seed: 8 },
+  e: { title: "Low Orbit Lullaby", artist: "Orbit Static", dur: 237, seed: 8 },
+  f: { title: "Paper Comets", artist: "Mira Vale", dur: 224, seed: 21 },
+  g: { title: "Glass Satellites", artist: "Kilo Bloom", dur: 266, seed: 12 },
+  h: { title: "Velvet Circuit", artist: "Kilo Bloom", dur: 198, seed: 30 },
+  i: { title: "Lantern Drive", artist: "Night Ferry", dur: 245, seed: 45 },
+  j: { title: "Static Garden", artist: "Juno Park", dur: 219, seed: 3 },
+  k: { title: "Hollow Signal", artist: "Night Ferry", dur: 231, seed: 9 },
+  l: { title: "Pixel Rain", artist: "Juno Park", dur: 178, seed: 19 },
+  m: { title: "Ion Lullabies", artist: "The Quiet Arcade", dur: 280, seed: 24 },
+  n: { title: "Chrome Orchard", artist: "Ferro & Lune", dur: 207, seed: 39 },
+  o: { title: "Sodium Skies", artist: "Mira Vale", dur: 254, seed: 35 },
+};
+const ORIGINAL_ORDER = ["b", "c", "d", "e", "f", "g", "h", "i", "j"];
+const AUTO_POOL = ["k", "l", "m", "n", "o"];
+const q = {
+  now: "a", elapsed: 72, playing: false, tick: 0,
+  upNext: ORIGINAL_ORDER.slice(), auto: AUTO_POOL.slice(0, 3), autoNext: 3,
+  shuffle: false, repeat: "all", autoExtend: true,
+};
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+// covers: one pixelated 48x48 canvas per seed, copied into each row canvas
+const coverCache = new Map();
+function coverFor(seed) {
+  if (!coverCache.has(seed)) { const c = document.createElement("canvas"); pixelateInto(c, makeCover(seed)); coverCache.set(seed, c); }
+  return coverCache.get(seed);
+}
+function paintCover(canvas, seed) { canvas.width = canvas.height = 48; canvas.getContext("2d").drawImage(coverFor(seed), 0, 0); }
+
+// ---------------------------------------------------------------- rendering
+const phoneQ = document.getElementById("phoneQueue");
+const listEl = document.getElementById("upNext");
+const autoEl = document.getElementById("autoList");
+const segEl = document.getElementById("nowSeg");
+segEl.innerHTML = "<i></i>".repeat(20);
+
+function rowHTML(id, auto) {
+  const s = SONGS[id];
+  const tail = auto
+    ? `<span class="auto-badge" title="Added by Smart Shuffle">${iconSVG(ICONS.infinity, 16)}</span>`
+    : `<button class="q-grip" type="button" aria-label="Reorder ${esc(s.title)}">${iconSVG(ICONS.grip, 16)}</button>`;
+  return `<li class="q-row" data-id="${id}">
+    ${auto ? "" : `<button class="q-action" type="button" tabindex="-1">Remove</button>`}
+    <div class="q-inner"><canvas class="q-cov" data-seed="${s.seed}"></canvas>
+      <div class="q-text"><div class="q-title">${esc(s.title)}</div><div class="q-artist">${esc(s.artist)}</div></div>
+      <span class="q-dur">${fmt(s.dur)}</span>${tail}</div></li>`;
+}
+function renderLists() {
+  listEl.innerHTML = q.upNext.map((id) => rowHTML(id, false)).join("");
+  autoEl.innerHTML = q.auto.map((id) => rowHTML(id, true)).join("");
+  phoneQ.querySelectorAll("canvas.q-cov").forEach((c) => paintCover(c, Number(c.dataset.seed)));
+  renderMeta();
+}
+function renderMeta() {
+  const total = q.upNext.reduce((t, id) => t + SONGS[id].dur, 0);
+  const n = q.upNext.length;
+  document.getElementById("qCount").textContent = n ? `${n} track${n === 1 ? "" : "s"} · ${Math.round(total / 60)} min` : "Nothing queued";
+  document.getElementById("clearBtn").disabled = n === 0;
+  document.getElementById("autoSection").hidden = !q.autoExtend;
+  document.getElementById("endNote").hidden = q.autoExtend;
+}
+function renderNow() {
+  const s = SONGS[q.now];
+  document.getElementById("nowTitle").textContent = s.title;
+  document.getElementById("nowArtist").textContent = s.artist;
+  paintCover(phoneQ.querySelector(".now-cover"), s.seed);
+  renderProgress();
+}
+function renderProgress() {
+  const s = SONGS[q.now], segs = [...segEl.children], on = Math.floor((q.elapsed / s.dur) * segs.length);
+  segs.forEach((el, k) => { el.classList.toggle("on", k < on); el.classList.toggle("head", k === on); });
+  document.getElementById("nowElapsed").textContent = fmt(q.elapsed);
+  document.getElementById("nowTotal").textContent = fmt(s.dur);
+}
+function renderPlay() {
+  const b = document.getElementById("nowPlay");
+  b.innerHTML = iconSVG(ICONS[q.playing ? "pause" : "play"], 32);
+  b.setAttribute("aria-label", q.playing ? "Pause" : "Play");
+  phoneQ.querySelector(".now .eq").classList.toggle("on", q.playing);
+}
+function renderCtrls() {
+  const sh = document.getElementById("ctrlShuffle"), rp = document.getElementById("ctrlRepeat"), au = document.getElementById("ctrlAuto");
+  sh.classList.toggle("on", q.shuffle); sh.setAttribute("aria-pressed", String(q.shuffle));
+  sh.querySelector(".val").textContent = q.shuffle ? "On" : "Off";
+  rp.classList.toggle("on", q.repeat !== "off");
+  rp.querySelector(".val").textContent = q.repeat[0].toUpperCase() + q.repeat.slice(1);
+  rp.querySelector(".one").hidden = q.repeat !== "one";
+  au.classList.toggle("on", q.autoExtend); au.setAttribute("aria-pressed", String(q.autoExtend));
+  au.querySelector(".val").textContent = q.autoExtend ? "On" : "Off";
+  au.setAttribute("aria-label", "Auto-extend with Smart Shuffle");
+}
+
+// ---------------------------------------------------------------- queue operations
+function flashRow(id) {
+  const row = listEl.querySelector(`[data-id="${id}"]`); if (!row) return;
+  row.classList.add("flash"); setTimeout(() => row.classList.remove("flash"), 650);
+}
+let toastTimer = 0, undoFn = null;
+function toast(phone, text, undo) {
+  const t = phone.querySelector(".toast");
+  t.querySelector("span").textContent = text;
+  const btn = t.querySelector(".text-btn"); if (btn) btn.hidden = !undo;
+  undoFn = undo || null; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; undoFn = null; }, 5000);
+}
+phoneQ.querySelector(".toast .text-btn").addEventListener("click", () => { if (undoFn) undoFn(); phoneQ.querySelector(".toast").hidden = true; undoFn = null; });
+
+function removeTrack(id) {
+  const idx = q.upNext.indexOf(id); if (idx < 0) return;
+  const row = listEl.querySelector(`[data-id="${id}"]`);
+  const done = () => {
+    q.upNext.splice(idx, 1); renderLists();
+    toast(phoneQ, `Removed “${SONGS[id].title}”`, () => { q.upNext.splice(Math.min(idx, q.upNext.length), 0, id); renderLists(); flashRow(id); });
+  };
+  if (row) { row.classList.add("removing"); setTimeout(done, document.body.classList.contains("still") ? 20 : 250); } else done();
+}
+function playTrack(id) {
+  const idx = q.upNext.indexOf(id); if (idx >= 0) q.upNext.splice(idx, 1);
+  q.now = id; q.elapsed = 0; q.playing = true;
+  renderNow(); renderPlay(); renderLists();
+}
+function playNext(id) {
+  const idx = q.upNext.indexOf(id); if (idx < 0) return;
+  q.upNext.splice(idx, 1); q.upNext.unshift(id); renderLists(); flashRow(id);
+}
+function advance() {
+  if (q.repeat === "one") { q.elapsed = 0; return; }
+  let next = q.upNext.shift();
+  if (!next && q.autoExtend) {
+    next = q.auto.shift();
+    q.auto.push(AUTO_POOL[q.autoNext % AUTO_POOL.length]); q.autoNext++;
+  }
+  if (!next && q.repeat === "all") { q.upNext = ORIGINAL_ORDER.filter((id) => id !== q.now); next = q.upNext.shift(); }
+  if (!next) { q.playing = false; q.elapsed = 0; renderPlay(); renderProgress(); return; }
+  q.now = next; q.elapsed = 0; renderNow(); renderLists();
+}
+
+// ---------------------------------------------------------------- controls
+document.getElementById("nowPlay").addEventListener("click", () => { q.playing = !q.playing; renderPlay(); });
+document.getElementById("ctrlShuffle").addEventListener("click", () => {
+  q.shuffle = !q.shuffle;
+  if (q.shuffle) {
+    const rnd = mulberry32(q.tick + 7);
+    for (let i = q.upNext.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [q.upNext[i], q.upNext[j]] = [q.upNext[j], q.upNext[i]]; }
+  } else {
+    q.upNext = ORIGINAL_ORDER.filter((id) => q.upNext.includes(id));
+  }
+  renderCtrls(); renderLists();
+});
+document.getElementById("ctrlRepeat").addEventListener("click", () => {
+  q.repeat = { off: "all", all: "one", one: "off" }[q.repeat]; renderCtrls();
+});
+document.getElementById("ctrlAuto").addEventListener("click", () => { q.autoExtend = !q.autoExtend; renderCtrls(); renderMeta(); });
+document.getElementById("clearBtn").addEventListener("click", () => {
+  const before = q.upNext.slice(); if (!before.length) return;
+  q.upNext = []; renderLists();
+  toast(phoneQ, `Cleared ${before.length} tracks`, () => { q.upNext = before; renderLists(); });
+});
+
+// ---------------------------------------------------------------- context menu
+const menu = document.getElementById("ctxMenu");
+let menuFor = null;
+function openMenu(row) {
+  menuFor = row.dataset.id;
+  const pr = phoneQ.getBoundingClientRect(), rr = row.getBoundingClientRect();
+  menu.hidden = false;
+  const h = menu.offsetHeight;
+  let top = rr.bottom - pr.top + 4;
+  if (top + h > pr.height - 24) top = rr.top - pr.top - h - 4;
+  menu.style.top = Math.max(56, top) + "px";
+  row.classList.add("flash"); setTimeout(() => row.classList.remove("flash"), 650);
+}
+function closeMenu() { menu.hidden = true; menuFor = null; }
+menu.addEventListener("click", (e) => {
+  const b = e.target.closest(".menu-item"); if (!b || !menuFor) return;
+  const id = menuFor; closeMenu();
+  if (b.dataset.act === "play") playTrack(id);
+  else if (b.dataset.act === "next") playNext(id);
+  else if (b.dataset.act === "remove") removeTrack(id);
+  else toast(phoneQ, `Added “${SONGS[id].title}” to Night Drive Mix`);
+});
+document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); }, true);
+document.getElementById("qScreen").addEventListener("scroll", closeMenu);
+
+// ---------------------------------------------------------------- swipe to remove + drag to reorder
+let gesture = null;
+function closeOpenRows(except) {
+  listEl.querySelectorAll(".q-row.open").forEach((r) => { if (r !== except) { r.classList.remove("open"); r.querySelector(".q-inner").style.transform = ""; } });
+}
+listEl.addEventListener("pointerdown", (e) => {
+  const row = e.target.closest(".q-row"); if (!row || e.button > 0) return;
+  if (e.target.closest(".q-action")) return;
+  if (e.target.closest(".q-grip")) {
+    gesture = { kind: "drag", row, id: e.pointerId };
+    row.classList.add("dragging"); closeOpenRows(null);
+    e.target.closest(".q-grip").setPointerCapture(e.pointerId);
+    e.preventDefault(); return;
+  }
+  const inner = row.querySelector(".q-inner");
+  gesture = { kind: "pending", row, inner, id: e.pointerId, x: e.clientX, y: e.clientY, base: row.classList.contains("open") ? -96 : 0, dx: 0 };
+  inner.setPointerCapture(e.pointerId);
+});
+listEl.addEventListener("pointermove", (e) => {
+  if (!gesture || e.pointerId !== gesture.id) return;
+  if (gesture.kind === "drag") {
+    const row = gesture.row, prev = row.previousElementSibling, next = row.nextElementSibling;
+    if (prev) { const r = prev.getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) listEl.insertBefore(row, prev); }
+    if (next) { const r = next.getBoundingClientRect(); if (e.clientY > r.top + r.height / 2) listEl.insertBefore(next, row); }
+    return;
+  }
+  const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
+  if (gesture.kind === "pending") {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { gesture = null; return; }
+    if (Math.abs(dx) > 6) { gesture.kind = "swipe"; closeOpenRows(gesture.row); }
+  }
+  if (gesture.kind === "swipe") {
+    gesture.dx = dx;
+    const x = Math.max(-150, Math.min(0, Math.round((gesture.base + dx) / 4) * 4));
+    gesture.inner.style.transform = `translateX(${x}px)`;
+  }
+});
+function endGesture(e) {
+  if (!gesture || e.pointerId !== gesture.id) return;
+  const g = gesture; gesture = null;
+  if (g.kind === "drag") {
+    g.row.classList.remove("dragging");
+    q.upNext = [...listEl.children].map((r) => r.dataset.id);
+    if (q.shuffle) { /* manual order wins over shuffle */ }
+    flashRow(g.row.dataset.id); return;
+  }
+  if (g.kind === "pending") {
+    if (g.row.classList.contains("open")) { closeOpenRows(null); return; }
+    if (e.type === "pointerup") openMenu(g.row);
+    return;
+  }
+  const pos = g.base + g.dx;
+  if (pos < -130) { g.inner.style.transform = "translateX(-150px)"; removeTrack(g.row.dataset.id); }
+  else if (pos < -48) { g.row.classList.add("open"); g.inner.style.transform = "translateX(-96px)"; }
+  else { g.row.classList.remove("open"); g.inner.style.transform = ""; }
+}
+listEl.addEventListener("pointerup", endGesture);
+listEl.addEventListener("pointercancel", endGesture);
+listEl.addEventListener("click", (e) => { const a = e.target.closest(".q-action"); if (a) removeTrack(a.closest(".q-row").dataset.id); });
+
+// ---------------------------------------------------------------- empty phone
+const phoneE = document.getElementById("phoneEmpty");
+phoneE.querySelectorAll("[data-toast]").forEach((b) => b.addEventListener("click", () => toast(phoneE, b.dataset.toast)));
+const fullCtx = phoneE.querySelector(".anna-full").getContext("2d");
+const noteCtx = phoneQ.querySelector(".anna-mini").getContext("2d");
+
+// ---------------------------------------------------------------- tick + toggles + init
+let lastBlink = null;
+setInterval(() => {
+  q.tick++;
+  const still = document.body.classList.contains("still");
+  if (q.playing && !still) {
+    q.elapsed += 1;
+    if (q.elapsed >= SONGS[q.now].dur) advance(); else renderProgress();
+  }
+  const blink = q.tick % 14 === 0;
+  if (blink !== lastBlink) { drawAnnaMini(noteCtx, { blink }); drawAnnaFull(fullCtx, blink); lastBlink = blink; }
+}, 250);
+
+document.getElementById("readable").addEventListener("change", (e) => document.body.classList.toggle("readable", e.target.checked));
+document.getElementById("still").addEventListener("change", (e) => document.body.classList.toggle("still", e.target.checked));
+
+hydrateIcons(document);
+renderNow(); renderPlay(); renderCtrls(); renderLists();
+drawAnnaMini(noteCtx, { blink: false }); drawAnnaFull(fullCtx, false);
+
+</script>
+</body>
+</html>
