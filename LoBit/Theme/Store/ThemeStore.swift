@@ -21,6 +21,11 @@ final class ThemeStore {
             UserDefaults.standard.set(reduceMotion, forKey: Self.reduceMotionKey)
         }
     }
+    var miniPlayerShowsPilot: Bool {
+        didSet {
+            UserDefaults.standard.set(miniPlayerShowsPilot, forKey: Self.miniPlayerShowsPilotKey)
+        }
+    }
     private(set) var installed: [PixelTheme]
 
     var palette: PixelPalette { theme.palette }
@@ -28,6 +33,7 @@ final class ThemeStore {
     private static let selectedIDKey = "pixelTheme.selectedID"
     private static let readableFontKey = "pixelTheme.readableFont"
     private static let reduceMotionKey = "pixelTheme.reduceMotion"
+    private static let miniPlayerShowsPilotKey = "pixelTheme.miniPlayerShowsPilot"
 
     init() {
         let defaults = UserDefaults.standard
@@ -41,6 +47,7 @@ final class ThemeStore {
         }
         readableFont = defaults.bool(forKey: Self.readableFontKey)
         reduceMotion = defaults.bool(forKey: Self.reduceMotionKey)
+        miniPlayerShowsPilot = defaults.bool(forKey: Self.miniPlayerShowsPilotKey)
     }
 
     func select(_ id: String) {

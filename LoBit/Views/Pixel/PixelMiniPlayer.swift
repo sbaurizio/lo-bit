@@ -60,7 +60,7 @@ struct PixelMiniPlayer: View {
                     showingFullPlayer = true
                 } label: {
                     HStack(spacing: 10) {
-                        annaAvatar
+                        miniArtwork(playerState)
                         trackText(title: title, artist: artist, isAvailable: isAvailable, text: text, dim: dim)
                     }
                     .padding(.leading, 8)
@@ -140,6 +140,24 @@ struct PixelMiniPlayer: View {
                 .strokeBorder(line, lineWidth: 2)
         }
         .accessibilityHidden(true)
+    }
+
+    /// The current track's cover, or Anna's avatar when "Pilot in mini player" is on.
+    @ViewBuilder
+    private func miniArtwork(_ playerState: PlayerState) -> some View {
+        let line = Color(pixelHex: ThemeStore.shared.palette.line)
+        if ThemeStore.shared.miniPlayerShowsPilot {
+            annaAvatar
+        } else {
+            PixelCoverArt(coverArtId: playerState.currentTrack?.coverArtId)
+                .frame(width: 48, height: 48)
+                .overlay {
+                    Rectangle()
+                        .strokeBorder(line, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+                .accessibilityHidden(true)
+        }
     }
 
     private func progressLine(fraction: Double, accent: Color, track: Color) -> some View {

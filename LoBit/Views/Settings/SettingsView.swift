@@ -274,6 +274,18 @@ private struct AppearanceSettingsSection: View {
             .pixelSettingsToggle()
             .pixelSettingsRow()
 
+            Toggle(isOn: $store.miniPlayerShowsPilot) {
+                PixelSettingsRowLabel(
+                    "Pilot in mini player",
+                    icon: .face,
+                    systemImage: "person.crop.circle",
+                    legacyColor: .pink,
+                    subtitle: "Show Anna instead of the cover"
+                )
+            }
+            .pixelSettingsToggle()
+            .pixelSettingsRow()
+
             NavigationLink {
                 ThemeGalleryView()
             } label: {
