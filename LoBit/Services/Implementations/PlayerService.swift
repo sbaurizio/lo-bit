@@ -285,7 +285,7 @@ actor PlayerService: PlayerServiceProtocol {
         let song = tracks[startIndex]
         let source: MediaSource
         do {
-            source = try await mediaResolver.resolve(songId: song.id, serverId: serverId)
+            source = try await mediaResolver.resolve(songId: song.id, serverId: serverId, suffix: song.audioFormat?.lowercased())
         } catch let e as LoBitError {
             await MainActor.run { state.playbackState = .error(e) }
             throw e
@@ -336,8 +336,18 @@ actor PlayerService: PlayerServiceProtocol {
                 (cacheSettings.cacheOverCellular, cacheSettings.cacheFormat)
             }
 
+            let songSuffix = song.audioFormat?.lowercased()
+            let needsServerTranscode = PlaybackCodecSupport.needsServerTranscodeForStreaming(suffix: songSuffix)
             let cacheStreamURL: URL?
-            if cacheFormat == .matchStream {
+            if needsServerTranscode && (cacheFormat == .matchStream || cacheFormat == .flacOriginal) {
+                // The original file cannot be decoded on device — cache the server-transcoded fallback.
+                cacheStreamURL = (try? await serverService.makeSwiftSonicClient())?.streamURL(
+                    id: songId,
+                    maxBitRate: PlaybackCodecSupport.fallbackMaxBitRate,
+                    format: PlaybackCodecSupport.fallbackFormat
+                )
+                Logger.player.debug("Cache: server-transcoding '\(songId, privacy: .public)' to \(PlaybackCodecSupport.fallbackFormat, privacy: .public) \(PlaybackCodecSupport.fallbackMaxBitRate, privacy: .public)kbps for suffix '\(songSuffix ?? "unknown", privacy: .public)'")
+            } else if cacheFormat == .matchStream {
                 cacheStreamURL = streamURL
             } else {
                 cacheStreamURL = (try? await serverService.makeSwiftSonicClient())?.streamURL(
@@ -1114,7 +1124,7 @@ actor PlayerService: PlayerServiceProtocol {
         guard let track = await MainActor.run(body: { state.currentTrack }),
               let serverId = await MainActor.run(body: { serverService.state.activeServer?.id }) else { return nil }
         do {
-            return try await mediaResolver.resolve(songId: track.id, serverId: serverId)
+            return try await mediaResolver.resolve(songId: track.id, serverId: serverId, suffix: track.audioFormat?.lowercased())
         } catch {
             Logger.player.warning("[RESTORE] cold-start re-resolve failed — keeping stored source: \(error, privacy: .public)")
             return nil
@@ -1617,7 +1627,7 @@ actor PlayerService: PlayerServiceProtocol {
 
         let source: MediaSource
         do {
-            source = try await mediaResolver.resolve(songId: track.id, serverId: serverId)
+            source = try await mediaResolver.resolve(songId: track.id, serverId: serverId, suffix: track.audioFormat?.lowercased())
         } catch {
             Logger.player.error("Session restore: failed to resolve media — \(error)")
             await MainActor.run { state.isPlaybackAvailable = false }

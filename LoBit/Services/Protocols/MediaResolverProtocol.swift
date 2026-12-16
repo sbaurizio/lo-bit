@@ -10,6 +10,12 @@ import SwiftSonic
 /// Resolution order: downloaded → cached → stream.
 /// PlayerService always calls this — never SwiftSonic directly.
 protocol MediaResolverProtocol: AnyObject, Sendable {
-    func resolve(songId: String, serverId: UUID) async throws -> MediaSource
+    func resolve(songId: String, serverId: UUID, suffix: String?) async throws -> MediaSource
     func resolveRadio(_ station: InternetRadioStation) async throws -> MediaSource
+}
+
+extension MediaResolverProtocol {
+    func resolve(songId: String, serverId: UUID) async throws -> MediaSource {
+        try await resolve(songId: songId, serverId: serverId, suffix: nil)
+    }
 }

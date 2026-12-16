@@ -28,7 +28,7 @@ actor MediaResolver: MediaResolverProtocol {
         self.serverState = serverState
     }
 
-    func resolve(songId: String, serverId: UUID) async throws -> MediaSource {
+    func resolve(songId: String, serverId: UUID, suffix: String?) async throws -> MediaSource {
         // 1. Permanent download — always preferred, works offline.
         if let url = await downloadService.downloadedURL(forSongId: songId, serverId: serverId) {
             Logger.resolver.notice("[SOURCE] Resolved '\(songId, privacy: .public)' from permanent download.")
@@ -53,7 +53,18 @@ actor MediaResolver: MediaResolverProtocol {
         // AVURLAssetHTTPHeaderFieldsKey is used at the PlayerService call site.
         // TODO(v1.x): trigger background cache write alongside the stream.
         let client = try await serverService.makeSwiftSonicClient()
-        guard let streamURL = client.streamURL(id: songId) else {
+        let streamURL: URL?
+        if PlaybackCodecSupport.needsServerTranscodeForStreaming(suffix: suffix) {
+            streamURL = client.streamURL(
+                id: songId,
+                maxBitRate: PlaybackCodecSupport.fallbackMaxBitRate,
+                format: PlaybackCodecSupport.fallbackFormat
+            )
+            Logger.resolver.notice("[SOURCE] Streaming '\(songId, privacy: .public)' through server transcode (\(PlaybackCodecSupport.fallbackFormat, privacy: .public) \(PlaybackCodecSupport.fallbackMaxBitRate, privacy: .public)kbps) — suffix '\(suffix?.lowercased() ?? "unknown", privacy: .public)' is not playable on device.")
+        } else {
+            streamURL = client.streamURL(id: songId)
+        }
+        guard let streamURL else {
             throw LoBitError.mediaNotFound(songId: songId)
         }
         let creds = try await serverService.activeCredentials()
