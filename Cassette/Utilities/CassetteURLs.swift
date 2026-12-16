@@ -6,8 +6,10 @@
 import Foundation
 
 enum CassetteURLs {
-    static let kofi = URL(string: "https://ko-fi.com/mathieudbrt")!
-    static let cassette = URL(string: "https://github.com/CassetteLab/cassette")!
+    static let repository = URL(string: "https://github.com/sbaurizio/lo-bit")!
+    static let issues = URL(string: "https://github.com/sbaurizio/lo-bit/issues")!
+    /// The project this app is based on (MPL-2.0); credited in About.
+    static let upstreamProject = URL(string: "https://github.com/CassetteLab/cassette")!
     static let audioStreaming = URL(string: "https://github.com/dimitris-c/AudioStreaming")!
     static let listenBrainz = URL(string: "https://listenbrainz.org")!
 }

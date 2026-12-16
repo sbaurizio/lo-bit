@@ -42,8 +42,6 @@ struct SettingsView: View {
             serverSection()
             integrationsSection()
             aboutSection()
-            KofiSupportSection()
-            SupportersSection()
         }
         .formStyle(.grouped)
         .refreshable {
@@ -133,10 +131,19 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
             }
-            Button("View on GitHub") {
-                ExternalLinkOpener.open(CassetteURLs.cassette)
+            LabeledContent("Based on") {
+                Button {
+                    ExternalLinkOpener.open(CassetteURLs.upstreamProject)
+                } label: {
+                    Text(verbatim: "Cassette — Mathieu Dubart")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
             }
-            Link("Send Feedback / Report a Bug", destination: URL(string: "mailto:support@getcassette.app?subject=Feedback%20%2F%20Bug%20Report")!)
+            Button("View on GitHub") {
+                ExternalLinkOpener.open(CassetteURLs.repository)
+            }
+            Link("Send Feedback / Report a Bug", destination: CassetteURLs.issues)
         }
     }
 }

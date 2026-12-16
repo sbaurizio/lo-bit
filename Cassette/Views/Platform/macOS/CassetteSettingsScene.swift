@@ -247,16 +247,17 @@ private struct AboutSettingsTab: View {
                     Text("MPL-2.0")
                         .foregroundStyle(.secondary)
                 }
-                LabeledContent("Copyright") {
-                    Text("© 2026 Mathieu Dubart")
-                        .foregroundStyle(.secondary)
+                LabeledContent("Based on") {
+                    Link(destination: CassetteURLs.upstreamProject) {
+                        Text(verbatim: "Cassette — © 2026 Mathieu Dubart")
+                    }
                 }
             }
             Section("Links") {
-                Link(destination: CassetteURLs.cassette) {
+                Link(destination: CassetteURLs.repository) {
                     Label("GitHub Repository", systemImage: "chevron.left.forwardslash.chevron.right")
                 }
-                Link(destination: URL(string: "mailto:support@getcassette.app?subject=Feedback%20%2F%20Bug%20Report")!) {
+                Link(destination: CassetteURLs.issues) {
                     Label("Send Feedback / Report a Bug", systemImage: "envelope")
                 }
             }
@@ -269,8 +270,6 @@ private struct AboutSettingsTab: View {
                     Link("dimitris-c", destination: CassetteURLs.audioStreaming)
                 }
             }
-            KofiSupportSection()
-            SupportersSection()
         }
         .formStyle(.grouped)
         .frame(maxWidth: 480)
