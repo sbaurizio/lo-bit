@@ -1,11 +1,11 @@
-# Contributing to Cassette
+# Contributing to Lo-Bit
 
 ## Development Rules
 
 ### B2 — No SwiftSonic bypass, ever
 
 All Subsonic API calls MUST go through `SwiftSonic`. No `URLSession` calls to server
-endpoints directly from Cassette code.
+endpoints directly from Lo-Bit code.
 
 If a SwiftSonic API is missing or awkward:
 1. Note it in `APP_FEEDBACK.md` (never committed — see `.gitignore`)
@@ -15,7 +15,7 @@ If a SwiftSonic API is missing or awkward:
 **Single exception**: a critical security bug in SwiftSonic → hotfix SwiftSonic
 immediately (e.g. a 0.4.1-style patch), do not bypass.
 
-**Alarm signal**: if you are writing more than 10 lines of networking code in Cassette
+**Alarm signal**: if you are writing more than 10 lines of networking code in Lo-Bit
 that do not go through SwiftSonic, stop and discuss.
 
 ### B3 — v1 simplifications (documented)
@@ -45,7 +45,7 @@ try await MainActor.run {
 Return a `Sendable` DTO (`ServerSnapshot`, etc.) instead. This is the single rule
 that makes the entire service layer actor-safe with SwiftData.
 
-Tests must pass `inMemory: true` to `ModelContainer.cassette(inMemory:)` — Swift
+Tests must pass `inMemory: true` to `ModelContainer.loBit(inMemory:)` — Swift
 Testing parallelises tests, so each test must own its own in-memory store.
 
 ### Architecture invariants
@@ -57,7 +57,7 @@ Testing parallelises tests, so each test must own its own in-memory store.
    `PlayerService` always asks `MediaResolver` — never SwiftSonic directly.
 4. All dependencies injected via `init`. No singletons except `AppContainer`.
    Its one static entry point, `AppContainer.launched()`, is called only by scene entry points
-   (`CassetteApp`, and the CarPlay scene delegate). Services, view models and views never reach
+   (`LoBitApp`, and the CarPlay scene delegate). Services, view models and views never reach
    for it: they get the container, or what they need from it, through `init` or the environment.
 5. `NowPlayingService` is active from v1 (lockscreen / Control Center / AirPods).
 
@@ -96,14 +96,14 @@ All UI code must use the design system. Never write magic-number spacing, hardco
 
 | Resource | Rule |
 |----------|------|
-| Spacing | Use `CassetteSpacing.*` (`l` = 16, `xxl` = 24, etc.) — never a raw `CGFloat` literal |
-| Corner radii | Use `CassetteCornerRadius.*` — never `RoundedRectangle(cornerRadius: 8)` with a bare number |
-| Typography | Use `Font` extensions from `CassetteTypography.swift` (`.cassetteCellTitle`, `.cassetteCaption`, etc.) |
+| Spacing | Use `LoBitSpacing.*` (`l` = 16, `xxl` = 24, etc.) — never a raw `CGFloat` literal |
+| Corner radii | Use `LoBitCornerRadius.*` — never `RoundedRectangle(cornerRadius: 8)` with a bare number |
+| Typography | Use `Font` extensions from `LoBitTypography.swift` (`.loBitCellTitle`, `.loBitCaption`, etc.) |
 | Cover art | Use `CoverArtCard` — never `CoverArtView + .clipShape + .shadow` inline |
-| Colors | Semantic SwiftUI colors for text/background; `cassetteAccent` only on primary interactive elements |
+| Colors | Semantic SwiftUI colors for text/background; `loBitAccent` only on primary interactive elements |
 | Empty/error states | Use `EmptyStateView` — never `ContentUnavailableView` |
 
-See `Cassette/DesignSystem/README.md` for the full component catalogue, token reference, and rules for adding new components or colors.
+See `LoBit/DesignSystem/README.md` for the full component catalogue, token reference, and rules for adding new components or colors.
 
 ### Keychain policy
 
@@ -120,57 +120,21 @@ Conventional commits: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 One atomic commit per subtask. Propose a plan and wait for validation before
 implementing each numbered Étape.
 
-### Personal Team signing
+### Building and installing (no Mac required)
 
-Contributors who use a free Apple Personal Team can temporarily adapt the Xcode
-project for local signing with
-[`scripts/personal-signing.sh`](scripts/personal-signing.sh). The script detects
-the Personal Team configured in Xcode and derives a unique bundle identifier
-from its Team ID.
+Lo-Bit is built only by GitHub Actions: `.github/workflows/build-ipa.yml` runs on every
+push to `main` (and on demand), archives the app for `generic/platform=iOS` with code
+signing disabled, and uploads an unsigned `.ipa` as a workflow artifact. Install it with
+Sideloadly (or another re-signing tool) using your own Apple ID.
 
-```sh
-# Show the detected signing configuration without changing files
-scripts/personal-signing.sh detect
+`.github/workflows/ci.yml` (simulator build, macOS build and the test suite) is manual-only:
+run it from the Actions tab or with `gh workflow run ci.yml` when a change needs the tests.
 
-# Apply it to the project and entitlements
-scripts/personal-signing.sh apply
+With a free Apple ID: at most 3 sideloaded apps, re-install every 7 days, and every app
+extension (the widget) uses one more App ID. Restricted entitlements such as CarPlay are not
+available to sideloaded builds.
 
-# Restore the repository's original signing configuration
-scripts/personal-signing.sh restore
-```
-
-`apply` creates `.personal-signing-backup` and snapshots every file it changes.
-Always run `restore` before creating a commit or pull request. A second `apply`
-is refused while a backup exists, which prevents the original configuration from
-being overwritten.
-
-For a single build, `with-build` applies personal signing and restores the
-repository files automatically when the command exits:
-
-```sh
-scripts/personal-signing.sh with-build -- \
-  xcodebuild -scheme Cassette \
-  -destination 'generic/platform=iOS Simulator' \
-  build
-```
-
-If automatic detection finds no team or more than one team, create the ignored
-`.personal-signing.env` file in the repository root with the desired overrides:
-
-```sh
-PERSONAL_TEAM_ID=ABCDE12345
-PERSONAL_BUNDLE_ID=com.example.Cassette # optional
-```
-
-The same values may be supplied as environment variables instead. Add your Apple
-Account in **Xcode > Settings > Accounts** before using automatic detection.
-
-Two limits are worth knowing. The script re-signs the app and widget targets
-only — `CassetteTests` and `CassetteUITests` keep the repository bundle
-identifiers, so running the test suite under a Personal Team still fails to
-sign. And `with-build` restores on exit, interrupt and terminate, but not on
-`kill -9`: if the script is killed outright, the repository stays modified and
-`.personal-signing-backup` is left behind — run `restore` to recover.
+If you do have a Mac, the quality-gate commands below work locally as well.
 
 ---
 
@@ -183,7 +147,7 @@ Run the following commands and inspect the filtered output — it must be empty:
 
 ```sh
 # iOS (required)
-xcodebuild -scheme Cassette \
+xcodebuild -scheme LoBit \
   -destination 'generic/platform=iOS Simulator' \
   clean build 2>&1 \
   | grep -E "warning:|error:" \
@@ -191,7 +155,7 @@ xcodebuild -scheme Cassette \
   | grep -v "appintentsmetadataprocessor"
 
 # macOS — enabled in v1.1
-# xcodebuild -scheme Cassette \
+# xcodebuild -scheme LoBit \
 #   -destination 'generic/platform=macOS' \
 #   clean build 2>&1 \
 #   | grep -E "warning:|error:" \
@@ -201,15 +165,15 @@ xcodebuild -scheme Cassette \
 # Test target (required) — the app-only gate let the test target rot unseen.
 # CLEAN on purpose: incremental builds only re-emit diagnostics for recompiled
 # files and have repeatedly hidden real warnings. Two quirks force this shape:
-# the CassetteTests scheme has no buildables for the `clean` action (any
+# the LoBitTests scheme has no buildables for the `clean` action (any
 # invocation containing `clean` fails with "no destinations"), hence the Build
 # dir wipe; and build-for-testing rejects generic destinations, hence the
 # simctl-derived simulator id.
-rm -rf ~/Library/Developer/Xcode/DerivedData/Cassette-*/Build
+rm -rf ~/Library/Developer/Xcode/DerivedData/LoBit-*/Build
 UDID=$(xcrun simctl list devices available \
   | grep -m1 "iPhone" \
   | grep -oE "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}")
-xcodebuild -scheme CassetteTests \
+xcodebuild -scheme LoBitTests \
   -destination "platform=iOS Simulator,id=$UDID" \
   build-for-testing 2>&1 \
   | grep -E "warning:|error:" \
@@ -240,22 +204,7 @@ warning: Metadata extraction skipped. No AppIntents.framework dependency found.
 | **Source** | Xcode build system — `appintentsmetadataprocessor` runs on every project |
 | **Cause** | The processor is injected by Xcode regardless of whether the project uses AppIntents. It emits this warning when `AppIntents.framework` is absent from the dependency graph. |
 | **Action** | Suppressed by the `-v "appintentsmetadataprocessor"` filter in the quality-gate commands above. No code change possible without adding the AppIntents dependency. |
-| **Revisit** | If Cassette adopts App Intents (Siri shortcuts, Spotlight actions) in a future version — integrate AppIntents properly and remove this entry. |
-
----
-
-### App icon PNG size mismatch
-
-```
-warning: AppIcon.appiconset/cassette-wow-loop-1024 N.png is 1024x1024 but should be <size>.
-```
-
-| Field    | Details |
-|----------|---------|
-| **Source** | `Assets.xcassets/AppIcon.appiconset` — 10 PNG slots for macOS sizes 16×16 through 512×512 |
-| **Cause** | All macOS app icon slots are currently filled with the 1024×1024 master PNG. Xcode compiles them but emits a size-mismatch warning for each slot that expects a smaller size. iOS is unaffected (uses a single 1024×1024 slot). |
-| **Action** | Pre-existing warning — no code fix possible. Proper resolution requires exporting correctly-sized PNG variants (16, 32, 64, 128, 256, 512 pt, 1× and 2×) from the original icon source and replacing the placeholder assets. |
-| **Revisit** | Before App Store submission for the macOS target — regenerate the full icon set from the final design source. |
+| **Revisit** | If Lo-Bit adopts App Intents (Siri shortcuts, Spotlight actions) in a future version — integrate AppIntents properly and remove this entry. |
 
 ---
 
@@ -263,11 +212,20 @@ warning: AppIcon.appiconset/cassette-wow-loop-1024 N.png is 1024x1024 but should
 
 By contributing code to this repository, you agree that your contributions will be licensed under the Mozilla Public License 2.0, the same license that covers the project.
 
-All new Swift files must include the MPL-2.0 header at the top of the file:
+Files that come from Cassette keep their original header and copyright line unchanged:
 
 ```swift
 // Cassette — Music client for Subsonic/OpenSubsonic servers
 // Copyright (C) 2026 Mathieu Dubart
+// Licensed under the Mozilla Public License 2.0.
+// See LICENSE file in the project root for full license information.
+```
+
+All new Swift files must include this MPL-2.0 header at the top of the file:
+
+```swift
+// Lo-Bit — pixel-art music client for Subsonic/OpenSubsonic servers
+// Based on Cassette by Mathieu Dubart — https://github.com/CassetteLab/cassette
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 ```

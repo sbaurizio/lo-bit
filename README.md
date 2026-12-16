@@ -1,234 +1,106 @@
-# Cassette
+# Lo-Bit
 
-> A native iOS, iPadOS, and macOS client for Subsonic, OpenSubsonic, and Navidrome servers. Built for people who self-host their music.
+**A pixel-art music client for Navidrome and other Subsonic / OpenSubsonic servers, for iPhone and iPad.**
 
-[![License: MPL 2.0](https://img.shields.io/badge/license-MPL--2.0-brightgreen.svg)](LICENSE)
-[![Release](https://github.com/CassetteLab/cassette/actions/workflows/release.yml/badge.svg)](https://github.com/CassetteLab/cassette/actions/workflows/release.yml)
-[![Platform](https://img.shields.io/badge/platform-iOS%20%2F%20iPadOS%2018%2B%20%7C%20macOS%2015%2B-blue.svg)](#requirements)
-[![Swift](https://img.shields.io/badge/Swift-6-orange.svg)](https://swift.org)
+Lo-Bit streams *your* self-hosted library with an interface drawn entirely in pixel art: bitmap fonts,
+grid-aligned icons, pixelated cover art and themes you can swap or import yourself.
 
+Lo-Bit is based on [**Cassette**](https://github.com/CassetteLab/cassette) by Mathieu Dubart, a native
+Swift / SwiftUI Subsonic client released under the MPL-2.0. Lo-Bit keeps Cassette's engine and adds its
+own identity on top.
 
----
-
-## Screenshots
-
-| Home | Album | Player | Playlist | Artist |
-|------|-------|--------|----------|--------|
-| ![](docs/screenshots/home.jpeg) | ![](docs/screenshots/album.jpeg) | ![](docs/screenshots/player.jpeg) | ![](docs/screenshots/playlist.jpeg) | ![](docs/screenshots/artist.jpeg) |
+> **Status: early development.** The app currently builds and runs with Cassette's original interface,
+> renamed. The pixel-art interface and the new features listed in the roadmap are being designed.
 
 ---
 
-## What is Cassette?
+## Disclaimer
 
-Cassette is a native Swift / SwiftUI music client for iOS, iPadOS, and macOS, built for people who run their own music server. It speaks the Subsonic and OpenSubsonic API, so it works with Navidrome and any other compliant server.
+Lo-Bit is an independent, non-commercial open-source project.
 
-It's a pure streaming client for *your* library — no accounts, no subscriptions, no tracking. Your music stays between your device and your server. The iOS app is distributed via TestFlight; the macOS app ships as a notarized build through Homebrew.
-
-Licensed under MPL-2.0.
+- It is **not affiliated with, endorsed by, or sponsored by the Navidrome project** or its developers.
+  "Navidrome" is used only to describe server compatibility.
+- It is **not affiliated with, endorsed by, or sponsored by CassetteLab, Cassette, or Mathieu Dubart.**
+  It is a separate project built from Cassette's open-source code, as the MPL-2.0 allows.
+  Please do not report Lo-Bit issues to the Cassette project.
+- All pixel art and themes in Lo-Bit are original work and do not use characters, logos or other
+  elements of existing works.
 
 ---
 
 ## Features
 
-**Listening**
-- Native iOS 18+ / macOS 15 client, with a Liquid Glass design language on iOS 26 (graceful Material fallback on iOS 18)
-- iPadOS 18+ support with an adaptable sidebar, library shortcuts, and layouts for portrait, landscape, and resizable windows
-- Background playback with lock screen and Control Center controls, plus AirPlay
-- True offline mode: download albums, playlists, or individual tracks
-- Playback powered by the AudioStreaming engine — FLAC, MP3, AAC, WAV, and Ogg/Vorbis
-- Persistent playback session — pick up where you left off after relaunching
-- Lyrics support
-- Shuffle, repeat, and full queue management
+Inherited from Cassette today:
 
-**Library**
-- Browse by playlists, artists, albums, downloads, and favorites
-- Pinned albums and playlists on the home screen
-- Recently added (online) and recently downloaded (offline)
-- Full-text search across your library
-- Favorites synced with your server (star / unstar)
-- **Cassette Wrapped** — a yearly recap of your listening
+- Background playback with lock screen and Control Center controls, AirPlay
+- Offline mode: download albums, playlists or single tracks
+- FLAC, MP3, AAC, WAV and Ogg/Vorbis playback through the AudioStreaming engine
+- Playlists, artists, albums, favorites (synced with the server), search, lyrics, queue management
+- Yearly listening recap (Lo-Bit Wrapped), ListenBrainz scrobbling and recommendations
+- Home-screen widget
+- Custom HTTP headers for servers behind a reverse proxy; credentials stored only in the Keychain;
+  no accounts, no tracking, no analytics
 
-**Integrations & extras**
-- **ListenBrainz** — scrobble your listens and surface recommendations (fresh releases, similar artists)
-- **Home-screen widgets** (iOS)
-- **Discord Rich Presence** — *experimental / pre-alpha*; shows your now-playing in Discord through the companion helper, [cassette-discord-rpc](https://github.com/CassetteLab/cassette-discord-rpc)
+## Roadmap
 
-**Server & privacy**
-- Subsonic and OpenSubsonic API, with OpenSubsonic extensions where available
-- Custom HTTP headers for servers behind a reverse proxy (Cloudflare Access, Authelia, etc.)
-- Credentials stored only in the iOS / macOS Keychain — zero tracking, zero analytics, all traffic direct to your server
-
----
-
-## Installation
-
-### macOS — Homebrew
-
-```bash
-brew trust CassetteLab/cassette
-brew tap CassetteLab/cassette
-brew install --cask cassette
-```
-
-This installs the notarized `Cassette.app`.
-
-### iOS — TestFlight
-
-Join the beta: <https://testflight.apple.com/join/pxCpfpxF>
-
-### Build from source
-
-1. **Requirements**
-   - macOS 15 or later with Xcode 26 or later
-   - A Subsonic / OpenSubsonic / Navidrome server to connect to
-   - An Apple Developer account (the free tier works for personal device builds)
-
-2. **Clone and open**
-   ```bash
-   git clone https://github.com/CassetteLab/cassette.git
-   cd cassette
-   open Cassette.xcodeproj
-   ```
-   Swift Package Manager resolves the dependencies (SwiftSonic and AudioStreaming) automatically — no extra setup.
-
-3. **Sign and run**
-   - Select your team in Signing & Capabilities
-   - Choose an iOS 18+ device/simulator or **My Mac**
-   - Build and run (⌘R)
-
-4. **First launch**
-   - Cassette prompts for your server URL, username, and password
-   - If your server sits behind a reverse proxy that needs custom request headers, expand **Advanced** and add them
-   - Tap **Connect** — Cassette verifies the connection and stores credentials in the Keychain
+1. **Design** — HTML/CSS prototypes of library, album, player, queue and settings screens.
+2. **Pixel skin** — a theme system (palette, images, bitmap fonts, user-importable theme packs) and
+   reusable pixel-art SwiftUI components, kept separate from the app logic. A "readable font"
+   option for accessibility.
+3. **New features** — create / edit / delete playlists; downloads with a choice of codec and bitrate;
+   smart shuffle (no same artist twice in a row, weighted by favorites and ratings, similar songs),
+   stations from a song or an artist, and an endless queue.
+4. **Extras** — pixel-art Live Activity / Dynamic Island, within what sideloaded apps allow.
 
 ---
 
 ## Requirements
 
-- iOS / iPadOS 18 or later, or macOS 15 (Sequoia) or later
-- A running Subsonic, OpenSubsonic, or Navidrome server
+- iPhone or iPad with iOS / iPadOS 18 or later
+- A running Navidrome, Subsonic or OpenSubsonic server
 
----
+## Installing
 
-## Server compatibility
+Lo-Bit is not on the App Store. Every push to `main` builds an **unsigned `.ipa`** on GitHub Actions,
+which you install by sideloading with your own Apple ID (for example with
+[Sideloadly](https://sideloadly.io)):
 
-Cassette works with any server that implements the Subsonic / OpenSubsonic API, and uses OpenSubsonic extensions where available. [Navidrome](https://www.navidrome.org) is the recommended and primary-tested server.
+1. Open the [Actions tab](https://github.com/sbaurizio/lo-bit/actions/workflows/build-ipa.yml), pick the
+   latest green run of **Build unsigned IPA**, and download the `Lo-Bit-…` artifact (you need to be
+   signed in to GitHub). Unzip it to get the `.ipa`.
+2. Install the `.ipa` with Sideloadly using your Apple ID.
 
-If your server implements the Subsonic API and something doesn't behave, [open an issue](https://github.com/CassetteLab/cassette/issues).
+With a free Apple ID the app must be reinstalled every 7 days, you can have at most 3 sideloaded apps,
+and the widget extension uses one extra App ID. CarPlay needs an entitlement that sideloaded builds do
+not get.
 
----
+## Building
 
-## Architecture
-
-For developers curious about the internals:
-
-- **UI** — SwiftUI views with `@Observable @MainActor` view models; no business logic in views.
-- **Services** — Swift actors (`PlayerService`, `LibraryService`, `DownloadService`, `FavoritesService`, `NowPlayingService`, …) with no SwiftUI / UIKit imports.
-- **Playback** — the [AudioStreaming](https://github.com/dimitris-c/AudioStreaming) engine, wired to `MPNowPlayingInfoCenter` and `MPRemoteCommandCenter` for lock screen, Control Center, and AirPlay.
-- **Subsonic API** — [SwiftSonic](https://github.com/CassetteLab/swiftsonic) (same author, separate repo, MIT) handles all Subsonic / OpenSubsonic communication.
-- **Persistence** — SwiftData for app data (downloads, playlists, favorites cache); Keychain for credentials.
-- **Concurrency** — Swift 6 strict concurrency, `Sendable` throughout, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`.
-- **Dependencies** — SwiftSonic and AudioStreaming (which brings Ogg/Vorbis binary frameworks for lossless decoding). That's the full list.
-
----
-
-## Documentation
-
-Architecture decisions, technical notes, audits, and release runbooks live in the
-**[CassetteLab knowledge vault](https://github.com/CassetteLab/obsidian)** — an Obsidian
-vault versioned with Git, shared across the whole ecosystem.
-
-Anything that explains **why** a choice was made lives there rather than in this repo,
-including the CarPlay readiness audit and the release process (previously `docs/`).
-`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, and `LICENSE` stay here.
-
-> The vault is private to the organisation — open an issue if you need access.
-
----
-
-## Roadmap
-
-Cassette is built incrementally, one theme per release.
-
-- **v1.8 — Widgets** ✅ shipped
-- **v2.0 — CarPlay** (in progress)
-
-For the full roadmap and discussion, see [GitHub Discussions](https://github.com/CassetteLab/cassette/discussions).
-
----
-
-## Links & support
-
-- Website — [getcassette.app](https://getcassette.app)
-- Feedback / bug reports — [support@getcassette.app](mailto:support@getcassette.app) · [GitHub Issues](https://github.com/CassetteLab/cassette/issues)
-- Ideas & discussion — [GitHub Discussions](https://github.com/CassetteLab/cassette/discussions)
-- Support development — [Ko-fi](https://ko-fi.com/mathieudbrt) · [Supporters](SUPPORTERS.md)
-
----
-
-## Contributors
-
-Cassette is built in the open, and part of it was written by people who simply
-opened a pull request. Thank you:
-
-**[Francesco Saverio Cannizzaro](https://github.com/fcannizzaro)**
-
-- [#53](https://github.com/CassetteLab/cassette/pull/53) — **Continue playback across devices.** Cassette picks the queue, track and position back up from your server, so a session you started on another client carries over to this one.
-- [#55](https://github.com/CassetteLab/cassette/pull/55) — **Song sharing.** Share a track from the player, the queue, a song row or a context menu, on both iOS and macOS.
-- [#56](https://github.com/CassetteLab/cassette/pull/56) — **Swipe to change track, and scrolling titles.** A horizontal swipe on the full player moves through the queue, and titles too long to fit now scroll instead of being cut off.
-- [#125](https://github.com/CassetteLab/cassette/pull/125) — **iPad support.** A sidebar with direct entries for playlists, albums, artists, songs, favourites and downloads; detail screens that set the cover beside its metadata once there is room; and a two-column player. Every layout follows the window's width rather than the device, so Split View and Slide Over behave like a phone.
-
-**[mikemikimike](https://github.com/mikemikimike)**
-
-- [#60](https://github.com/CassetteLab/cassette/pull/60) — **Playback state reported to the server.** Pausing or stopping a track now tells the server so, instead of leaving it convinced the track is still playing — so other clients, and anything reading your server's now-playing, stay in sync. Brought OpenSubsonic `reportPlayback` support with it.
-
-**[Isaac Ault](https://github.com/isaacault)**
-
-- [#107](https://github.com/CassetteLab/cassette/pull/107) — **More ways to sort albums.** Albums can now be ordered by artist — grouped by artist, oldest release first, so a discography reads chronologically — and by most played, recently played, genre, starred or rating; artists gained starred and rating too. The A–Z jump bar follows along when you sort by artist.
-
----
-
-## Contributing
-
-Contributions are welcome. A few things before you start:
-
-- **Discuss before coding** — open an issue or discussion before working on a feature, especially architectural changes. A PR that contradicts a design decision may be closed.
-- **Match the existing style** — Swift 6 strict concurrency, no Foundation / UIKit leakage outside the service layer, dependencies kept minimal (SwiftSonic + AudioStreaming).
-- **Test on real devices** — audio playback and Liquid Glass effects behave differently in the Simulator.
-- **Conventional commits** — `feat`, `fix`, `refactor`, `docs`, `chore`, etc.
+There is no need for a Mac: the project is built exclusively by
+[`.github/workflows/build-ipa.yml`](.github/workflows/build-ipa.yml) on GitHub's `xcode-27` runner
+(Xcode 27, Swift 6). `.github/workflows/ci.yml` runs the test suite on demand.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the architecture rules and quality gates.
 
 ---
 
 ## License
 
-Cassette is licensed under [MPL-2.0](LICENSE).
+Lo-Bit is licensed under the [Mozilla Public License 2.0](LICENSE), like Cassette.
 
-- You can use, study, modify, and redistribute the source.
-- Modified files stay under MPL-2.0; you may combine them with proprietary code in a Larger Work.
-- The distributed builds (Homebrew, TestFlight) are the same source, signed for convenience.
+- Files that come from Cassette keep their original copyright and license header.
+- New files are MPL-2.0 as well.
+- See [NOTICE](NOTICE) and [COPYRIGHT](COPYRIGHT) for the original project's notices.
 
-Dependencies: [SwiftSonic](https://github.com/CassetteLab/swiftsonic) (MIT) and [AudioStreaming](https://github.com/dimitris-c/AudioStreaming) by Dimitris C. (MIT) — both compatible with MPL-2.0.
+Cassette's code prior to its commit `21f9227` was licensed under GPL-3.0-or-later; that history is
+preserved in this repository.
 
-> Code prior to commit 21f9227 was licensed under GPL-3.0-or-later.
-
----
+Dependencies: [SwiftSonic](https://github.com/MathieuDubart/swiftsonic) (MIT),
+[AudioStreaming](https://github.com/dimitris-c/AudioStreaming) by Dimitris C. (MIT) and
+[SwiftMuse](https://github.com/cassettelab/SwiftMuse) (MIT), all compatible with the MPL-2.0.
 
 ## Acknowledgments
 
-- The [Navidrome](https://www.navidrome.org) team for an excellent self-hosted music server
-- The [OpenSubsonic](https://opensubsonic.netlify.app) community for modernizing the Subsonic API
-- Substreamer, Ultrasonic, and Symfonium for raising the bar on what a self-hosted music client should feel like
-
----
-
-Built by [Mathieu Dubart](https://github.com/MathieuDubart).
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=Mathieudubart%2FCassette&type=timeline&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Mathieudubart/Cassette&type=timeline&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Mathieudubart/Cassette&type=timeline&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=Mathieudubart/Cassette&type=timeline&legend=top-left" />
- </picture>
-</a>
+- [Mathieu Dubart](https://github.com/MathieuDubart) and the [Cassette](https://github.com/CassetteLab/cassette)
+  contributors, for the client this project is built on
+- The [Navidrome](https://www.navidrome.org) team and the [OpenSubsonic](https://opensubsonic.netlify.app)
+  community
