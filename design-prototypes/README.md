@@ -12,5 +12,6 @@ All artwork in these pages (pilot, mecha, cover scenes, icons) is original and d
 | 01 | [`01-player-styles/`](01-player-styles/index.html) | Player screen in three styles (4-color, 16-bit, hybrid), "holographic night" theme, pilot portrait that reacts to playback, cover pixelation test with your own image | Done: style C (hybrid) chosen |
 | 02 | [`02-player-anna/`](02-player-anna/index.html) | Player in style C with Anna, Lo-Bit's original pilot (full 95x127 drawing on its native pixel grid, own 32-color palette: happy closed eyes, sing, pulsing headset, sparkles), sprite sheet | Approved |
 | 03 | [`03-library/`](03-library/index.html) | Home with the library (pinned, library rows, recently added/downloaded) and the Albums screen (filter, sort chips, grid/list), mini player with Anna, tab bar; covers generated from code | Approved |
+| 04 | [`04-album/`](04-album/index.html) | Album detail (hero cover, actions, two-disc tracklist with now-playing row, more menu) and the download sheet (Original / MP3 320 / MP3 192 / Opus 128, cellular toggle, storage, progress) | Awaiting review |
 
 Concept art used as drawing reference lives in `_refs/`, which is kept local and not published.
