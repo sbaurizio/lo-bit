@@ -51,7 +51,7 @@ jobs:
           - name: macOS
             destination: generic/platform=macOS
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The runner label now carries the Xcode major (xcode-27), so the image's default IS
       # the toolchain we want and setup-xcode would only add a way to land on another one.
@@ -63,7 +63,7 @@ jobs:
           swift --version
 
       - name: Cache resolved Swift packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .spm
           key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
@@ -112,7 +112,7 @@ jobs:
     name: Test suite
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The runner label now carries the Xcode major (xcode-27), so the image's default IS
       # the toolchain we want and setup-xcode would only add a way to land on another one.
@@ -124,7 +124,7 @@ jobs:
           swift --version
 
       - name: Cache resolved Swift packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .spm
           key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
@@ -157,7 +157,7 @@ jobs:
 
       - name: Upload test results
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results
           path: TestResults.xcresult
