@@ -5,16 +5,157 @@
 
 import SwiftUI
 
-// MARK: - Row panel
+// MARK: - Section panel
 
-/// Checkered panel background used for each settings row on iOS (`listRowBackground`).
-struct PixelSettingsRowBackground: View {
-    var body: some View {
-        PixelPanel(padding: 0) {
-            Color.clear
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
+/// One settings section on iOS (prototype `.sec` + `.group.pbox`): section header, a single
+/// checkered panel with uniform clipped corners around all rows, and an optional footer below.
+/// Replaces the system `Section` so the inset-grouped list style no longer rounds the corners.
+struct PixelSettingsSection<Content: View>: View {
+    private let title: LocalizedStringKey
+    private let footer: LocalizedStringKey?
+    private let content: () -> Content
+
+    init(
+        _ title: LocalizedStringKey,
+        footer: LocalizedStringKey? = nil,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self.footer = footer
+        self.content = content
     }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader(title)
+            PixelPanel(padding: 0) {
+                VStack(spacing: 0) {
+                    content()
+                }
+                .padding(.vertical, 2)
+            }
+            if let footer {
+                Text(footer)
+                    .pixelSettingsFooter()
+                    .padding(.horizontal, 4)
+                    .padding(.top, 6)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Navigation row
+
+/// Navigation row for a settings section. On iOS it uses the plain button style and adds the
+/// trailing pixel chevron (prototype `.row .val .chev`); on macOS it stays the plain NavigationLink
+/// the legacy Form expects.
+struct PixelSettingsNavLink<Destination: View, RowLabel: View>: View {
+    private let destination: Destination
+    private let label: RowLabel
+
+    init(
+        @ViewBuilder destination: () -> Destination,
+        @ViewBuilder label: () -> RowLabel
+    ) {
+        self.destination = destination()
+        self.label = label()
+    }
+
+    var body: some View {
+        #if os(iOS)
+        NavigationLink {
+            destination
+        } label: {
+            HStack(spacing: 10) {
+                label
+                Spacer(minLength: 8)
+                PixelIcon(.chevronRight, size: 16, color: Color(pixelHex: ThemeStore.shared.palette.line))
+            }
+        }
+        .buttonStyle(.plain)
+        #else
+        NavigationLink {
+            destination
+        } label: {
+            label
+        }
+        #endif
+    }
+}
+
+// MARK: - Choice row
+
+/// Settings row that opens a menu of choices. On iOS the current value is drawn in the accent
+/// pixel font next to a chevron and tapping the row opens a `Menu` (prototype `.row .val .chev`);
+/// on macOS it keeps the system `Picker` with the `.menu` style.
+struct PixelSettingsPickerRow<Value: Hashable, RowLabel: View>: View {
+    private let selection: Binding<Value>
+    private let options: [Value]
+    private let optionTitle: (Value) -> LocalizedStringKey
+    private let label: RowLabel
+
+    init(
+        selection: Binding<Value>,
+        options: [Value],
+        optionTitle: @escaping (Value) -> LocalizedStringKey,
+        @ViewBuilder label: () -> RowLabel
+    ) {
+        self.selection = selection
+        self.options = options
+        self.optionTitle = optionTitle
+        self.label = label()
+    }
+
+    var body: some View {
+        #if os(iOS)
+        iOSBody
+        #else
+        Picker(selection: selection) {
+            ForEach(options, id: \.self) { option in
+                Text(optionTitle(option)).tag(option)
+            }
+        } label: {
+            label
+        }
+        .pickerStyle(.menu)
+        #endif
+    }
+
+    #if os(iOS)
+    private var iOSBody: some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+        let line = Color(pixelHex: palette.line)
+
+        return Menu {
+            ForEach(options, id: \.self) { option in
+                Button {
+                    selection.wrappedValue = option
+                } label: {
+                    if option == selection.wrappedValue {
+                        Label(optionTitle(option), systemImage: "checkmark")
+                    } else {
+                        Text(optionTitle(option))
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                label
+                Spacer(minLength: 8)
+                Text(optionTitle(selection.wrappedValue))
+                    .pixelFont(.label)
+                    .foregroundStyle(accent)
+                    .lineLimit(1)
+                PixelIcon(.chevronRight, size: 16, color: line)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+    #endif
 }
 
 // MARK: - Section header
@@ -329,8 +470,25 @@ private struct PixelSettingsRowModifier: ViewModifier {
     func body(content: Content) -> some View {
         #if os(iOS)
         content
-            .listRowBackground(PixelSettingsRowBackground())
-            .listRowSeparatorTint(Color(pixelHex: ThemeStore.shared.palette.grid))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(minHeight: 52)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        #else
+        content
+        #endif
+    }
+}
+
+private struct PixelSettingsRowDividerModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+            .overlay(alignment: .top) {
+                PixelDivider()
+                    .allowsHitTesting(false)
+            }
         #else
         content
         #endif
@@ -389,9 +547,15 @@ private struct PixelSettingsLinkStyleModifier: ViewModifier {
 }
 
 extension View {
-    /// Puts the row on a pixel panel with grid-tinted separators (iOS); no-op on macOS.
+    /// Pads a settings row inside a section panel (iOS); no-op on macOS.
     func pixelSettingsRow() -> some View {
         modifier(PixelSettingsRowModifier())
+    }
+
+    /// Draws the 2-pt grid divider above a settings row inside a section panel (iOS); no-op on
+    /// macOS, where the Form draws its own separators.
+    func pixelSettingsRowDivider() -> some View {
+        modifier(PixelSettingsRowDividerModifier())
     }
 
     /// Uses the square pixel switch for a toggle (iOS); original style on macOS.
