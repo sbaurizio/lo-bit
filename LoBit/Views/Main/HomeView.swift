@@ -39,14 +39,14 @@ struct HomeView: View {
     @State private var localPinnedItems: [PinnedItem] = []
     @State private var dropTargetId: String?
     private let recentColumns = [
-        GridItem(.adaptive(minimum: 140, maximum: 180), spacing: LoBitSpacing.m)
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12)
     ]
-    private var pinnedColumns: [GridItem] {
-        horizontalSizeClass == .regular
-            ? [GridItem(.adaptive(minimum: LoBitLayout.pinnedCoverMinimum,
-                                 maximum: LoBitLayout.pinnedCoverMaximum), spacing: LoBitSpacing.m)]
-            : Array(repeating: GridItem(.flexible()), count: 3)
-    }
+    private let pinnedColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
 
     private var isOnline: Bool { container?.serverState.isOnline == true }
 
@@ -104,13 +104,12 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: LoBitSpacing.xl) {
+            VStack(alignment: .leading, spacing: sectionSpacing) {
                 #if os(iOS)
+                titleRow
                 if !visiblePinnedItems.isEmpty {
                     pinnedSection
                 }
-                #endif
-                #if os(iOS)
                 if horizontalSizeClass != .regular {
                     librarySection
                 }
@@ -125,32 +124,12 @@ struct HomeView: View {
             .padding(.top, LoBitSpacing.m)
             .padding(.bottom, LoBitSpacing.xl)
         }
+        #if os(iOS)
+        .pixelScreenBackground()
+        .toolbar(.hidden, for: .navigationBar)
+        #endif
         .miniPlayerBottomMargin()
         .navigationTitle("Home")
-        .toolbar {
-            #if !os(macOS)
-            // Renders nothing unless the server exposes more than one library.
-            ToolbarItem(placement: .automatic) {
-                MusicFolderScopePicker()
-            }
-            ToolbarItem(placement: .automatic) {
-                Menu {
-                    Button { showCreatePlaylist = true } label: {
-                        Label("New Playlist", systemImage: "plus")
-                    }
-                    .disabled(!isOnline)
-                    Button { navigateToSettings = true } label: {
-                        Label("Settings", systemImage: "gear")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.title3)
-                        .frame(width: 36, height: 36)
-                }
-                .buttonStyle(.plain)
-            }
-            #endif
-        }
         .sheet(isPresented: $showCreatePlaylist) { CreatePlaylistSheet { _ in } }
         .navigationDestination(isPresented: $navigateToSettings) { SettingsView() }
         #if os(macOS)
@@ -175,6 +154,44 @@ struct HomeView: View {
             await viewModel?.load()
         }
     }
+
+    private var sectionSpacing: CGFloat {
+        #if os(iOS)
+        0
+        #else
+        LoBitSpacing.xl
+        #endif
+    }
+
+    #if os(iOS)
+    // MARK: - Title row
+
+    private var titleRow: some View {
+        let palette = ThemeStore.shared.palette
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        return HStack(spacing: 8) {
+            PixelBigTitle("Home")
+            // Renders nothing unless the server exposes more than one library.
+            MusicFolderScopePicker()
+            Menu {
+                Button { showCreatePlaylist = true } label: {
+                    Label("New Playlist", systemImage: "plus")
+                }
+                .disabled(!isOnline)
+                Button { navigateToSettings = true } label: {
+                    Label("Settings", systemImage: "gear")
+                }
+            } label: {
+                PixelIcon(.gear, size: 32, color: accent2)
+                    .frame(width: 40, height: 40)
+                    .pixelPanel(padding: 0)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("More options")
+        }
+    }
+    #endif
 
     // MARK: - macOS carousels
 
@@ -274,12 +291,11 @@ struct HomeView: View {
     // MARK: - Pinned section
 
     private var pinnedSection: some View {
-        VStack(alignment: .leading, spacing: LoBitSpacing.s) {
-            Text("Pinned")
-                .font(.loBitSectionTitle)
-            LazyVGrid(columns: pinnedColumns, spacing: LoBitSpacing.m) {
+        VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Pinned")
+            LazyVGrid(columns: pinnedColumns, spacing: 10) {
                 ForEach(visiblePinnedItems) { item in
-                    HomePinnedCard(item: item, namespace: pinnedZoomNamespace)
+                    PixelHomePinnedTile(item: item, namespace: pinnedZoomNamespace)
                         .scaleEffect(dropTargetId == item.id ? 1.05 : 1.0)
                         .animation(.spring(response: 0.2, dampingFraction: 0.7), value: dropTargetId)
                         .draggable(item.id)
@@ -308,39 +324,40 @@ struct HomeView: View {
     // MARK: - Library section
 
     private var librarySection: some View {
-        VStack(alignment: .leading, spacing: LoBitSpacing.s) {
-            Text("Library")
-                .font(.loBitSectionTitle)
-            VStack(spacing: 0) {
-                NavigationLink(value: HomeDestination.libraryPlaylists) {
-                    HomeLibraryRowLabel(title: "Playlists", systemImage: "music.note.list")
+        VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Library")
+            PixelPanel(padding: 0) {
+                VStack(spacing: 0) {
+                    NavigationLink(value: HomeDestination.libraryPlaylists) {
+                        PixelHomeLibraryRow(title: "Playlists", icon: .playlist)
+                    }
+                    .buttonStyle(.plain)
+                    PixelDivider()
+                    NavigationLink(value: HomeDestination.libraryAlbums) {
+                        PixelHomeLibraryRow(title: "Albums", icon: .album)
+                    }
+                    .buttonStyle(.plain)
+                    PixelDivider()
+                    NavigationLink(value: HomeDestination.libraryArtists) {
+                        PixelHomeLibraryRow(title: "Artists", icon: .mic)
+                    }
+                    .buttonStyle(.plain)
+                    PixelDivider()
+                    NavigationLink(value: HomeDestination.librarySongs) {
+                        PixelHomeLibraryRow(title: "Songs", icon: .note)
+                    }
+                    .buttonStyle(.plain)
+                    PixelDivider()
+                    NavigationLink(value: HomeDestination.libraryFavorites) {
+                        PixelHomeLibraryRow(title: "Favorites", icon: .star)
+                    }
+                    .buttonStyle(.plain)
+                    PixelDivider()
+                    NavigationLink(value: HomeDestination.libraryDownloads) {
+                        PixelHomeLibraryRow(title: "Downloads", icon: .download)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                Divider().padding(.leading, 52)
-                NavigationLink(value: HomeDestination.libraryAlbums) {
-                    HomeLibraryRowLabel(title: "Albums", systemImage: "square.stack")
-                }
-                .buttonStyle(.plain)
-                Divider().padding(.leading, 52)
-                NavigationLink(value: HomeDestination.libraryArtists) {
-                    HomeLibraryRowLabel(title: "Artists", systemImage: "music.mic")
-                }
-                .buttonStyle(.plain)
-                Divider().padding(.leading, 52)
-                NavigationLink(value: HomeDestination.librarySongs) {
-                    HomeLibraryRowLabel(title: "Songs", systemImage: "music.note")
-                }
-                .buttonStyle(.plain)
-                Divider().padding(.leading, 52)
-                NavigationLink(value: HomeDestination.libraryFavorites) {
-                    HomeLibraryRowLabel(title: "Favorites", systemImage: "star.fill")
-                }
-                .buttonStyle(.plain)
-                Divider().padding(.leading, 52)
-                NavigationLink(value: HomeDestination.libraryDownloads) {
-                    HomeLibraryRowLabel(title: "Downloads", systemImage: "arrow.down.circle.fill")
-                }
-                .buttonStyle(.plain)
             }
         }
     }
@@ -351,18 +368,17 @@ struct HomeView: View {
     private var recentlySection: some View {
         if isOnline {
             if let vm = viewModel, !vm.recentAlbums.isEmpty || vm.isLoading {
-                VStack(alignment: .leading, spacing: LoBitSpacing.s) {
-                    Text("Recently Added")
-                        .font(.loBitSectionTitle)
+                VStack(alignment: .leading, spacing: 0) {
+                    PixelSectionHeader("Recently Added")
                     if vm.isLoading && vm.recentAlbums.isEmpty {
-                        LazyVGrid(columns: recentColumns, spacing: LoBitSpacing.m) {
+                        LazyVGrid(columns: recentColumns, spacing: 12) {
                             ForEach(0..<6, id: \.self) { _ in SkeletonAlbumCard() }
                         }
                     } else {
-                        LazyVGrid(columns: recentColumns, spacing: LoBitSpacing.m) {
+                        LazyVGrid(columns: recentColumns, spacing: 12) {
                             ForEach(vm.recentAlbums) { album in
                                 NavigationLink(value: HomeDestination.album(album)) {
-                                    HomeAlbumCell(album: album, namespace: recentlyAddedZoomNamespace)
+                                    PixelHomeAlbumCard(album: album, namespace: recentlyAddedZoomNamespace)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -371,9 +387,8 @@ struct HomeView: View {
                 }
             }
         } else {
-            VStack(alignment: .leading, spacing: LoBitSpacing.s) {
-                Text("Recently Downloaded")
-                    .font(.loBitSectionTitle)
+            VStack(alignment: .leading, spacing: 0) {
+                PixelSectionHeader("Recently Downloaded")
                 if recentDownloadedItems.isEmpty {
                     EmptyStateView(
                         systemImage: "arrow.down.circle",
@@ -381,295 +396,19 @@ struct HomeView: View {
                         subtitle: "Albums and playlists you download will appear here"
                     )
                 } else {
-                    LazyVGrid(columns: recentColumns, spacing: LoBitSpacing.m) {
-                        ForEach(recentDownloadedItems) { item in
-                            let dest: HomeDestination = item.type == .album
-                                ? .albumById(id: item.itemId, name: item.name, subtitle: item.subtitle, coverArtId: item.coverArtId, hasZoomSource: false)
-                                : .playlistById(id: item.itemId, name: item.name, coverArtId: item.coverArtId, hasZoomSource: false)
-                            HomeDownloadedItemCard(item: item, destination: dest)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 10) {
+                            ForEach(recentDownloadedItems) { item in
+                                let dest: HomeDestination = item.type == .album
+                                    ? .albumById(id: item.itemId, name: item.name, subtitle: item.subtitle, coverArtId: item.coverArtId, hasZoomSource: false)
+                                    : .playlistById(id: item.itemId, name: item.name, coverArtId: item.coverArtId, hasZoomSource: false)
+                                PixelHomeDownloadedCard(item: item, destination: dest)
+                            }
                         }
+                        .padding(.bottom, 8)
                     }
                 }
             }
-        }
-    }
-}
-
-// MARK: - HomePinnedCard
-
-private struct HomePinnedCard: View {
-    let item: PinnedItem
-    let namespace: Namespace.ID
-    @Environment(\.appContainer) private var container
-    @Environment(\.modelContext) private var modelContext
-    @Environment(ArtworkImageCache.self) private var artworkImageCache
-    @Environment(DominantColorExtractor.self) private var colorExtractor
-    @State private var coverImage: PlatformImage?
-
-    private var homeNavDestination: HomeDestination {
-        switch PinnedItemType(rawValue: item.itemType) {
-        case .album:
-            .albumById(id: item.itemId, name: item.displayName, subtitle: item.displaySubtitle, coverArtId: item.coverArtId, hasZoomSource: true)
-        case .playlist:
-            .playlistById(id: item.itemId, name: item.displayName, coverArtId: item.coverArtId, hasZoomSource: true)
-        case .none:
-            .albumById(id: item.itemId, name: item.displayName, subtitle: item.displaySubtitle, coverArtId: item.coverArtId, hasZoomSource: true)
-        }
-    }
-
-    var body: some View {
-        NavigationLink(value: homeNavDestination) {
-            VStack(alignment: .leading, spacing: LoBitSpacing.xs) {
-                GeometryReader { geo in
-                    if PinnedItemType(rawValue: item.itemType) == .playlist {
-                        PlaylistCoverThumbnail(playlistId: item.itemId, serverId: item.serverId, coverArtId: item.coverArtId ?? item.itemId, title: item.displayName, size: geo.size.width)
-                    } else {
-                        CoverArtView(id: item.coverArtId ?? item.itemId, size: Int(geo.size.width * 2))
-                            .frame(width: geo.size.width, height: geo.size.width)
-                            .loBitCoverStyle(cornerRadius: LoBitCornerRadius.standard)
-                    }
-                }
-                .aspectRatio(1, contentMode: .fit)
-                .loBitMatchedTransitionSource(id: item.itemId, in: namespace)
-                Text(item.displayName)
-                    .font(.loBitCaption)
-                    .fontWeight(.semibold)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if !item.displaySubtitle.isEmpty {
-                    Text(item.displaySubtitle)
-                        .font(.loBitCaption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .onAppear {
-            Task { coverImage = await artworkImageCache.load(coverArtId: item.coverArtId ?? item.itemId) }
-        }
-        .lazyCollectionContextMenu(
-            itemType: PinnedItemType(rawValue: item.itemType) ?? .album,
-            itemId: item.itemId,
-            displayName: item.displayName,
-            displaySubtitle: item.displaySubtitle,
-            coverArtId: item.coverArtId,
-            coverImage: coverImage,
-            favoriteType: item.itemType == PinnedItemType.album.rawValue ? .album : nil
-        ) {
-            let itemId = item.itemId
-            switch PinnedItemType(rawValue: item.itemType) {
-            case .album:
-                if container?.serverState.isOnline == true,
-                   let detail = try? await container?.libraryService.album(id: itemId) {
-                    return detail.song?.map { DisplayableSong(from: $0) } ?? []
-                }
-                let tracks = (try? modelContext.fetch(
-                    FetchDescriptor<DownloadedTrack>(
-                        predicate: #Predicate { $0.albumId == itemId }
-                    )
-                )) ?? []
-                return tracks
-                    .sorted { ($0.trackNumber ?? Int.max) < ($1.trackNumber ?? Int.max) }
-                    .map { DisplayableSong(from: $0) }
-            case .playlist:
-                if container?.serverState.isOnline == true,
-                   let detail = try? await container?.libraryService.playlist(id: itemId) {
-                    return (detail.entry ?? []).map { DisplayableSong(from: $0) }
-                }
-                let playlists = (try? modelContext.fetch(
-                    FetchDescriptor<DownloadedPlaylist>(
-                        predicate: #Predicate { $0.playlistId == itemId }
-                    )
-                )) ?? []
-                let songIds = playlists.first?.songIds ?? []
-                let allTracks = (try? modelContext.fetch(FetchDescriptor<DownloadedTrack>())) ?? []
-                let trackBySongId = Dictionary(
-                    allTracks.map { ($0.songId, $0) },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                return songIds.compactMap { trackBySongId[$0] }.map { DisplayableSong(from: $0) }
-            case .none:
-                return []
-            }
-        }
-    }
-}
-
-// MARK: - HomeLibraryRowLabel
-
-private struct HomeLibraryRowLabel: View {
-    let title: LocalizedStringKey
-    let systemImage: String
-
-    var body: some View {
-        HStack(spacing: LoBitSpacing.m) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(Color.loBitAccent)
-                    .frame(width: 30, height: 30)
-                Image(systemName: systemImage)
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.white)
-            }
-            Text(title)
-                .font(.loBitCellTitle)
-                .foregroundStyle(.primary)
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.caption)
-                .fontWeight(.semibold)
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, LoBitSpacing.m)
-        .padding(.vertical, LoBitSpacing.m)
-        .contentShape(Rectangle())
-    }
-}
-
-// MARK: - HomeDownloadedItemCard
-
-private struct HomeDownloadedItemCard: View {
-    let item: DownloadedItem
-    let destination: HomeDestination
-    @Environment(\.modelContext) private var modelContext
-    @Environment(ArtworkImageCache.self) private var artworkImageCache
-    @State private var coverImage: PlatformImage?
-
-    var body: some View {
-        NavigationLink(value: destination) {
-            VStack(alignment: .leading, spacing: LoBitSpacing.xs) {
-                GeometryReader { geo in
-                    if item.type == .playlist {
-                        PlaylistCoverThumbnail(playlistId: item.itemId, serverId: nil, coverArtId: item.coverArtId ?? item.itemId, title: item.name, size: geo.size.width)
-                    } else {
-                        CoverArtView(id: item.coverArtId ?? item.itemId, size: Int(geo.size.width * 2))
-                            .frame(width: geo.size.width, height: geo.size.width)
-                            .loBitCoverStyle(cornerRadius: LoBitCornerRadius.standard)
-                    }
-                }
-                .aspectRatio(1, contentMode: .fit)
-                Text(item.name)
-                    .font(.loBitCaption)
-                    .fontWeight(.semibold)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if !item.subtitle.isEmpty {
-                    Text(item.subtitle)
-                        .font(.loBitCaption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .onAppear {
-            Task { coverImage = await artworkImageCache.load(coverArtId: item.coverArtId ?? item.itemId) }
-        }
-        .lazyCollectionContextMenu(
-            itemType: item.type == .album ? .album : .playlist,
-            itemId: item.itemId,
-            displayName: item.name,
-            displaySubtitle: item.subtitle,
-            coverArtId: item.coverArtId,
-            coverImage: coverImage,
-            favoriteType: item.type == .album ? .album : nil
-        ) {
-            switch item.type {
-            case .album:
-                let aid = item.itemId
-                let tracks = (try? modelContext.fetch(
-                    FetchDescriptor<DownloadedTrack>(
-                        predicate: #Predicate { $0.albumId == aid }
-                    )
-                )) ?? []
-                return tracks
-                    .sorted { ($0.trackNumber ?? Int.max) < ($1.trackNumber ?? Int.max) }
-                    .map { DisplayableSong(from: $0) }
-            case .playlist:
-                let pid = item.itemId
-                let playlists = (try? modelContext.fetch(
-                    FetchDescriptor<DownloadedPlaylist>(
-                        predicate: #Predicate { $0.playlistId == pid }
-                    )
-                )) ?? []
-                let songIds = playlists.first?.songIds ?? []
-                let allTracks = (try? modelContext.fetch(FetchDescriptor<DownloadedTrack>())) ?? []
-                let trackBySongId = Dictionary(
-                    allTracks.map { ($0.songId, $0) },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                return songIds.compactMap { trackBySongId[$0] }.map { DisplayableSong(from: $0) }
-            }
-        }
-    }
-}
-
-// MARK: - DownloadedItem
-
-private nonisolated struct DownloadedItem: Identifiable, Sendable {
-    nonisolated enum ItemType: Sendable {
-        case album
-        case playlist
-    }
-    let id: String
-    let itemId: String
-    let type: ItemType
-    let name: String
-    let subtitle: String
-    let coverArtId: String?
-    let downloadedAt: Date
-}
-
-// MARK: - HomeAlbumCell
-
-private struct HomeAlbumCell: View {
-    let album: AlbumID3
-    let namespace: Namespace.ID
-
-    @Environment(\.appContainer) private var container
-    @Environment(ArtworkImageCache.self) private var artworkImageCache
-    @State private var coverImage: PlatformImage?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: LoBitSpacing.xs) {
-            GeometryReader { geo in
-                CoverArtView(id: album.coverArt ?? album.id, size: Int(geo.size.width * 2))
-                    .frame(width: geo.size.width, height: geo.size.width)
-                    .loBitCoverStyle(cornerRadius: LoBitCornerRadius.standard)
-            }
-            .aspectRatio(1, contentMode: .fit)
-            .loBitMatchedTransitionSource(id: album.id, in: namespace)
-            Text(album.name)
-                .font(.loBitCaption)
-                .fontWeight(.semibold)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let artist = album.artist {
-                Text(artist)
-                    .font(.loBitCaption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .task(id: album.id) {
-            coverImage = await artworkImageCache.load(coverArtId: album.coverArt ?? album.id)
-        }
-        .lazyCollectionContextMenu(
-            itemType: .album,
-            itemId: album.id,
-            displayName: album.name,
-            displaySubtitle: album.artist ?? "",
-            coverArtId: album.coverArt,
-            coverImage: coverImage,
-            favoriteType: .album
-        ) {
-            let detail = try await container?.libraryService.album(id: album.id)
-            return (detail?.song ?? []).map { DisplayableSong(from: $0) }
         }
     }
 }

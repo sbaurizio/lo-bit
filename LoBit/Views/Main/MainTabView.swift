@@ -37,6 +37,46 @@ struct MainTabView: View {
 
     var body: some View {
         #if os(iOS)
+        if !Self.usesSidebarLayout {
+            iPhoneLayout
+        } else {
+            iPadLayout
+        }
+        #else
+        tabs
+            .safeAreaInset(edge: .bottom) {
+                if hasTrack { MiniPlayerAccessoryView(showingFullPlayer: $showingFullPlayer) }
+            }
+            .sheet(isPresented: $showingFullPlayer) {
+                FullPlayerView()
+            }
+        #endif
+    }
+
+    #if os(iOS)
+    /// iPhone: system tab bar hidden, pixel mini player and pixel tab bar in a bottom safe-area inset.
+    private var iPhoneLayout: some View {
+        tabs
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 8) {
+                    if hasTrack {
+                        PixelMiniPlayer(showingFullPlayer: $showingFullPlayer)
+                            .loBitMatchedTransitionSource(id: fullPlayerZoomID, in: playerZoom)
+                    }
+                    PixelTabBar(selection: pixelTabSelection)
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 4)
+            }
+            .fullScreenCover(isPresented: $showingFullPlayer) {
+                PixelPlayerView()
+                    .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
+            }
+    }
+
+    /// iPad: today's system tab bar / sidebar layout and mini player accessory, unchanged.
+    @ViewBuilder
+    private var iPadLayout: some View {
         if #available(iOS 26.0, *) {
             tabs
                 .tabBarMinimizeBehavior(.onScrollDown)
@@ -81,16 +121,32 @@ struct MainTabView: View {
                         .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
                 }
         }
-        #else
-        tabs
-            .safeAreaInset(edge: .bottom) {
-                if hasTrack { MiniPlayerAccessoryView(showingFullPlayer: $showingFullPlayer) }
-            }
-            .sheet(isPresented: $showingFullPlayer) {
-                FullPlayerView()
-            }
-        #endif
     }
+
+    private var pixelTabSelection: Binding<PixelTab> {
+        Binding(
+            get: {
+                switch selectedTab {
+                case .discover: return .discover
+                case .search: return .search
+                default: return .home
+                }
+            },
+            set: { tab in
+                switch tab {
+                case .home:
+                    if selectedTab == .home { homePath = NavigationPath() }
+                    selectedTab = .home
+                case .discover:
+                    selectedTab = .discover
+                case .search:
+                    if selectedTab == .search { searchPath = NavigationPath() }
+                    selectedTab = .search
+                }
+            }
+        )
+    }
+    #endif
 
     private var tabs: some View {
         TabView(selection: $selectedTab) {
@@ -98,12 +154,18 @@ struct MainTabView: View {
                 NavigationStack(path: $homePath) {
                     HomeView()
                 }
+                #if os(iOS)
+                .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
+                #endif
             }
 
             Tab("Discover", systemImage: "sparkles", value: AppTab.discover) {
                 NavigationStack {
                     DiscoverView()
                 }
+                #if os(iOS)
+                .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
+                #endif
             }
 
             #if os(iOS)
@@ -140,7 +202,16 @@ struct MainTabView: View {
                     SearchView(searchQuery: $searchText, path: $searchPath)
                         .navigationTitle("Search")
                 }
+                #if os(iOS)
+                .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
+                .searchable(
+                    text: $searchText,
+                    placement: Self.usesSidebarLayout ? .automatic : .navigationBarDrawer(displayMode: .always),
+                    prompt: "Artists, albums, songs\u{2026}"
+                )
+                #else
                 .searchable(text: $searchText, prompt: "Artists, albums, songs\u{2026}")
+                #endif
             }
         }
         #if os(iOS)
