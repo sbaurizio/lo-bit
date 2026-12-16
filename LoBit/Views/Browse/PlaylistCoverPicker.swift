@@ -23,6 +23,60 @@ struct PlaylistCoverPicker: View {
     private var isLeadingSelected: Bool { selectedGradient == nil && !isPhotoSelected }
 
     var body: some View {
+        #if os(iOS)
+        pixelBody
+        #else
+        legacyBody
+        #endif
+    }
+
+    #if os(iOS)
+    /// Pixel-art cover picker (prototype 08): checkered clipped swatches, pixel glyphs and captions.
+    private var pixelBody: some View {
+        let palette = ThemeStore.shared.palette
+        let dim = Color(pixelHex: palette.dim)
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: LoBitSpacing.m) {
+                PlaylistCoverSwatch(isSelected: isLeadingSelected, label: leadingLabel, action: onSelectLeading) {
+                    if let leadingCoverArtId {
+                        PixelCoverArt(coverArtId: leadingCoverArtId)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        PixelPlaylistSheetsGlyph(.nosign, size: 32, color: dim)
+                    }
+                }
+
+                if showsPhotoOption {
+                    PlaylistCoverSwatch(isSelected: isPhotoSelected, label: "Photo", action: onSelectPhoto) {
+                        if let photoPreview {
+                            platformImage(photoPreview)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 60, height: 60)
+                                .clipped()
+                        } else {
+                            PixelPlaylistSheetsGlyph(.photo, size: 32, color: dim)
+                        }
+                    }
+                }
+
+                ForEach(PlaylistGradientShape.allCases) { shape in
+                    PlaylistCoverSwatch(
+                        isSelected: selectedGradient == shape,
+                        label: LocalizedStringKey(shape.displayName),
+                        action: { onSelectGradient(shape) }
+                    ) {
+                        PlaylistGradientView(spec: .neutral(shape: shape))
+                    }
+                }
+            }
+            .padding(.vertical, LoBitSpacing.xs)
+        }
+    }
+    #else
+    /// macOS keeps the original rounded swatch strip.
+    private var legacyBody: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: LoBitSpacing.m) {
                 PlaylistCoverSwatch(isSelected: isLeadingSelected, label: leadingLabel, action: onSelectLeading) {
@@ -62,6 +116,7 @@ struct PlaylistCoverPicker: View {
             .padding(.vertical, LoBitSpacing.xs)
         }
     }
+    #endif
 
     private func platformImage(_ image: PlatformImage) -> Image {
         #if canImport(UIKit)
@@ -87,6 +142,45 @@ struct PlaylistCoverSwatch<Content: View>: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        pixelBody
+        #else
+        legacyBody
+        #endif
+    }
+
+    #if os(iOS)
+    /// Pixel-art swatch: square clipped panel with an accent ring when selected and a pixel caption.
+    private var pixelBody: some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+        let dim = Color(pixelHex: palette.dim)
+
+        return Button(action: action) {
+            VStack(spacing: LoBitSpacing.xs) {
+                PixelPanel(padding: 0) {
+                    content()
+                        .frame(width: 60, height: 60)
+                }
+                .overlay {
+                    if isSelected {
+                        PixelClippedRectangle()
+                            .stroke(accent, lineWidth: 3)
+                            .padding(1.5)
+                            .allowsHitTesting(false)
+                    }
+                }
+                Text(label)
+                    .pixelFont(.caption)
+                    .foregroundStyle(isSelected ? accent : dim)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+    #else
+    /// macOS keeps the original rounded swatch tile.
+    private var legacyBody: some View {
         Button(action: action) {
             VStack(spacing: LoBitSpacing.xs) {
                 content()
@@ -103,4 +197,5 @@ struct PlaylistCoverSwatch<Content: View>: View {
         }
         .buttonStyle(.plain)
     }
+    #endif
 }

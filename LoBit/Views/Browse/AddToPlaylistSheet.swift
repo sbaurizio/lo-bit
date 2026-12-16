@@ -20,22 +20,7 @@ struct AddToPlaylistSheet: View {
             #if os(macOS)
             macOSContent
             #else
-            NavigationStack {
-                Group {
-                    if let vm {
-                        content(vm)
-                    } else {
-                        ProgressView()
-                    }
-                }
-                .navigationTitle("Add to Playlist")
-                .navigationBarTitleDisplayModeInline()
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }
-                    }
-                }
-            }
+            pixelContent
             #endif
         }
         .onAppear {
@@ -107,6 +92,170 @@ struct AddToPlaylistSheet: View {
             }
         }
         .frame(minWidth: 400, minHeight: 380)
+    }
+    #endif
+
+    #if os(iOS)
+    // MARK: - Pixel sheet (prototype 08, phone 13)
+
+    /// Pixel-art add-to-playlist sheet: grab bar, Cancel / Add to Playlist nav row, a New Playlist
+    /// panel row and the playlist panel rows with pixel covers, track counts and add spinner.
+    private var pixelContent: some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+
+        return ZStack {
+            PixelGridBackground()
+            VStack(spacing: 0) {
+                PixelPlaylistSheetsGrabHandle()
+                PixelPlaylistSheetsSheetNavBar(
+                    "Add to Playlist",
+                    leading: {
+                        PixelPlaylistSheetsTextButton("Cancel", action: { dismiss() })
+                    },
+                    trailing: {
+                        Color.clear
+                            .frame(width: 1, height: 1)
+                    }
+                )
+
+                if let vm {
+                    pixelList(vm)
+                } else {
+                    Spacer(minLength: 0)
+                    ProgressView()
+                        .tint(accent)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .tint(accent)
+        .presentationBackground(Color(pixelHex: palette.bg))
+        .presentationCornerRadius(0)
+    }
+
+    @ViewBuilder
+    private func pixelList(_ vm: AddToPlaylistViewModel) -> some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+        let dim = Color(pixelHex: palette.dim)
+
+        if vm.isLoading && vm.playlists.isEmpty {
+            Spacer(minLength: 0)
+            ProgressView()
+                .tint(accent)
+            Spacer(minLength: 0)
+        } else {
+            ScrollView {
+                VStack(spacing: 0) {
+                    PixelPanel(padding: 0) {
+                        Button {
+                            showCreateSheet = true
+                        } label: {
+                            HStack(spacing: 12) {
+                                PixelPlaylistSheetsGlyph(.plusCircle, size: 24, color: accent)
+                                Text("New Playlist")
+                                    .pixelFont(.body)
+                                    .foregroundStyle(accent)
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("New Playlist")
+                    }
+
+                    Spacer()
+                        .frame(height: 14)
+
+                    if vm.playlists.isEmpty {
+                        Text("No playlists yet. Create one above.")
+                            .pixelFont(.label)
+                            .foregroundStyle(dim)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 8)
+                    } else {
+                        PixelPanel(padding: 0) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(vm.playlists.enumerated()), id: \.element.id) { index, playlist in
+                                    pixelPlaylistRow(playlist, vm: vm)
+                                    if index < vm.playlists.count - 1 {
+                                        PixelDivider()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
+                .padding(.bottom, 20)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private func pixelPlaylistRow(_ playlist: Playlist, vm: AddToPlaylistViewModel) -> some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+        let accent = Color(pixelHex: palette.accent)
+        let isAdding = vm.addingToPlaylistIds.contains(playlist.id)
+
+        return Button {
+            HapticFeedback.light.trigger()
+            Task {
+                let result = await vm.checkAndAdd(to: playlist)
+                switch result {
+                case .added:
+                    dismiss()
+                case .duplicate:
+                    pendingDuplicate = DuplicateConfirmation(
+                        playlist: playlist,
+                        songName: song.title
+                    )
+                case .failed:
+                    break
+                }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                PixelCoverArt(coverArtId: playlist.coverArt ?? playlist.id)
+                    .frame(width: 44, height: 44)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(playlist.name)
+                        .pixelFont(.body)
+                        .foregroundStyle(text)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text("\(playlist.songCount) tracks")
+                        .pixelFont(.label)
+                        .foregroundStyle(dim)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if isAdding {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(accent)
+                        .frame(width: 22, height: 22)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isAdding)
     }
     #endif
 

@@ -101,6 +101,8 @@ struct PlaylistDetailView: View {
     @State private var showCamera = false
     @State private var showFilePicker = false
     @State private var imageToCrop: CroppableImage?
+    /// Keeps one swiped track row open at a time in the pixel ScrollView track list.
+    @State private var swipeGroup = SwipeRevealGroup()
     #endif
 
     // Immersive hero geometry (captured from the view; tunable). `heroHeight` = the cover region height; the
@@ -184,6 +186,15 @@ struct PlaylistDetailView: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        iOSBody
+        #else
+        legacyBody
+        #endif
+    }
+
+    #if os(macOS)
+    private var legacyBody: some View {
         // Kept as List to preserve PlaylistSongRows' .onDelete (swipe-to-remove).
         // ScrollView + LazyVStack refactor is deferred until that interaction is re-implemented outside List.
         List(selection: $selectedSongIds) {
@@ -443,6 +454,716 @@ struct PlaylistDetailView: View {
         }
         .loBitZoomTransition(sourceID: zoomSourceId, in: zoomNamespace)
     }
+    #endif
+
+    #if os(iOS)
+    // MARK: - Pixel screen (iOS)
+
+    private var pixelTextColor: Color { Color(pixelHex: ThemeStore.shared.palette.text) }
+    private var pixelDimColor: Color { Color(pixelHex: ThemeStore.shared.palette.dim) }
+    private var pixelAccentColor: Color { Color(pixelHex: ThemeStore.shared.palette.accent) }
+    private var pixelAccent2Color: Color { Color(pixelHex: ThemeStore.shared.palette.accent2) }
+    private var pixelLineColor: Color { Color(pixelHex: ThemeStore.shared.palette.line) }
+
+    /// A user-picked gradient is cached locally under the playlist id; the pixel cover loads it from there.
+    private var pixelHeroCoverArtId: String {
+        gradientSpec != nil ? playlistId : effectiveCoverArtId
+    }
+
+    private var iOSBody: some View {
+        Group {
+            if isEditing {
+                pixelEditList
+            } else {
+                pixelContentView
+            }
+        }
+        .alert("Remove downloaded playlist?", isPresented: $showDeleteAlert) {
+            Button("Remove", role: .destructive) { Task { await viewModel?.deleteDownload() } }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("The audio files will be deleted from this device.")
+        }
+        .sheet(item: $songToAddToPlaylist) { song in
+            AddToPlaylistSheet(song: song)
+        }
+        // In-place edit cover photo flow (mirrors the create/edit sheets: pick → Apple-Photos crop).
+        .confirmationDialog("Cover Art", isPresented: $showImageOptions, titleVisibility: .visible) {
+            Button("Choose from Library") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showImagePicker = true }
+            }
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button("Take a Photo") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showCamera = true }
+                }
+            }
+            Button("Browse Files") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFilePicker = true }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .fullScreenCover(isPresented: $showImagePicker) {
+            ImagePickerController(sourceType: .photoLibrary, allowsEditing: false, onPick: { presentCrop($0) }, onCancel: {})
+                .ignoresSafeArea()
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            ImagePickerController(sourceType: .camera, allowsEditing: false, onPick: { presentCrop($0) }, onCancel: {})
+                .ignoresSafeArea()
+        }
+        .fullScreenCover(item: $imageToCrop) { croppable in
+            SquareCropView(image: croppable.image, onCrop: { pendingImage = $0; imageToCrop = nil }, onCancel: { imageToCrop = nil })
+        }
+        .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.jpeg, .png, .heic, .webP], allowsMultipleSelection: false) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            if let data = try? Data(contentsOf: url), let img = UIImage(data: data) { presentCrop(img) }
+        }
+        .deletePlaylistConfirmation(
+            playlistName: viewModel?.name ?? initialName,
+            isPresented: $showDeletePlaylistConfirm,
+            hasDownloads: (viewModel?.songs.contains { $0.isDownloaded } ?? false) || !downloadedPlaylistMatches.isEmpty
+        ) { purgeDownloads in
+            Task { await deletePlaylistInPlace(purgeDownloads: purgeDownloads) }
+        }
+        .alert("Remove \(selectedSongIds.count) Songs?", isPresented: $showRemoveSongsConfirm) {
+            Button("Remove", role: .destructive) { removeSelectedTracks() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("They'll be removed from the playlist when you save.")
+        }
+        .sheet(isPresented: $showAddMusic) {
+            if let vm = viewModel, let c = container, let serverId = c.serverState.activeServer?.id {
+                AddMusicSheet(
+                    playlistName: vm.name,
+                    existingTrackIds: vm.playlistOrderedIds
+                ) { added in
+                    // The commit is an atomic full-list replace, so this MUST be the playlist's
+                    // own order. Sending the displayed order would persist a display sort as the
+                    // playlist's order for everyone.
+                    await AddMusicCommitter.commit(
+                        addedSongs: added,
+                        playlistId: playlistId,
+                        serverId: serverId,
+                        existingTrackIds: vm.playlistOrderedIds,
+                        currentComment: vm.playlistDetail?.comment ?? "",
+                        container: c,
+                        colorExtractor: colorExtractor
+                    )
+                    await vm.load()
+                    coverRefreshID = UUID()
+                }
+                .environment(colorExtractor)
+                .environment(c.artworkImageCache)
+                .environment(\.appContainer, c)
+            }
+        }
+        .loBitContentWidth()
+        .environment(\.loBitPlayingAccent, pixelAccent2Color)
+        .environment(swipeGroup)
+        .environment(\.colorScheme, .dark)
+        .navigationTitle("")
+        .navigationBarTitleDisplayModeInline()
+        .navigationBarBackButtonHidden(true)
+        .enableSwipeBack()
+        .toolbar { pixelToolbarContent }
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .tint(pixelAccentColor)
+        // Keyed on connectivity so the list re-loads from the right source when
+        // NWPathMonitor flips isOnline — same pattern as the legacy body.
+        .task(id: container?.serverState.isOnline) {
+            guard let c = container else { return }
+            if viewModel == nil {
+                viewModel = PlaylistDetailViewModel(
+                    playlistId: playlistId,
+                    libraryService: c.libraryService,
+                    downloadService: c.downloadService,
+                    playlistService: c.playlistService,
+                    toastService: c.toastService,
+                    serverState: c.serverState
+                )
+            }
+            await viewModel?.load()
+        }
+        .task(id: effectiveCoverArtId) {
+            // Photo / server cover -> extract the dominant. Gradient playlists are themed from the spec base
+            // color (cover-refresh task), not the JPEG, so gradient + body stay coherent.
+            guard gradientSpec == nil else { return }
+            let artId = effectiveCoverArtId
+            let cached = colorExtractor.dominantColor(for: artId, image: nil)
+            if cached != .clear {
+                dominantColor = cached
+                return
+            }
+            await loadDominantColor(coverArtId: artId)
+        }
+        .task(id: coverRefreshID) {
+            // A user-picked gradient -> theme the body from the (vibrance-boosted) spec base color and keep
+            // the pixel hero on the locally cached gradient render. Re-resolves after an edit
+            // (coverRefreshID bumps). Nil -> JPEG/photo path keeps the extractor.
+            guard let container, let serverId = container.serverState.activeServer?.id else { gradientSpec = nil; return }
+            let choice = PlaylistCoverStore(modelContainer: container.modelContainer).choice(playlistId: playlistId, serverId: serverId)
+            let spec = choice?.isUserPicked == true ? choice?.spec : nil
+            gradientSpec = spec
+            if let spec {
+                withAnimation(.easeIn(duration: 0.2)) { dominantColor = spec.baseColor }
+            }
+        }
+        .loBitZoomTransition(sourceID: zoomSourceId, in: zoomNamespace)
+    }
+
+    private var pixelContentView: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                let resolved = resolvedSongs(viewModel)
+                pixelHeader(vm: viewModel, songs: resolved)
+
+                if isLoadingSkeleton(resolved) {
+                    PixelPlaylistDetailSkeletonRows()
+                } else if let vm = viewModel {
+                    let songs = resolved
+                    if songs.isEmpty, let error = vm.error {
+                        PixelPlaylistDetailEmptyState(
+                            icon: .info,
+                            title: "Unable to Load Playlist",
+                            subtitle: LocalizedStringKey(error.displayMessage),
+                            action: error.retryAction { Task { await vm.load() } }
+                        )
+                    } else if songs.isEmpty {
+                        PixelPlaylistDetailEmptyState(
+                            icon: .note,
+                            title: "Empty Playlist",
+                            subtitle: "This playlist doesn't have any tracks yet."
+                        )
+                    } else if let serverId = container?.serverState.activeServer?.id {
+                        // One closure shared by the swipe-delete (onRemove) and the context menu (onContextRemove) so
+                        // the two paths can't drift; nil offline (no edits).
+                        let removeTrack: ((Int) -> Void)? = vm.isOffline ? nil : { index in
+                            Task { await vm.removeTrack(at: index) }
+                        }
+                        PixelPlaylistDetailSongRows(
+                            songs: songs,
+                            serverId: serverId,
+                            downloadingIds: vm.downloadingIds,
+                            onTap: { index in
+                                Task {
+                                    do {
+                                        try await container?.playerService.play(tracks: songs, startIndex: index)
+                                    } catch {
+                                        Logger.player.error("[PLAYBACK] play failed: \(error, privacy: .public)")
+                                    }
+                                }
+                            },
+                            onDownload: (vm.isOffline || vm.isDownloadingPlaylist) ? nil : { songId in
+                                Task { await vm.downloadSong(id: songId) }
+                            },
+                            onRemoveDownload: { songId in
+                                Task { try? await container?.downloadService.remove(songId: songId, serverId: serverId) }
+                            },
+                            onRemove: removeTrack,
+                            onContextRemove: removeTrack,
+                            onAddToPlaylist: { song in songToAddToPlaylist = song }
+                        )
+
+                        let featured = FeaturedArtist.from(songs)
+                        if !featured.isEmpty {
+                            pixelFeaturedArtistsSection(featured)
+                        }
+                    } else {
+                        // No active server yet — it is still being restored from disk. The rows' @Query
+                        // is keyed on the server id, so show the skeleton rather than build a query on
+                        // an id that matches nothing.
+                        PixelPlaylistDetailSkeletonRows()
+                    }
+                }
+            }
+            .padding(.bottom, 8)
+        }
+        .scrollIndicators(.hidden)
+        .refreshable { await viewModel?.load() }
+        .miniPlayerBottomMargin(bleedsToBottom: true)
+        .loBitHideTopScrollEdgeEffect()
+        .pixelScreenBackground()
+    }
+
+    // MARK: Pixel header
+
+    private func pixelHeader(vm: PlaylistDetailViewModel?, songs: [DisplayableSong]) -> some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        return VStack(spacing: 0) {
+            PixelCoverArt(coverArtId: pixelHeroCoverArtId, tier: .grid)
+                .frame(width: 240, height: 240)
+                .overlay(HoloBand())
+                .pixelBrackets()
+                .id(coverRefreshID)
+                .padding(.top, 8)
+
+            Text(vm?.name ?? initialName)
+                .pixelFont(.title)
+                .foregroundStyle(text)
+                .shadow(color: accent2, radius: 0, x: 2, y: 2)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+                .frame(maxWidth: .infinity)
+                .accessibilityAddTraits(.isHeader)
+
+            Group {
+                if vm == nil {
+                    PixelPlaylistDetailSkeletonBlock(width: 140, height: 18)
+                } else if let owner = vm?.owner {
+                    Text("by \(owner)")
+                        .pixelFont(.label)
+                        .foregroundStyle(dim)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 2)
+
+            Group {
+                if vm == nil {
+                    PixelPlaylistDetailSkeletonBlock(width: 100, height: 14)
+                } else {
+                    Text(verbatim: metadataLine(count: songs.count, updated: vm?.playlistDetail?.changed))
+                        .pixelFont(.label)
+                        .foregroundStyle(dim.opacity(0.85))
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
+            .padding(.horizontal, 16)
+
+            pixelHeaderActions(vm: vm, songs: songs)
+
+            if let vm, vm.isDownloadingPlaylist, let serverId = container?.serverState.activeServer?.id {
+                PixelPlaylistDetailDownloadProgress(
+                    songs: vm.songs,
+                    total: vm.songs.count,
+                    serverId: serverId
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, 2)
+                .padding(.bottom, 8)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func pixelHeaderActions(vm: PlaylistDetailViewModel?, songs: [DisplayableSong]) -> some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let bg = Color(pixelHex: palette.bg)
+        let playDisabled = songs.isEmpty || (vm?.isDownloadingPlaylist == true)
+
+        return HStack(spacing: 12) {
+            Button {
+                HapticFeedback.medium.trigger()
+                Task {
+                    guard !songs.isEmpty else { return }
+                    try? await container?.playerService.playShuffled(tracks: songs)
+                }
+            } label: {
+                PixelIcon(.shuffle, size: 24, color: text)
+            }
+            .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 50))
+            .disabled(songs.isEmpty)
+            .opacity(vm == nil ? 0.4 : 1)
+            .accessibilityLabel("Shuffle")
+
+            Button {
+                HapticFeedback.medium.trigger()
+                Task {
+                    guard !songs.isEmpty else { return }
+                    try? await container?.playerService.play(tracks: songs, startIndex: 0)
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    PixelIcon(.play, size: 24, color: bg)
+                    Text("Play")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.pixel)
+            .frame(maxWidth: 220)
+            .disabled(playDisabled)
+            .opacity(playDisabled ? 0.4 : 1)
+            .accessibilityLabel("Play")
+
+            pixelDownloadButton(vm: vm, songs: songs)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 6)
+    }
+
+    @ViewBuilder
+    private func pixelDownloadButton(vm: PlaylistDetailViewModel?, songs: [DisplayableSong]) -> some View {
+        let text = Color(pixelHex: ThemeStore.shared.palette.text)
+        if vm?.isOffline != true {
+            if let vm {
+                if vm.isDownloadingPlaylist {
+                    Button {
+                        Task { await vm.cancelPlaylistDownload() }
+                    } label: {
+                        PixelIcon(.close, size: 24, color: text)
+                    }
+                    .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 50))
+                    .accessibilityLabel("Cancel download")
+                } else {
+                    switch downloadState(for: vm) {
+                    case .notDownloaded:
+                        Button {
+                            Task { await vm.downloadPlaylist() }
+                        } label: {
+                            PixelPlaylistDetailGlyphView(.downCircle, size: 24, color: text)
+                        }
+                        .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 50))
+                        .disabled(vm.songs.isEmpty)
+                        .opacity(vm.songs.isEmpty ? 0.4 : 1)
+                        .accessibilityLabel("Download playlist")
+                    case .partiallyDownloaded:
+                        Button {
+                            Task { await vm.downloadMissingTracks() }
+                        } label: {
+                            PixelPlaylistDetailGlyphView(.downCircleDotted, size: 24, color: text)
+                        }
+                        .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 50))
+                        .accessibilityLabel("Download missing tracks")
+                    case .fullyDownloaded:
+                        Button {
+                            HapticFeedback.heavy.trigger()
+                            showDeleteAlert = true
+                        } label: {
+                            PixelPlaylistDetailGlyphView(.trash, size: 24, color: text)
+                        }
+                        .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 50))
+                        .accessibilityLabel("Remove downloaded playlist")
+                    }
+                }
+            } else {
+                Button { } label: {
+                    PixelPlaylistDetailGlyphView(.downCircle, size: 24, color: text)
+                }
+                .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 50))
+                .disabled(true)
+                .opacity(0.4)
+                .accessibilityLabel("Download playlist")
+            }
+        }
+    }
+
+    private func pixelFeaturedArtistsSection(_ artists: [FeaturedArtist]) -> some View {
+        let palette = ThemeStore.shared.palette
+        let dim = Color(pixelHex: palette.dim)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Featured Artists")
+                .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(artists) { artist in
+                        Button {
+                            HapticFeedback.light.trigger()
+                            postNavigateToArtist(artistId: artist.id, artistName: artist.name, coverArtId: artist.coverArtId)
+                        } label: {
+                            VStack(spacing: 5) {
+                                PixelPlaylistDetailFeaturedArtistAvatar(artist: artist, size: 76)
+                                Text(artist.name)
+                                    .pixelFont(.caption)
+                                    .foregroundStyle(dim)
+                                    .lineLimit(1)
+                                    .frame(width: 84)
+                            }
+                            .frame(width: 84)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 2)
+                .padding(.bottom, 8)
+            }
+        }
+        .padding(.top, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: Pixel edit mode
+
+    private var pixelEditList: some View {
+        List {
+            pixelEditHeader
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+
+            ForEach(Array(editSongs.enumerated()), id: \.element.id) { index, song in
+                VStack(spacing: 0) {
+                    PixelPlaylistDetailEditRow(
+                        song: song,
+                        isSelected: selectedSongIds.contains(song.id),
+                        onToggle: { toggleEditSelection(song.id) }
+                    )
+                    .padding(.horizontal, 16)
+
+                    if index < editSongs.count - 1 {
+                        PixelDivider()
+                            .padding(.horizontal, 16)
+                    }
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+            .onMove { from, to in
+                editSongs.move(fromOffsets: from, toOffset: to)
+            }
+        }
+        .listStyle(.plain)
+        .scrollIndicators(.hidden)
+        // Edit mode ONLY while editing — forces the system reorder handles to show for the pixel rows.
+        .environment(\.editMode, Binding.constant(EditMode.active))
+        .environment(\.colorScheme, .dark)
+        .refreshable { await viewModel?.load() }
+        .miniPlayerBottomMargin(bleedsToBottom: true)
+        .loBitHideTopScrollEdgeEffect()
+        .pixelScreenBackground()
+    }
+
+    private var pixelEditHeader: some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        return VStack(spacing: 10) {
+            PixelPlaylistDetailCoverCarousel(
+                title: editName,
+                selectedGradient: selectedGradient,
+                isPhotoSelected: photoIsCover,
+                photoPreview: pendingImage,
+                showsPhotoOption: editShowsPhotoOption,
+                leadingLabel: "Current",
+                leadingCoverArtId: effectiveCoverArtId,
+                onSelectLeading: {
+                    selectedGradient = nil
+                    photoIsCover = false
+                    coverDirty = true
+                },
+                onSelectPhoto: {
+                    selectedGradient = nil
+                    photoIsCover = true
+                    coverDirty = true
+                },
+                onRequestPhotoPicker: {
+                    selectedGradient = nil
+                    photoIsCover = true
+                    coverDirty = true
+                    showImageOptions = true
+                },
+                onSelectGradient: { shape in
+                    selectedGradient = shape
+                    photoIsCover = false
+                    coverDirty = true
+                }
+            )
+
+            VStack(spacing: 6) {
+                TextField("Playlist Title", text: $editName)
+                    .textFieldStyle(.plain)
+                    .pixelFont(.body)
+                    .foregroundStyle(text)
+                    .tint(accent2)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 4)
+                    .padding(.bottom, 6)
+                    .overlay(alignment: .bottom) {
+                        PixelPlaylistDetailDashedLine()
+                    }
+
+                TextField("Description", text: $editComment, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .pixelFont(.label)
+                    .foregroundStyle(text)
+                    .tint(accent2)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(1...4)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 4)
+                    .padding(.bottom, 6)
+                    .overlay(alignment: .bottom) {
+                        PixelPlaylistDetailDashedLine()
+                    }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 10)
+        }
+        .padding(.top, 4)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func toggleEditSelection(_ id: String) {
+        HapticFeedback.selection.trigger()
+        if selectedSongIds.contains(id) {
+            selectedSongIds.remove(id)
+        } else {
+            selectedSongIds.insert(id)
+        }
+    }
+
+    // MARK: Pixel toolbar
+
+    @ToolbarContentBuilder
+    private var pixelToolbarContent: some ToolbarContent {
+        if isEditing {
+            ToolbarItem(placement: .cancellationAction) {
+                Button { cancelEdit() } label: {
+                    PixelIcon(.close, size: 16, color: pixelTextColor)
+                }
+                .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 38))
+                .disabled(isSaving)
+                .opacity(isSaving ? 0.35 : 1)
+                .accessibilityLabel("Cancel editing")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button(role: .destructive) {
+                    if selectedSongIds.isEmpty { showDeletePlaylistConfirm = true } else { showRemoveSongsConfirm = true }
+                } label: {
+                    PixelPlaylistDetailGlyphView(.trash, size: 16, color: pixelAccent2Color)
+                }
+                .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 38))
+                .disabled(isSaving)
+                .opacity(isSaving ? 0.35 : 1)
+                .accessibilityLabel("Delete playlist or remove selected tracks")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                let addDisabled = isSaving || container?.serverState.isOnline != true
+                Button { showAddMusic = true } label: {
+                    PixelPlaylistDetailGlyphView(.plus, size: 16, color: pixelAccentColor)
+                }
+                .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 38))
+                .disabled(addDisabled)
+                .opacity(addDisabled ? 0.35 : 1)
+                .accessibilityLabel("Add music")
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                if isSaving {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(pixelAccentColor)
+                        .frame(width: 38, height: 38)
+                } else {
+                    let canSave = !editName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    Button { Task { isSaving = true; await commitEdit(); isSaving = false } } label: {
+                        PixelIcon(.check, size: 16, color: canSave ? pixelAccentColor : pixelLineColor)
+                    }
+                    .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 38))
+                    .disabled(!canSave)
+                    .accessibilityLabel("Save changes")
+                }
+            }
+        } else {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    guard !isDismissing else { return }
+                    isDismissing = true
+                    dismiss()
+                } label: {
+                    PixelIcon(.chevronLeft, size: 16, color: pixelTextColor)
+                }
+                .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 38))
+                .disabled(isDismissing)
+                .opacity(isDismissing ? 0.35 : 1)
+                .accessibilityLabel("Back")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                let addDisabled = container?.serverState.isOnline != true || viewModel?.playlistDetail == nil
+                Button {
+                    showAddMusic = true
+                } label: {
+                    PixelPlaylistDetailGlyphView(.plus, size: 16, color: pixelAccentColor)
+                }
+                .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 38))
+                .disabled(addDisabled)
+                .opacity(addDisabled ? 0.35 : 1)
+                .accessibilityLabel("Add music")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                if let vm = viewModel, !resolvedSongs(vm).isEmpty {
+                    pixelSortMenu(vm)
+                } else {
+                    PixelPanel(padding: 0) {
+                        PixelIcon(.sort, size: 16, color: pixelLineColor)
+                            .frame(width: 38, height: 38)
+                    }
+                    .opacity(0.35)
+                    .accessibilityHidden(true)
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                let editDisabled = container?.serverState.isOnline != true
+                    || viewModel?.playlistDetail == nil
+                    || viewModel?.canReorder == false
+                Button {
+                    enterEdit()
+                } label: {
+                    PixelPlaylistDetailGlyphView(.pencil, size: 16, color: pixelTextColor)
+                }
+                .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 38))
+                .disabled(editDisabled)
+                .opacity(editDisabled ? 0.35 : 1)
+                .accessibilityLabel("Edit playlist")
+            }
+        }
+    }
+
+    private func pixelSortMenu(_ vm: PlaylistDetailViewModel) -> some View {
+        let isSorted = vm.sort != nil
+        let color = isSorted ? pixelAccent2Color : pixelTextColor
+
+        return Menu {
+            Button {
+                vm.sort = nil
+            } label: {
+                Label("Playlist Order", systemImage: "list.number")
+            }
+            Divider()
+            ForEach(vm.availableSorts, id: \.self) { option in
+                Button {
+                    vm.sort = option
+                } label: {
+                    Label(option.label, systemImage: option.systemImage)
+                }
+            }
+        } label: {
+            PixelIcon(.sort, size: 16, color: color)
+                .frame(width: 38, height: 38)
+                .pixelPanel(padding: 0)
+                .overlay {
+                    if isSorted {
+                        PixelClippedRectangle()
+                            .stroke(pixelAccent2Color, lineWidth: 2)
+                            .padding(1)
+                            .allowsHitTesting(false)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Sort tracks")
+    }
+    #endif
 
     // MARK: - Toolbar
 

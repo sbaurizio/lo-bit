@@ -25,16 +25,30 @@ struct SongsListView: View {
             if let vm = viewModel {
                 content(vm)
             } else {
+                #if os(iOS)
+                PixelSongsFavoritesLoadingState()
+                #else
                 LoadingStateView()
+                #endif
             }
         }
         #if os(iOS)
         .loBitContentWidth()
-        #endif
+        .navigationTitle("")
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        .pixelScreenBackground()
+        #else
         .navigationTitle("Songs")
+        #endif
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
+                #if os(iOS)
+                PixelSongsFavoritesSortMenu(sort: $songSort)
+                #else
                 SongSortMenu(sort: $songSort)
+                #endif
             }
         }
         .task(id: container?.serverState.libraryLoadKey) {
@@ -57,6 +71,9 @@ struct SongsListView: View {
 
     @ViewBuilder
     private func content(_ vm: SongsListViewModel) -> some View {
+        #if os(iOS)
+        pixelContent(vm)
+        #else
         if vm.isLoading && vm.displaySongs.isEmpty {
             loadingProgress(vm)
         } else if container?.serverState.isOnline == false && vm.displaySongs.isEmpty {
@@ -81,7 +98,214 @@ struct SongsListView: View {
         } else {
             songList(vm)
         }
+        #endif
     }
+
+    #if os(iOS)
+    // MARK: - Pixel screen (iOS)
+
+    @ViewBuilder
+    private func pixelContent(_ vm: SongsListViewModel) -> some View {
+        if vm.isLoading && vm.displaySongs.isEmpty {
+            pixelLoadingProgress(vm)
+        } else if container?.serverState.isOnline == false && vm.displaySongs.isEmpty {
+            PixelSongsFavoritesEmptyScreen(
+                title: "Songs",
+                systemImage: "wifi.slash",
+                messageTitle: "You're Offline",
+                subtitle: "Connect to your server to browse all songs."
+            )
+        } else if let error = vm.error, vm.displaySongs.isEmpty {
+            PixelSongsFavoritesEmptyScreen(
+                title: "Songs",
+                systemImage: "exclamationmark.triangle",
+                messageTitle: "Unable to Load Songs",
+                subtitle: LocalizedStringKey(error.displayMessage),
+                action: error.retryAction { Task { await vm.load(sort: songSort) } }
+            )
+        } else if vm.displaySongs.isEmpty {
+            PixelSongsFavoritesEmptyScreen(
+                title: "Songs",
+                systemImage: "music.note",
+                messageTitle: "No Songs",
+                subtitle: "Your library appears to be empty."
+            )
+        } else {
+            pixelSongList(vm)
+        }
+    }
+
+    /// Live count while the library pages in — pixel-styled, same text and numeric transition.
+    private func pixelLoadingProgress(_ vm: SongsListViewModel) -> some View {
+        let palette = ThemeStore.shared.palette
+        return VStack(spacing: LoBitSpacing.m) {
+            ProgressView()
+                .controlSize(.large)
+                .tint(Color(pixelHex: palette.accent))
+            Text(vm.loadedCount == 0 ? "Loading songs…" : "\(vm.loadedCount.formatted()) songs loaded…")
+                .pixelFont(.label)
+                .foregroundStyle(Color(pixelHex: palette.dim))
+                .contentTransition(.numericText())
+                .animation(.easeInOut, value: vm.loadedCount)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func pixelSongList(_ vm: SongsListViewModel) -> some View {
+        let palette = ThemeStore.shared.palette
+        let songs = vm.displaySongs
+        return ScrollViewReader { proxy in
+            List {
+                if vm.didTruncate {
+                    Text("Showing the first \(songs.count.formatted()) songs.")
+                        .pixelFont(.label)
+                        .foregroundStyle(Color(pixelHex: palette.dim))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .pixelSongsFavoritesListRow()
+                }
+                pixelPlayShuffleHeader(vm, songs)
+                    .pixelSongsFavoritesListRow()
+                // The rows' @Query is keyed on the server id, so they wait for the active server
+                // rather than being built against a placeholder that matches nothing.
+                if let serverId = container?.serverState.activeServer?.id {
+                    PixelSongsFavoritesSongsRows(
+                        songs: songs,
+                        serverId: serverId,
+                        downloadingIds: vm.downloadingIds,
+                        onTap: { play(songs, at: $0) },
+                        onDownload: { id in Task { await vm.downloadSong(id: id) } },
+                        onRemoveDownload: { id in Task { await vm.removeDownload(id: id) } }
+                    )
+                }
+            }
+            .listStyle(.plain)
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .miniPlayerBottomMargin()
+            .refreshable { await vm.load(sort: songSort) }
+            .bulkDownloadConfirmation(trackCount: downloadWarningCount, isPresented: $showDownloadWarning) {
+                Task { await vm.downloadAll() }
+            }
+            .safeAreaInset(edge: .trailing, spacing: 0) {
+                // The A–Z jump bar only makes sense when sorted by title.
+                if songSort == .title && songs.count >= 20 {
+                    PixelAlphabetJumpBar(
+                        availableLetters: Set(vm.titleLetterIndex.keys),
+                        onLetterTap: { letter in
+                            if let index = vm.titleLetterIndex[letter] {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    proxy.scrollTo(index, anchor: .top)
+                                }
+                            }
+                        }
+                    )
+                    .padding(.trailing, 4)
+                }
+            }
+        }
+    }
+
+    /// Pixel header (prototype `.songs-actions`): huge title, solid Play and outline Shuffle
+    /// capsules, download-all circle button and the live download progress underneath.
+    private func pixelPlayShuffleHeader(_ vm: SongsListViewModel, _ songs: [DisplayableSong]) -> some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+        let background = Color(pixelHex: palette.bg)
+        let playDisabled = songs.isEmpty || vm.isDownloadingAll
+        let shuffleDisabled = songs.isEmpty
+
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelBigTitle("Songs")
+
+            HStack(spacing: 10) {
+                Button {
+                    HapticFeedback.medium.trigger()
+                    Task {
+                        guard !songs.isEmpty else { return }
+                        try? await container?.playerService.play(tracks: songs, startIndex: 0)
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        PixelIcon(.play, size: 24, color: background)
+                        Text("Play")
+                    }
+                }
+                .buttonStyle(PixelSongsFavoritesActionButtonStyle(kind: .solid))
+                .disabled(playDisabled)
+                .opacity(playDisabled ? 0.45 : 1)
+
+                Button {
+                    HapticFeedback.medium.trigger()
+                    Task {
+                        guard !songs.isEmpty else { return }
+                        let idx = Int.random(in: 0..<songs.count)
+                        try? await container?.playerService.play(tracks: songs, startIndex: idx)
+                        if container?.playerState.isShuffled != true {
+                            await container?.playerService.toggleShuffle()
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        PixelIcon(.shuffle, size: 24, color: accent)
+                        Text("Shuffle")
+                    }
+                }
+                .buttonStyle(PixelSongsFavoritesActionButtonStyle(kind: .outline))
+                .disabled(shuffleDisabled)
+                .opacity(shuffleDisabled ? 0.45 : 1)
+
+                pixelDownloadAllButton(vm)
+            }
+            .padding(.top, 2)
+            .padding(.bottom, 8)
+
+            // Progress is counted by a @Query keyed on the server id, so it can only be shown once
+            // the active server is known.
+            if vm.isDownloadingAll, let serverId = container?.serverState.activeServer?.id {
+                PixelSongsFavoritesDownloadProgress(
+                    songs: songs,
+                    total: songs.count,
+                    serverId: serverId
+                )
+                .padding(.top, 2)
+                .padding(.bottom, 8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Icon-only "download everything in this list", pixel circle button tinted accent.
+    /// Keeps the same re-count, bulk confirmation and accessibility labels as the legacy button.
+    private func pixelDownloadAllButton(_ vm: SongsListViewModel) -> some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+        let icon: PixelIconName = vm.pendingDownloadCount < vm.displaySongs.count ? .downloadDone : .download
+        let disabled = vm.pendingDownloadCount == 0 || vm.isDownloadingAll
+
+        return PixelSongsFavoritesCircleButton(
+            size: 44,
+            icon: icon,
+            iconSize: 24,
+            color: accent,
+            isBusy: vm.isDownloadingAll,
+            isDisabled: disabled,
+            accessibilityLabel: vm.isDownloadingAll ? Text("Downloading all songs") : Text("Download all songs"),
+            action: {
+                Task {
+                    // Re-count against disk on tap: the warning must quote what will actually be
+                    // fetched, not a number cached at load time.
+                    let remaining = await vm.refreshPendingDownloadCount()
+                    guard remaining > 0 else { return }
+                    if remaining > BulkDownload.confirmationThreshold {
+                        downloadWarningCount = remaining
+                        showDownloadWarning = true
+                    } else {
+                        await vm.downloadAll()
+                    }
+                }
+            }
+        )
+    }
+    #endif
 
     /// Live count while the library pages in — so a large library shows progress, not a frozen spinner.
     private func loadingProgress(_ vm: SongsListViewModel) -> some View {

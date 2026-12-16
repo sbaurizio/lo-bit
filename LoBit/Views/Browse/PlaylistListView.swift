@@ -31,12 +31,66 @@ struct PlaylistListView: View {
             if let vm = viewModel {
                 content(vm)
             } else {
+                #if os(iOS)
+                PixelPlaylistListLoadingState()
+                #else
                 LoadingStateView()
+                #endif
             }
         }
+        #if os(iOS)
+        .loBitContentWidth()
+        .navigationTitle("")
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        .pixelScreenBackground()
+        #else
         .loBitContentWidth()
         .navigationTitle("Playlists")
+        #endif
         .toolbar {
+            #if os(iOS)
+            // Declared before the create button so "+" keeps the trailing edge it has always had.
+            // Online only: offline the screen lists downloaded playlists, which this does not filter.
+            if container?.serverState.isOnline == true {
+                ToolbarItem(placement: .primaryAction) {
+                    PixelPlaylistListFilterMenu()
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        gridLayout.toggle()
+                    } label: {
+                        PixelIcon(
+                            gridLayout ? .listView : .gridView,
+                            size: 24,
+                            color: Color(pixelHex: ThemeStore.shared.palette.text)
+                        )
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(gridLayout ? "List view" : "Grid view")
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showCreateSheet = true
+                } label: {
+                    PixelPlaylistListGlyphIcon(
+                        .plus,
+                        size: 24,
+                        color: Color(pixelHex: ThemeStore.shared.palette.accent)
+                    )
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+                    .opacity(container?.serverState.isOnline == true ? 1 : 0.35)
+                }
+                .buttonStyle(.plain)
+                .disabled(container?.serverState.isOnline != true)
+                .accessibilityLabel("New Playlist")
+            }
+            #else
             // Declared before the create button so "+" keeps the trailing edge it has always had.
             // Online only: offline the screen lists downloaded playlists, which this does not filter.
             if container?.serverState.isOnline == true {
@@ -61,6 +115,7 @@ struct PlaylistListView: View {
                 }
                 .disabled(container?.serverState.isOnline != true)
             }
+            #endif
         }
         .sheet(isPresented: $showCreateSheet) {
             CreatePlaylistSheet { _ in
@@ -89,74 +144,232 @@ struct PlaylistListView: View {
     @ViewBuilder
     private func content(_ vm: PlaylistListViewModel) -> some View {
         if vm.isLoading && vm.playlists.isEmpty {
+            #if os(iOS)
+            PixelPlaylistListLoadingState()
+            #else
             LoadingStateView()
+            #endif
         } else if container?.serverState.isOnline == false && vm.playlists.isEmpty {
             if let serverId = container?.serverState.activeServer?.id {
                 OfflinePlaylistContent(serverId: serverId)
             } else {
+                #if os(iOS)
+                PixelPlaylistListEmptyState(
+                    systemImage: "wifi.slash",
+                    title: "You're Offline",
+                    subtitle: "Connect to your server to browse playlists."
+                )
+                #else
                 EmptyStateView(
                     systemImage: "wifi.slash",
                     title: "You're Offline",
                     subtitle: "Connect to your server to browse playlists."
                 )
+                #endif
             }
         } else if let error = vm.error, vm.playlists.isEmpty {
+            #if os(iOS)
+            PixelPlaylistListEmptyState(
+                systemImage: "exclamationmark.triangle",
+                title: "Unable to Load Playlists",
+                subtitle: LocalizedStringKey(error.displayMessage),
+                action: error.retryAction { Task { await vm.load() } }
+            )
+            #else
             EmptyStateView(
                 systemImage: "exclamationmark.triangle",
                 title: "Unable to Load Playlists",
                 subtitle: LocalizedStringKey(error.displayMessage),
                 action: error.retryAction { Task { await vm.load() } }
             )
+            #endif
         } else if vm.playlists.isEmpty && vm.bestOfPlaylists.isEmpty {
+            #if os(iOS)
+            PixelPlaylistListEmptyState(
+                systemImage: "list.bullet",
+                title: "No Playlists",
+                subtitle: "Create playlists on your server to see them here."
+            )
+            #else
             EmptyStateView(
                 systemImage: "list.bullet",
                 title: "No Playlists",
                 subtitle: "Create playlists on your server to see them here."
             )
+            #endif
         } else if vm.isEmptyBecauseFiltered {
             // Distinct from "No Playlists" on purpose: the list is empty because of a choice the
             // user made, possibly on another launch, and saying so is what makes it undoable.
+            #if os(iOS)
+            PixelPlaylistListEmptyState(
+                systemImage: "line.3.horizontal.decrease.circle",
+                title: "Nothing To Show",
+                subtitle: "Every playlist is hidden by the current filter.",
+                action: .init(label: "Show All") { clearFilter() },
+                glyph: .filter
+            )
+            #else
             EmptyStateView(
                 systemImage: "line.3.horizontal.decrease.circle",
                 title: "Nothing To Show",
                 subtitle: "Every playlist is hidden by the current filter.",
                 action: .init(label: "Show All") { clearFilter() }
             )
-        } else if gridLayout {
-            playlistsGrid(vm)
+            #endif
         } else {
-            List {
-                // Derived from the user's stars, not stored on the server — hence its own section rather
-                // than being mixed in with the real playlists below.
-                if !vm.visibleBestOfPlaylists.isEmpty {
-                    Section("Made For You") {
-                        ForEach(vm.visibleBestOfPlaylists) { bestOf in
-                            NavigationLink(value: HomeDestination.artistBestOf(
-                                artistId: bestOf.artistId,
-                                artistName: bestOf.artistName,
-                                coverArtId: bestOf.coverArtId
-                            )) {
-                                BestOfPlaylistRow(bestOf: bestOf)
+            #if os(iOS)
+            pixelPlaylists(vm)
+            #else
+            if gridLayout {
+                playlistsGrid(vm)
+            } else {
+                List {
+                    // Derived from the user's stars, not stored on the server — hence its own section rather
+                    // than being mixed in with the real playlists below.
+                    if !vm.visibleBestOfPlaylists.isEmpty {
+                        Section("Made For You") {
+                            ForEach(vm.visibleBestOfPlaylists) { bestOf in
+                                NavigationLink(value: HomeDestination.artistBestOf(
+                                    artistId: bestOf.artistId,
+                                    artistName: bestOf.artistName,
+                                    coverArtId: bestOf.coverArtId
+                                )) {
+                                    BestOfPlaylistRow(bestOf: bestOf)
+                                }
+                            }
+                        }
+                    }
+                    // Label the server playlists only when there's a derived section above to tell them apart
+                    // from — on its own the header would just repeat the screen title.
+                    if vm.visibleBestOfPlaylists.isEmpty {
+                        serverPlaylistRows(vm)
+                    } else if !vm.visiblePlaylists.isEmpty {
+                        Section("Playlists") { serverPlaylistRows(vm) }
+                    }
+                }
+                .listStyle(.plain)
+                .miniPlayerBottomMargin()
+                .refreshable {
+                    await vm.load()
+                    await vm.loadBestOf()
+                }
+            }
+            #endif
+        }
+    }
+
+    #if os(iOS)
+    /// Two columns on iPhone (prototype `.grid2`); the existing adaptive columns on iPad.
+    private var pixelGridColumns: [GridItem] {
+        if horizontalSizeClass == .regular {
+            return [GridItem(.adaptive(minimum: 110, maximum: 180), spacing: 12)]
+        }
+        return [
+            GridItem(.flexible(), spacing: 12),
+            GridItem(.flexible(), spacing: 12)
+        ]
+    }
+
+    /// Pixel Playlists screen (prototype 08 phones 1-2): big title, "Made For You" and
+    /// "Playlists" sections in a list panel or a two-column grid of pixel cells.
+    @ViewBuilder
+    private func pixelPlaylists(_ vm: PlaylistListViewModel) -> some View {
+        let columns = pixelGridColumns
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                PixelBigTitle("Playlists")
+
+                if gridLayout {
+                    if !vm.visibleBestOfPlaylists.isEmpty {
+                        PixelSectionHeader("Made For You")
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(vm.visibleBestOfPlaylists) { bestOf in
+                                NavigationLink(value: HomeDestination.artistBestOf(
+                                    artistId: bestOf.artistId,
+                                    artistName: bestOf.artistName,
+                                    coverArtId: bestOf.coverArtId
+                                )) {
+                                    PixelPlaylistListBestOfCell(bestOf: bestOf)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    if !vm.visiblePlaylists.isEmpty {
+                        if !vm.visibleBestOfPlaylists.isEmpty {
+                            PixelSectionHeader("Playlists")
+                        }
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(vm.visiblePlaylists) { playlist in
+                                NavigationLink(value: HomeDestination.playlist(playlist)) {
+                                    PixelPlaylistListPlaylistItem(
+                                        playlist: playlist,
+                                        layout: .cell,
+                                        zoomNamespace: zoomNamespace,
+                                        onActionCompleted: { Task { await vm.load() } }
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                } else {
+                    if !vm.visibleBestOfPlaylists.isEmpty {
+                        PixelSectionHeader("Made For You")
+                        PixelPanel(padding: 0) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(vm.visibleBestOfPlaylists.enumerated()), id: \.element.id) { index, bestOf in
+                                    NavigationLink(value: HomeDestination.artistBestOf(
+                                        artistId: bestOf.artistId,
+                                        artistName: bestOf.artistName,
+                                        coverArtId: bestOf.coverArtId
+                                    )) {
+                                        PixelPlaylistListBestOfRow(bestOf: bestOf)
+                                    }
+                                    .buttonStyle(.plain)
+                                    if index < vm.visibleBestOfPlaylists.count - 1 {
+                                        PixelDivider()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !vm.visiblePlaylists.isEmpty {
+                        if !vm.visibleBestOfPlaylists.isEmpty {
+                            PixelSectionHeader("Playlists")
+                        }
+                        PixelPanel(padding: 0) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(vm.visiblePlaylists.enumerated()), id: \.element.id) { index, playlist in
+                                    NavigationLink(value: HomeDestination.playlist(playlist)) {
+                                        PixelPlaylistListPlaylistItem(
+                                            playlist: playlist,
+                                            layout: .row,
+                                            zoomNamespace: zoomNamespace,
+                                            onActionCompleted: { Task { await vm.load() } }
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    if index < vm.visiblePlaylists.count - 1 {
+                                        PixelDivider()
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                // Label the server playlists only when there's a derived section above to tell them apart
-                // from — on its own the header would just repeat the screen title.
-                if vm.visibleBestOfPlaylists.isEmpty {
-                    serverPlaylistRows(vm)
-                } else if !vm.visiblePlaylists.isEmpty {
-                    Section("Playlists") { serverPlaylistRows(vm) }
-                }
             }
-            .listStyle(.plain)
-            .miniPlayerBottomMargin()
-            .refreshable {
-                await vm.load()
-                await vm.loadBestOf()
-            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .refreshable {
+            await vm.load()
+            await vm.loadBestOf()
+        }
+        .miniPlayerBottomMargin()
     }
+    #endif
 
     @ViewBuilder
     private func serverPlaylistRows(_ vm: PlaylistListViewModel) -> some View {
@@ -411,12 +624,23 @@ private struct OfflinePlaylistContent: View {
 
     var body: some View {
         if playlists.isEmpty {
+            #if os(iOS)
+            PixelPlaylistListEmptyState(
+                systemImage: "wifi.slash",
+                title: "You're Offline",
+                subtitle: "No downloaded playlists available. Download playlists while online to listen offline."
+            )
+            #else
             EmptyStateView(
                 systemImage: "wifi.slash",
                 title: "You're Offline",
                 subtitle: "No downloaded playlists available. Download playlists while online to listen offline."
             )
+            #endif
         } else {
+            #if os(iOS)
+            pixelPlaylistsList
+            #else
             List {
                 Section("Downloaded Playlists") {
                     ForEach(playlists) { playlist in
@@ -428,8 +652,39 @@ private struct OfflinePlaylistContent: View {
             }
             .listStyle(.plain)
             .miniPlayerBottomMargin()
+            #endif
         }
     }
+
+    #if os(iOS)
+    /// Pixel-styled offline playlists list: same section heading, rows and destinations as the legacy list.
+    private var pixelPlaylistsList: some View {
+        let items = playlists
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                PixelBigTitle("Playlists")
+                PixelSectionHeader("Downloaded Playlists")
+                PixelPanel(padding: 0) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(items.enumerated()), id: \.offset) { index, playlist in
+                            NavigationLink(value: HomeDestination.playlistById(id: playlist.playlistId, name: playlist.name, coverArtId: playlist.coverArtId, hasZoomSource: false)) {
+                                PixelPlaylistListOfflineRow(playlist: playlist)
+                            }
+                            .buttonStyle(.plain)
+                            if index < items.count - 1 {
+                                PixelDivider()
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .miniPlayerBottomMargin()
+    }
+    #endif
 }
 
 private struct OfflinePlaylistRow: View {

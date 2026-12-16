@@ -31,45 +31,18 @@ struct CreatePlaylistSheet: View {
     #endif
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let vm = viewModel {
-                    content(vm)
-                } else {
-                    ProgressView()
-                }
-            }
-            .navigationTitle("New Playlist")
-            .navigationBarTitleDisplayModeInline()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                        .disabled(viewModel?.isCreating == true)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        guard let vm = viewModel, let c = container else { return }
-                        Task {
-                            if let created = await vm.create() {
-                                await applyCover(playlistId: created.id, container: c)
-                                onCreated?(created)
-                                dismiss()
-                            }
-                        }
-                    } label: {
-                        if viewModel?.isCreating == true {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            Text("Create")
-                                .fontWeight(.semibold)
-                        }
-                    }
-                    .disabled(!(viewModel?.canCreate ?? false))
-                }
-            }
+        Group {
+            #if os(iOS)
+            pixelContent
+            #else
+            legacyContent
+            #endif
         }
+        #if os(iOS)
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        #else
         .tint(Color.loBitAccent)
+        #endif
         #if os(iOS)
         .confirmationDialog("Add Cover Art", isPresented: $showImageOptions, titleVisibility: .visible) {
             Button("Choose from Library") {
@@ -127,6 +100,132 @@ struct CreatePlaylistSheet: View {
             nameFieldFocused = true
         }
     }
+
+    #if os(iOS)
+    /// Pixel-art create sheet (prototype 08, phone 11): grab bar, Cancel / New Playlist / Create
+    /// nav row, snapping cover carousel with square dots and camera, editable title and description.
+    private var pixelContent: some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+
+        return ZStack {
+            PixelGridBackground()
+
+            if let vm = viewModel {
+                VStack(spacing: 0) {
+                    PixelPlaylistSheetsGrabHandle()
+                    PixelPlaylistSheetsSheetNavBar(
+                        "New Playlist",
+                        leading: {
+                            PixelPlaylistSheetsTextButton(
+                                "Cancel",
+                                isEnabled: vm.isCreating == false,
+                                action: { dismiss() }
+                            )
+                        },
+                        trailing: {
+                            if vm.isCreating {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(accent)
+                            } else {
+                                PixelPlaylistSheetsTextButton(
+                                    "Create",
+                                    isEnabled: vm.canCreate,
+                                    action: {
+                                        guard let c = container else { return }
+                                        Task {
+                                            if let created = await vm.create() {
+                                                await applyCover(playlistId: created.id, container: c)
+                                                onCreated?(created)
+                                                dismiss()
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    )
+
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            coverCarousel(vm)
+                                .padding(.horizontal, 14)
+                                .padding(.top, 2)
+
+                            VStack(spacing: 6) {
+                                TextField("Playlist Title", text: Bindable(vm).name)
+                                    .focused($nameFieldFocused)
+                                    .submitLabel(.done)
+                                    .pixelPlaylistSheetsField(isTitle: true, isFocused: nameFieldFocused)
+
+                                TextField("Description", text: Bindable(vm).description, axis: .vertical)
+                                    .lineLimit(1...4)
+                                    .pixelPlaylistSheetsField(isTitle: false, isFocused: false)
+                            }
+                            .padding(.horizontal, 4)
+                            .padding(.top, 2)
+                            .padding(.bottom, 10)
+                            .padding(.horizontal, 14)
+                        }
+                        .padding(.bottom, 20)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .scrollIndicators(.hidden)
+                }
+            } else {
+                ProgressView()
+                    .tint(accent)
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .tint(accent)
+        .presentationBackground(Color(pixelHex: palette.bg))
+        .presentationCornerRadius(0)
+    }
+    #else
+    /// macOS keeps the original system form appearance.
+    private var legacyContent: some View {
+        NavigationStack {
+            Group {
+                if let vm = viewModel {
+                    content(vm)
+                } else {
+                    ProgressView()
+                }
+            }
+            .navigationTitle("New Playlist")
+            .navigationBarTitleDisplayModeInline()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .disabled(viewModel?.isCreating == true)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        guard let vm = viewModel, let c = container else { return }
+                        Task {
+                            if let created = await vm.create() {
+                                await applyCover(playlistId: created.id, container: c)
+                                onCreated?(created)
+                                dismiss()
+                            }
+                        }
+                    } label: {
+                        if viewModel?.isCreating == true {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Text("Create")
+                                .fontWeight(.semibold)
+                        }
+                    }
+                    .disabled(!(viewModel?.canCreate ?? false))
+                }
+            }
+        }
+    }
+    #endif
 
     @ViewBuilder
     private func content(_ vm: CreatePlaylistViewModel) -> some View {
@@ -192,7 +291,8 @@ struct CreatePlaylistSheet: View {
     /// (an empty playlist has no first track to derive from yet — that derivation is the edit flow's job);
     /// forms differ by geometry. The live title renders into the gradient cards.
     private func coverCarousel(_ vm: CreatePlaylistViewModel) -> some View {
-        PlaylistCoverCarousel(
+        #if os(iOS)
+        return PixelPlaylistSheetsCoverCarousel(
             title: vm.name,
             selectedGradient: selectedGradient,
             isPhotoSelected: photoIsCover,
@@ -211,15 +311,40 @@ struct CreatePlaylistSheet: View {
             onRequestPhotoPicker: {
                 selectedGradient = nil
                 photoIsCover = true
-                #if os(iOS)
                 showImageOptions = true
-                #endif
             },
             onSelectGradient: { shape in
                 selectedGradient = shape
                 photoIsCover = false        // keep pendingImage so the photo card preview survives
             }
         )
+        #else
+        return PlaylistCoverCarousel(
+            title: vm.name,
+            selectedGradient: selectedGradient,
+            isPhotoSelected: photoIsCover,
+            photoPreview: photoPreviewImage,
+            showsPhotoOption: showsPhotoOption,
+            leadingLabel: "None",
+            onSelectLeading: {
+                selectedGradient = nil
+                photoIsCover = false        // keep pendingImage so the photo card preview survives
+            },
+            onSelectPhoto: {
+                // Swipe settled on the photo card → focus the photo as cover, NO modal.
+                selectedGradient = nil
+                photoIsCover = true
+            },
+            onRequestPhotoPicker: {
+                selectedGradient = nil
+                photoIsCover = true
+            },
+            onSelectGradient: { shape in
+                selectedGradient = shape
+                photoIsCover = false        // keep pendingImage so the photo card preview survives
+            }
+        )
+        #endif
     }
 
     /// Applies the chosen cover after the playlist is created: render+cache+upload via PlaylistCoverManager

@@ -15,18 +15,36 @@ struct FavoritesView: View {
     @State private var showDownloadWarning = false
     /// Count quoted by the warning — captured at tap time so the dialog can't show a stale number.
     @State private var downloadWarningCount = 0
+    #if os(iOS)
+    /// Keeps one swiped favorite track row open at a time.
+    @State private var swipeGroup = SwipeRevealGroup()
+    #endif
 
     var body: some View {
         Group {
             if let vm = viewModel {
                 content(vm)
             } else {
+                #if os(iOS)
+                PixelSongsFavoritesLoadingState()
+                #else
                 LoadingStateView()
+                #endif
             }
         }
+        #if os(iOS)
+        .loBitContentWidth()
+        .navigationTitle("")
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        .pixelScreenBackground()
+        .environment(swipeGroup)
+        #else
         .loBitContentWidth()
         .navigationTitle("Favorites")
         .navigationBarTitleDisplayModeInline()
+        #endif
         .onAppear {
             guard let container else { return }
             if viewModel == nil {
@@ -44,6 +62,9 @@ struct FavoritesView: View {
     @ViewBuilder
     private func content(_ vm: FavoritesViewModel) -> some View {
         let isEmpty = vm.songs.isEmpty && vm.albums.isEmpty && vm.artists.isEmpty
+        #if os(iOS)
+        pixelContent(vm, isEmpty: isEmpty)
+        #else
         if vm.isLoading && isEmpty {
             LoadingStateView()
         } else if let error = vm.error, isEmpty {
@@ -76,7 +97,42 @@ struct FavoritesView: View {
                 Task { await vm.downloadAll() }
             }
         }
+        #endif
     }
+
+    #if os(iOS)
+    @ViewBuilder
+    private func pixelContent(_ vm: FavoritesViewModel, isEmpty: Bool) -> some View {
+        if vm.isLoading && isEmpty {
+            PixelSongsFavoritesLoadingState()
+        } else if let error = vm.error, isEmpty {
+            PixelSongsFavoritesEmptyScreen(
+                title: "Favorites",
+                systemImage: "exclamationmark.triangle",
+                messageTitle: "Unable to Load Favorites",
+                subtitle: LocalizedStringKey(error.displayMessage),
+                action: error.retryAction { Task { await vm.load() } }
+            )
+        } else if isEmpty {
+            PixelSongsFavoritesEmptyScreen(
+                title: "Favorites",
+                pixelIcon: .star,
+                messageTitle: "No favorites yet",
+                subtitle: "Songs, albums, and artists you favorite will appear here."
+            )
+        } else {
+            let serverId = container?.serverState.activeServer?.id
+            PixelSongsFavoritesFavoritesScreen(
+                vm: vm,
+                serverId: serverId,
+                songToAddToPlaylist: $songToAddToPlaylist,
+                showDownloadWarning: $showDownloadWarning,
+                downloadWarningCount: $downloadWarningCount
+            )
+            .id(serverId)
+        }
+    }
+    #endif
 
     @ViewBuilder
     private func songsSection(_ vm: FavoritesViewModel, _ songs: [DisplayableSong]) -> some View {
