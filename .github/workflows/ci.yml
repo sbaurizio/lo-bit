@@ -36,7 +36,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT: Cassette.xcodeproj
+  PROJECT: LoBit.xcodeproj
 
 jobs:
   build:
@@ -69,7 +69,7 @@ jobs:
           key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
           restore-keys: spm-${{ runner.os }}-
 
-      # `-scheme Cassette ... build` compiles the app and the widgets, and NOT the test
+      # `-scheme LoBit ... build` compiles the app and the widgets, and NOT the test
       # target — so this job stayed green on a test-target break and a green "Build iOS"
       # meant less than it looked like it meant. The PSDownloadStub break is the case in
       # point: only the test job could fail on it, and that run had been cancelled.
@@ -81,7 +81,7 @@ jobs:
       # beside the test job, and they finish in 2.5-3.5 min against its 5-7 min, so the
       # extra ~10-25s is absorbed by headroom that was already there.
       #
-      # `build-for-testing` still writes Cassette.app to Build/Products, which is what the
+      # `build-for-testing` still writes LoBit.app to Build/Products, which is what the
       # localization check below reads; the test bundle lands in its PlugIns.
       #
       # The job name is deliberately unchanged: it is a required check in branch protection,
@@ -91,7 +91,7 @@ jobs:
           set -o pipefail
           xcodebuild \
             -project "$PROJECT" \
-            -scheme CassetteTests \
+            -scheme LoBitTests \
             -destination '${{ matrix.destination }}' \
             -configuration Debug \
             -clonedSourcePackagesDirPath .spm \
@@ -144,7 +144,7 @@ jobs:
           set -o pipefail
           xcodebuild \
             -project "$PROJECT" \
-            -scheme CassetteTests \
+            -scheme LoBitTests \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
             -configuration Debug \
             -clonedSourcePackagesDirPath .spm \

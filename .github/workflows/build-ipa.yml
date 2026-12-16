@@ -17,10 +17,10 @@ permissions:
   contents: read
 
 env:
-  PROJECT: Cassette.xcodeproj
-  SCHEME: Cassette
+  PROJECT: LoBit.xcodeproj
+  SCHEME: LoBit
   # Name of the .app bundle produced by the scheme (PRODUCT_NAME of the app target).
-  APP_BUNDLE: Cassette
+  APP_BUNDLE: LoBit
   # Name used for the .ipa file and the artifact.
   IPA_NAME: Lo-Bit
 

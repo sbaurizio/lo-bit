@@ -2,7 +2,7 @@
 # Fails when a build log contains a compiler warning from our own source.
 #
 # Dependency checkouts and generated sources are filtered out: a warning inside
-# SwiftSonic or AudioStreaming is not something a Cassette pull request can fix,
+# SwiftSonic or AudioStreaming is not something a LoBit pull request can fix,
 # and failing on it would make the gate unactionable.
 #
 # Usage: check-warnings.sh <log> [--warn-only]
@@ -34,5 +34,5 @@ if [ "$mode" = "--warn-only" ]; then
     exit 0
 fi
 
-echo "::error::${count} compiler warning(s). Cassette builds warning-free; please resolve them."
+echo "::error::${count} compiler warning(s). LoBit builds warning-free; please resolve them."
 exit 1

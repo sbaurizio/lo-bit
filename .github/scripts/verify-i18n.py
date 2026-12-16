@@ -19,7 +19,7 @@ import pathlib
 import subprocess
 import sys
 
-DEFAULT_CATALOG = "Cassette/Localizable.xcstrings"
+DEFAULT_CATALOG = "LoBit/Localizable.xcstrings"
 
 
 def die(message):
@@ -39,7 +39,7 @@ def find_app(target):
         die(f"no .app bundle found under {target}")
     # Prefer the main app over any nested .appex/extension bundle.
     for app in apps:
-        if app.name == "Cassette.app":
+        if app.name == "LoBit.app":
             return app
     return apps[0]
 
