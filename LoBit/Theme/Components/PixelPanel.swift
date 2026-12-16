@@ -48,6 +48,7 @@ struct PixelPanel<Content: View>: View {
                 PixelClippedRectangle()
                     .stroke(border, lineWidth: 2)
                     .padding(1)
+                    .allowsHitTesting(false)
             }
             .clipShape(PixelClippedRectangle())
     }

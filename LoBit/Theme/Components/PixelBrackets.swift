@@ -26,6 +26,10 @@ struct PixelBrackets: View {
             bottomRight.addLine(to: CGPoint(x: right, y: bottom - length))
             context.stroke(bottomRight, with: .color(accent), lineWidth: 2)
         }
+        // Decoration only: the Canvas covers the whole view, so it must not swallow taps meant for the
+        // content underneath (it blocked every button in the mini player).
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
