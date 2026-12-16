@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<!--
+  Lo-Bit design prototype 10 — Lyrics inside the player.
+  Static HTML/CSS + vanilla JS, opens directly from the file system.
+  Starts from prototype 02 (player style C with Anna): Anna, mecha, covers and icons are original
+  and drawn from code; the approved Anna drawing and animation code is copied from 02.
+  License: MPL-2.0 (see LICENSE in the repository root).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lo-Bit · Prototype 10 · Lyrics in the player</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #05060d; color: #d8def5; }
+  body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; padding: 24px 24px 64px; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+  .page-head { max-width: 1100px; margin: 0 auto 20px; }
+  .page-head h1 { font-size: 22px; margin: 0 0 4px; }
+  .page-head p { margin: 4px 0; color: #8a93b8; max-width: 920px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .toolbar label, .toolbar button {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #2a3157;
+    border-radius: 8px; background: #0d1124; color: #d8def5; font: inherit; cursor: pointer;
+  }
+  .toolbar input[type=file] { display: none; }
+  .layout { display: flex; flex-wrap: wrap; gap: 46px 48px; justify-content: center; max-width: 1100px; margin: 0 auto; }
+  .slot { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .caption {
+    min-height: 18px; max-width: 390px; text-align: center; color: #9aa4cc;
+    font-size: 12px; line-height: 1.35; letter-spacing: .08em; text-transform: uppercase;
+  }
+
+  /* ---------- device + style C tokens (from prototype 02) ---------- */
+  .phone {
+    position: relative; width: 390px; height: 844px; overflow: hidden; border-radius: 46px; flex: none;
+    box-shadow: 0 0 0 10px #15161c, 0 0 0 11px #2b2d36, 0 30px 60px #0008;
+    --px: 2px;
+    --bg: #080b20; --bg2: #1a2463; --panel: #1a2463; --line: #3348b8; --hi: #e6fbff;
+    --accent: #3fd9ff; --accent2: #ff5ac0; --text: #e6fbff; --dim: #3fd9ff; --grid: #121a4a;
+    --font: "VT323", monospace;
+    --title-size: 36px; --body-size: 24px; --label-size: 20px;
+    background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    -webkit-font-smoothing: none;
+  }
+  body.readable .phone { --font: system-ui, "Segoe UI", sans-serif; --title-size: 22px; --body-size: 16px; --label-size: 13px; }
+
+  .bg-grid {
+    position: absolute; inset: 0; pointer-events: none; opacity: .55;
+    background-image: linear-gradient(to right, var(--grid) var(--px), transparent var(--px)),
+      linear-gradient(to bottom, var(--grid) var(--px), transparent var(--px));
+    background-size: 32px 32px;
+  }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 0 16px; }
+  .statusbar { height: 48px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 14px 6px; font-size: var(--label-size); }
+  .status-icons { display: flex; gap: 8px; align-items: center; }
+  .header { height: 56px; display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; }
+  .header .center { text-align: center; line-height: 1.1; }
+  .kicker { font-size: var(--label-size); color: var(--dim); letter-spacing: .08em; text-transform: uppercase; }
+  .unit { display: inline-flex; align-items: center; gap: 6px; font-size: var(--label-size); color: var(--accent); text-transform: uppercase; }
+  .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; }
+  .icon { display: block; shape-rendering: crispEdges; }
+
+  .pbox {
+    position: relative; background-color: var(--bg);
+    background-image: conic-gradient(var(--panel) 25%, transparent 0 50%, var(--panel) 0 75%, transparent 0);
+    background-size: 4px 4px;
+    box-shadow: inset 0 0 0 var(--px) var(--line);
+    clip-path: polygon(var(--px) 0, calc(100% - var(--px)) 0, 100% var(--px), 100% calc(100% - var(--px)),
+      calc(100% - var(--px)) 100%, var(--px) 100%, 0 calc(100% - var(--px)), 0 var(--px));
+  }
+  .brackets::before, .brackets::after { content: ""; position: absolute; width: 14px; height: 14px; pointer-events: none; z-index: 3; border: var(--px) solid var(--accent); }
+  .brackets::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
+  .brackets::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+
+  .media-slot { position: relative; margin-top: 8px; height: 308px; }
+  .media { height: 100%; }
+  .artwork-view { display: grid; grid-template-columns: 200px 1fr; gap: 10px; }
+  .lyrics-view { display: block; }
+  .phone.lyrics-on .artwork-view { display: none; }
+  .phone.artwork-on .lyrics-view { display: none; }
+
+  .cover-wrap { position: relative; width: 144px; height: 144px; flex: none; margin: 0 auto; }
+  .cover-wrap canvas { width: 144px; height: 144px; display: block; }
+  .holo-band { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .holo-band::after { content: ""; position: absolute; top: 0; bottom: 0; width: 24px; left: -40px; background: var(--hi); opacity: .14; transform: skewX(-20deg); animation: band 3.2s steps(16) infinite; }
+  @keyframes band { to { left: 230px; } }
+
+  .pilot { display: flex; flex-direction: column; padding: 5px; }
+  .pilot .label { font-size: var(--label-size); color: var(--accent); text-transform: uppercase; line-height: 1; display: flex; justify-content: space-between; padding: 3px 5px 0; }
+  .pilot .label b { font-weight: normal; color: var(--accent2); }
+  .pilot canvas { width: 190px; height: 254px; display: block; margin: 4px auto 0; }
+  .media-col { display: flex; flex-direction: column; gap: 10px; }
+  .eq { display: flex; gap: var(--px); align-items: flex-end; height: 28px; padding: 4px; }
+  .eq i { flex: 1; background: var(--accent); height: calc(var(--h, 1) * 3px); }
+  .status { flex: 1; padding: 8px 10px; font-size: var(--label-size); line-height: 1.25; text-transform: uppercase; color: var(--dim); }
+  .status b { font-weight: normal; color: var(--accent2); }
+
+  .track { margin-top: 14px; display: grid; grid-template-columns: 1fr 40px; gap: 8px; }
+  .title { font-size: var(--title-size); line-height: 1.1; margin: 0; white-space: nowrap; overflow: hidden; text-shadow: 2px 2px 0 #ff5ac0; font-weight: normal; }
+  .artist { margin-top: 6px; color: var(--accent); white-space: nowrap; overflow: hidden; }
+  .album { margin-top: 2px; color: var(--dim); font-size: calc(var(--body-size) * .9); white-space: nowrap; overflow: hidden; }
+  .icon-btn.active { color: var(--accent2); }
+
+  .progress { margin-top: 14px; }
+  .segbar { display: flex; gap: var(--px); height: 12px; }
+  .segbar i { flex: 1; background: var(--bg2); }
+  .segbar i.on { background: var(--accent); }
+  .segbar i.head { background: var(--accent2); }
+  .times { display: flex; justify-content: space-between; margin-top: 6px; font-size: calc(var(--label-size) + 2px); color: var(--dim); }
+  .times .fmt { color: var(--accent2); }
+
+  .controls { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; padding: 0 4px; }
+  .controls .icon-btn { width: 48px; height: 48px; }
+  .play {
+    width: 84px; height: 84px; display: grid; place-items: center; cursor: pointer; border: 0; padding: 0; color: var(--bg); background: var(--accent);
+    clip-path: polygon(8px 0, calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px,
+      100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px),
+      calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px),
+      0 8px, 4px 8px, 4px 4px, 8px 4px);
+    box-shadow: inset -4px -4px 0 #0005, inset 4px 4px 0 #fff6;
+  }
+  .play:active { transform: translateY(2px); }
+  .volume { margin-top: 14px; display: flex; align-items: center; gap: 10px; }
+  .volume .segbar { flex: 1; height: 10px; }
+  .actions { margin-top: auto; margin-bottom: 30px; display: flex; justify-content: space-between; }
+  .action { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--dim); font-family: var(--font); font-size: var(--label-size); text-transform: uppercase; background: none; border: 0; cursor: pointer; }
+  .action.on { color: var(--accent2); }
+  .home-ind { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--text); opacity: .7; }
+  .scanlines { position: absolute; inset: 0; pointer-events: none; z-index: 10; background: repeating-linear-gradient(to bottom, transparent 0 2px, #00000038 2px 4px); }
+  .scanlines::after { content: ""; position: absolute; left: 0; right: 0; height: 40px; top: -40px; background: #3fd9ff10; animation: sweep 6s steps(40) infinite; }
+  @keyframes sweep { to { top: 844px; } }
+  body.still .holo-band::after, body.still .scanlines::after { animation: none; display: none; }
+
+  /* ---------- prototype 10: lyrics inside the media/artwork area ---------- */
+  [hidden] { display: none !important; }
+  .phone > .screen { z-index: 1; }
+  .phone > .home-ind { z-index: 11; }
+
+  .lyrics-panel { position: relative; height: 100%; display: flex; flex-direction: column; }
+  .lyrics-head {
+    flex: none; height: 40px; display: flex; align-items: center; gap: 6px;
+    padding: 4px 8px 4px 10px; border-bottom: 2px solid var(--grid);
+  }
+  .lyrics-head .spacer { flex: 1; }
+  .lyrics-lang {
+    display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px;
+    background: none; border: 0; color: var(--text); font-family: var(--font);
+    font-size: var(--label-size); line-height: 1; cursor: pointer;
+  }
+  .lyrics-lang:hover { color: var(--accent2); }
+  .lyrics-lang:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+  .lang-ic { display: grid; place-items: center; line-height: 0; color: var(--accent); }
+  .lang-caret { display: grid; place-items: center; line-height: 0; color: var(--dim); }
+
+  .auto-btn {
+    width: 32px; height: 32px; display: grid; place-items: center; padding: 0;
+    background: none; border: 0; color: var(--dim); cursor: pointer;
+  }
+  .auto-btn.on { color: var(--accent2); }
+  .auto-btn:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
+
+  .lyrics-body { position: relative; flex: 1; min-height: 0; }
+  .lyrics-scroll {
+    position: relative; height: 100%; overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
+    padding: 8px 113px 16px 10px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .lyrics-scroll::-webkit-scrollbar { display: none; }
+  .lyric-line {
+    display: block; width: 100%; flex: none; margin: 0; padding: 5px 0; background: none; border: 0;
+    color: var(--text); font-family: var(--font); font-size: var(--body-size); line-height: 1.15;
+    text-align: left; white-space: normal; cursor: default;
+  }
+  button.lyric-line { cursor: pointer; }
+  button.lyric-line:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
+  .lyric-line.past { color: var(--dim); }
+  .lyric-line.current { color: var(--accent2); }
+  .lyrics-scroll.plain .lyric-line { color: var(--text); }
+
+  .lang-menu { position: absolute; top: 40px; left: 8px; z-index: 6; min-width: 156px; padding: 2px 0; }
+  .menu-item {
+    width: 100%; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
+    background: none; border: 0; color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    line-height: 1; text-align: left; white-space: nowrap; cursor: pointer;
+  }
+  .menu-item + .menu-item { border-top: 2px solid var(--grid); }
+  .menu-item:hover, .menu-item:focus-visible { background: var(--bg2); outline: none; }
+  .menu-item.on { color: var(--accent); }
+
+  .lyrics-state {
+    height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; padding: 10px 113px 10px 14px; text-align: center; color: var(--dim);
+  }
+  .lyrics-state .icon { color: var(--dim); }
+  .state-title { color: var(--text); font-size: var(--body-size); line-height: 1.1; }
+  .state-msg { color: var(--dim); font-size: calc(var(--body-size) * .78); line-height: 1.25; }
+
+  .spinner { display: grid; grid-template-columns: repeat(3, 10px); grid-template-rows: repeat(3, 10px); gap: 4px; }
+  .spinner i { display: block; background: var(--accent); opacity: .18; animation: pixfade .9s steps(4) infinite; animation-delay: calc(var(--i) * -0.1125s); }
+  .spinner i.off { visibility: hidden; animation: none; }
+  @keyframes pixfade { 0% { opacity: 1; } 25% { opacity: .7; } 50% { opacity: .4; } 75% { opacity: .18; } 100% { opacity: .18; } }
+  body.still .spinner i { animation: none; opacity: .55; }
+
+  .lyrics-anna { position: absolute; right: 6px; bottom: 6px; z-index: 2; width: 105px; padding: 4px 5px 5px; }
+  .lyrics-anna .label { font-size: var(--label-size); color: var(--accent); text-transform: uppercase; line-height: 1; display: flex; justify-content: space-between; }
+  .lyrics-anna .label b { font-weight: normal; color: var(--accent2); }
+  .lyrics-anna canvas { width: 95px; height: 127px; display: block; margin: 2px auto 0; }
+
+  .notes { width: 100%; max-width: 1100px; margin: 28px auto 0; color: #b9c1e0; font-size: 14px; }
+  .notes h2 { font-size: 17px; margin: 0 0 6px; color: #d8def5; }
+  .notes ul { margin: 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<header class="page-head">
+  <h1>Lo-Bit · Prototype 10 · Lyrics in the player</h1>
+  <p>Style <strong>C · Hybrid</strong>, theme <strong>Holographic Night</strong>. Tapping <strong>Lyrics</strong> no longer opens a sheet: the player's artwork and Anna portrait area turns into the lyrics view, while the track block, scrubber, playback controls, volume and bottom actions stay where they are. Anna shrinks into the bottom-right corner of the lyrics panel and keeps singing while lyrics are shown.</p>
+  <p>Try: on the first phone tap <strong>Lyrics</strong> to toggle back to the artwork, tap a synced line to seek, open the language menu (English synced / — unsynced), toggle auto-scroll or pause; scroll the lyrics with the wheel or touch to pause auto-scroll for 3 seconds.</p>
+  <div class="toolbar">
+    <label><input type="file" id="coverInput" accept="image/*">🖼️ Upload a cover</label>
+    <button type="button" id="resetCover">↺ Sample cover</button>
+    <label><input type="checkbox" id="readable"> Readable font</label>
+    <label><input type="checkbox" id="still"> Reduce motion</label>
+  </div>
+</header>
+
+<main class="layout" id="layout">
+  <div class="slot"><div class="caption">Synced lyrics · playing — current line in accent2, past lines dim, next lines in text colour; Anna sings in the corner</div><div class="phone" id="pSynced"></div></div>
+  <div class="slot"><div class="caption">Synced lyrics · sing frame — Anna small in the corner, mouth open, visor glow and sparkles (auto-scrolled)</div><div class="phone" id="pSing"></div></div>
+  <div class="slot"><div class="caption">Unsynced (plain) lyrics — no timestamps, all lines in text colour, not tappable, no line tracking</div><div class="phone" id="pUnsynced"></div></div>
+  <div class="slot"><div class="caption">Loading lyrics</div><div class="phone" id="pLoading"></div></div>
+  <div class="slot"><div class="caption">No lyrics available — empty state</div><div class="phone" id="pEmpty"></div></div>
+  <div class="slot"><div class="caption">Lyrics not supported — server without the songLyrics extension</div><div class="phone" id="pUnsupported"></div></div>
+  <div class="slot"><div class="caption">Failed to load lyrics — error state</div><div class="phone" id="pError"></div></div>
+  <div class="slot"><div class="caption">Artwork view · Lyrics off — toggled back to the artwork (tap Lyrics to open lyrics)</div><div class="phone" id="pArtwork"></div></div>
+  <div class="slot"><div class="caption">Synced lyrics · language menu open (English synced / — unsynced)</div><div class="phone" id="pLangMenu"></div></div>
+</main>
+
+<section class="notes">
+  <h2>Notes</h2>
+  <ul>
+    <li>Lyrics replaces the media/artwork row of PixelPlayerView (Anna portrait, cover, EQ, status) instead of opening a sheet; track block, scrubber, transport, volume and bottom actions keep their positions. The Lyrics bottom action stays accent2 while lyrics are shown and toggles back to the artwork.</li>
+    <li>Synced lyrics follow LyricsViewModel.update(elapsedMs:): line tracking runs only while lyrics are visible, playing and synced (StructuredLyrics.offset is applied, here 0). Per the brief, the current line is accent2, past lines are dim, next lines use the text colour (this replaces the sheet's white opacity/blur tiers from LyricsLineView); the active line auto-scrolls to the centre (animation disabled with Reduce motion). Scrolling manually pauses auto-scroll for 3 s (userStartedScrolling / userStoppedScrolling, resumeDelay).</li>
+    <li>Tapping a synced line seeks to (line.start + offset) / 1000 through userTapped(lineIndex:) -> playerService.seek(to:). Unsynced lines are not tappable (isTappable = synced &amp;&amp; line.start != nil) and have no current line.</li>
+    <li>Loaded header: the language menu appears when availableLanguages.count &gt; 1 (here English synced and — unsynced; "und"/"xxx" display as "—"), and the auto-scroll toggle reflects autoScrollEnabled (filled icon on, outline off). Loading shows only a ProgressView; the other LyricsViewModel states are "No lyrics available", "Lyrics not supported" (+ Navidrome update message) and "Failed to load lyrics" (+ message).</li>
+    <li>Anna in the corner reuses the approved 95×127 drawing and the annaFrame / drawAnna animation layers from prototype 02, at half the portrait size (95×127 instead of 190×254). The sing-frame phone freezes the open-mouth sing frame with visor glow and sparkles.</li>
+    <li>Left out of this page: the live-stream variant (Lyrics action disabled, scrubber hidden), the player's More menu (Go to Album, Go to Artist, Add to Playlist, Share, Instant Mix, Smart Shuffle — unchanged from prototype 02) and any UI for the lyrics offset (the app has none; offset only shifts tracking and seek).</li>
+    <li>All artist, album and lyric names are invented placeholders.</li>
+  </ul>
+</section>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- palettes (style C UI + Anna portrait)
+const UI_PAL = { w: "#e6fbff", m: "#ff5ac0" };
+const SWATCHES = ["#080b20", "#1a2463", "#3348b8", "#3fd9ff", "#ff5ac0", "#e6fbff", "#f0c4ad", "#b9788a"];
+
+// ---------------------------------------------------------------- Anna, 95x127 (original character)
+const ANNA_PAL = ["080d22", "15204b", "471b39", "1c2f72", "5f2d6d", "9a2739", "244483", "334a53", "2a559b", "a23a85", "5c627c", "626a4d", "3470a8", "d4499d", "46914a", "f85969", "ac7071", "538dc6", "279dc5", "65a04d", "ba998f", "a2b344", "53cd47", "e3aca4", "5bd2e3", "89e041", "bddd3a", "b3d4d2", "bcec7b", "f1ee3d", "fdeadd", "fcf679"];   // 32 hex strings like "080d22", index = position in ANNA_CHARS
+const ANNA_CHARS = "0123456789abcdefghijklmnopqrstuv";
+const ANNA = [
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000100000000000000000000000000000000000000000000000000000002200000000000000000000",
+  "00000000000001100100100000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000100000100001100000200000000000000000000000000000000000000000000000000000000000000000",
+  "00000000010000000100000010000200000000017emmmmme77000000000000000000000000000000000000000000000",
+  "0000000070000110000011000000000000001lsmmmmmmmmmmmmmmme7700000000000000000000000000000000000000",
+  "0000000100010000010000100000000000jpsmememmmeemmmeeeemmmmm7000000000000000000000000000000000000",
+  "00000010000000000000000000010000jspmmmmmmmeemeeeeeemmmmmmmme70000000000000000000000000000000000",
+  "0000000001000000000000000000007smmmmmmmmmmmmeeemmmmmmmmmmmmmme000000000000000000000000000000000",
+  "00000600700000000000000001000lsmmmmmeeeeeemmmmmmmmmemmmmmmmmmmm10000000000000000000000000000000",
+  "0000000000000000000000000001spmmmmmeemmmmmmmmmmmmmmmmmmmmmmmmmms7000000000000000000000000000000",
+  "00001001000000000000000000esmmmmmjemmmmeemmmmmmmmmmmmmmmmmmmmmmms100000000000000000000000000000",
+  "0000100100000000000000000ssmmmmmemmmmmemmmmmmmmeeemmmmmemmmmemmmms10000000000000000000000000000",
+  "0000000000000000000000007ssmmmmemmmmmemmmmmmmmmmeeemmmmmemmmmmmmmps0000000000000000000000000000",
+  "000000000000000000000007ssmmmmmmmmmmmmmmmmmmmmmmmmemmmmmmmmmmmmmmmss000000000002000000000000000",
+  "00016111000000000000000ssmmmmmmmmmmmmmmmmmmmmmmmmmmemmmmmsmmmmmmsmss700000000004000000000000000",
+  "0000000000000000000000sssmmsmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmsmssss00000000009200000000000000",
+  "000000000000000000000ssssssmmmmmmmmmmmmmmmmmmmmmmmmmemmmmmsmmmmpssssss0000000000000000001000101",
+  "00001000000000000000bsssssppmsmmmmmmmmmmmmmmmmmmmmmmmepmmpsjmpmsspsmss0000000000000001011110000",
+  "00001001000000000007ssspsmsmsssspmeppmmmmmmmmmemmmmsmesmmsssmmpppssmmse000000000000000000000010",
+  "0000000000000000000sspmppsmssssppmmmsmmmmmsmmmemmpmmsmmsssssmmpmmsmpmps000000000000000101101001",
+  "000003001000000000jsmsmsmsmspsssmjppssssssmmsm7emmspspjssssssmmsmmmmmms700000001001001001010010",
+  "000000000100000001smmmmmmmsmmsmpmmpsssssssmmsmbemmspssmpsmmssjmmmmmmmmmj00000000010111111111111",
+  "00000010000000000smjmmmmppmmmppmemmspspmpsmmpmgemmmmmmmmsmmmsemmmmmmmmms11010010010111111111101",
+  "0000000100010000epmmmmmmmmmmmmmmemmpmmmmmmmmmenemmmmmmmepmmmpemmmmmmmmmp70010101101011111111111",
+  "0000000010001100smemmmmmmmmmmmmeemmmmmmmmmemmbngmmmmmmmmmmmmmmmmjmmmpppp71111011111111111111111",
+  "000000000100000apemmmmmmmmmmmmmemmmmmmmmmmemmgunemmmmmmmmmmmmpemjmmmppppp1111111111111111111111",
+  "000000000011000sm1mmmmmmmmmmmme7mmmmmmmmmmemmnunemmmpmmempmmmmempjppppppp1111111111111111111111",
+  "000002200000117p71ppmmmmpemmmpekmmpmmmpjpjmpjnuunmpemmmeeppmppeepepppppjp7111111111111111313313",
+  "00000000000000kp0jppmppppepmppbkpjppppmjpeppnuuunbpejppeepppppeepeppppppm7111111113113131131111",
+  "00000000000000se1sppmppppjpepjnkpeppppjppkpjnuuuunppbjpmeppppppeejppppppje131111111111311131111",
+  "00000000000001p01sppmpppejmepbnrpeppppepjjpbnuuuuujpjejpepppppp7ejepppppje131111131311331313333",
+  "00000000000007p07pppmpppejejpknrpeppppppkppnuuuuuunepkjjepppppp6eeeppppppj311313113113331333333",
+  "0000000100000je07pppjpppeeejpnurjeppp7pklpkuuuuukkkajjgeemppppp8oc7ppppppj131131133333333313333",
+  "0011000000100j717pmpjpppeegjknukjeppjbpupjnurjjeejuunpjbejppppp8io8ppppppp711113313333333333333",
+  "0000101101001j117pjpjpppeeb7ekuu7eppbpkulnreebruuuuuunjnbjppppp38iopppppppe33333333333333333333",
+  "1010111011111b117pjpjpppebnabeejgepjlnukknjuuuuuuuuuuunkneppppp38cieppppppp13333333333333333333",
+  "1011011010111b117pjpjpppeknknuuneepnkuunuuunngknnkkkguunneppppp37uubppppppp73333333333333333333",
+  "01011111111111111pjpjppp7nuunnnnnjnbuuruuuungu20000000guneppppp1unnupppppppj3333333333333333333",
+  "10110661111111111pjpjmpp7n2b000annuuuuuuuunnk002b2221000gjpppppannnubpqpqqqq7333333333333333333",
+  "10110111111111711pjjjjpp2n201k000nuuuuuuuuuukar2u2252r0nujpppppagnnulqqpqqlqj333333333333333333",
+  "111118611111111317j7qjqqe207rau220uuuuuuuuuunru252252r2uuqppqqq6cknulqqqqqqqq733333333333333333",
+  "111113211111111111e1qjeqe22aua5222uuuuuuuuuuuuu5f52fgnuuuqjqqqq8ohnulqqqqqq7qj33333333333334333",
+  "111111113113131133731qeqqbnguk5225uuuuuuuuuuuuuu5ffuuuuukqpqqqqchonujqqqqqqjbt33333333333333333",
+  "111111111311113313371jjeqenuuu5ffkuuuuuuuuuuuuuuk55bkuuulqpqqqjihonujqqqqqql7tb3333333333333333",
+  "111111113133133131373sjjeqlunuu55nuuuuuuuuuuuuuuuuuuuuuuqbqqqeocccubjqqqqqqt3jt3333333333333333",
+  "111131331313313331333qjejbluuuuuuuuuuuuuuuuuuuuuuuuuuuurteqqeoic6uujjqtqqttt77t7333333333333333",
+  "111311131313333333333tpjjj7auuuuuuuuuuuuuuuuuuuuuuuuuuulleqeoiikuubjjtttqvqtb3vb333333333333333",
+  "113131333333333333337qqjeeenuuuuuuuuuuuuuuuuuuuuuuuuuuujnbcoi8lnubejjtttltttt3bl333333333333333",
+  "33131113333333333333bqqjeeeguuuuuuukuuuuuuuuuuuuuuuuuuanncoi6ltgbeejjtttlqtqt37l333333333333333",
+  "33333333333333333333tqtleeeguuuuuunguuuuuuuuuuuuuuuuururriicltqejjeljttvlqtlt33l333333333333333",
+  "33333333333333333337tltqeee2uuuuuuuguuuuuuuuuuuuuuuurrrrr8jlttteejjljttvlqtlq33l333333333333333",
+  "3333333333333333333ltlttjjebuuuuuuuukuuuuuuuuuuuurrrrrrrkllttqteeljljvtvlltlq33l333333333333333",
+  "3333333333333433333vtqttjjjeuuuuuuuuuuuuuuuuuuuuuorrornnnqtttqtjelllltttlltbl337333333333333333",
+  "3333333333333333337vbvttjljebuuuuuuuuuuuuuuuuuuuuuunnnunnttttttjjltlqqttqltbb3b3333333333333333",
+  "333333333333333443bt7uttjlljeuuuuuuuuuuuuuuuuuuuuuuuuuungtvvtttjlltlqqttqqtb3373333333333333333",
+  "333333333333333363bq3uttlllljbuuuuuunnnnnnknuuuuuuuuuungbtvuqtejlltlqqtqlqtb3733333333333333333",
+  "333333333333333333vl3vtvtqlleebuuuuuunnnnnnuuuuuuuuuunkkkvvvqtellqllqqtqblt33333333333333333333",
+  "333333333333333333tb3vtvtqlleeebuuuuuunnnuuuuuuuuuuuugkntvttqtjjltlbqqtq7lt33333333333333333333",
+  "333333333386668833t73vlvtqlljeeebuuuuuunnnuuuuuuuuuugknnttttltjjltlbqtql3q733333333333333333333",
+  "333333336333633333t73tqttqllljeee2uuuuuuuuuuuuuuuunggnnkttttjlljlllbqtq73t333333333343333333333",
+  "333333383363333633l73lltttlljjjeeebuuuuuuuuuuuuuugggnnnbtttltbllll7qqqb3773333333334d4333333333",
+  "333333836333333333373blqttll7ljjjeebuuuuuuuuuuungggnnnnlttt7qjlllb3qql3373333333333343333333333",
+  "3333363633333333333b33tbttlj3lj7jjjeeuuuuuuuuubgggnnnnntttt7ljlll37ll33333333333333333333333333",
+  "3333363633333333333733q7tttj3bl3ljejejkuuuuugggggnnnnnqtttbb71lj33lb333333333333333333333333333",
+  "333338333333333333337377lttb33j37l7jeejbgg5gggggnnnnnuqttlnl1b733b73333333333333333333333333333",
+  "33333863333333333333833j3ttj337b3bj3jbe075gggggnnnnnuutttnb011116333333333333333333333333333333",
+  "33336cc6333333333366c3363btt3333337731610bgggnnnnnnuulttnuk011133633333333333333333333333333333",
+  "33333833333333333333833333lt7333333163111bkgnnnnnnuuuttkukng11161613333333333333333333333333333",
+  "333338333333333333833333333tl3333316011112nnnnnnnuuuqtuuuunn01833313333333333333333333333333333",
+  "3333333333333333333833333333b7333881111112nnnnnnuuukquuuuuuk78833133333333333333333333333333331",
+  "33333363333333333633333333333333c811111112nnnnnuuuuuuuuuuua886833381333333333333333333333333313",
+  "3333333336633338336333333333333cc111111114uuuuuuuuuuuuuuu68hc8831381333333333333333333333311111",
+  "3333333383368633363333333333331h81111110bguuuuuuuuuuuuu78hcc88833330111133333333333333331331111",
+  "3333333333838368333333333333300o1111110ggguuuuuuuuuuuukooc8888833311333880133333333333333113113",
+  "33333333333333333333333333318618111110gnnkuuuuuuuuuuuu3cc88888831113333336813333333331313131311",
+  "3333333333333333333331181163331811110knnnnuuuuuuuuuuuu1838c888831166333333331101333311131111111",
+  "333333333333333333318hc13166630h1111gnnnnnuuuuuunuuuuu68c8c888610888866833000668301313111111111",
+  "333333333333333331ch88310c88830h6111knnnuuuuuuunnuuuuu88c8cc8801c88888c330118333388111111111101",
+  "33333333333333331h88h3308888130h811bnnnnuuuuuuunuuuuua868838810cd8888h3301h88883333881111111111",
+  "3333333333333331h88hc300iiio3113810nukknuuuuuunnuunkk2838888013ic8dac33016888888863338111011010",
+  "33333333333333168hhh3113c133101181gnuuuunuuuungnuuuuu18688301013chc833010h8hhc88888631600110000",
+  "33333394333333h3h88830131011111131nnuuuunuuunnuuuuuuu18683011113333h3011c888chhc883663680111000",
+  "33333344333331c3866130107771111117nnnuuuuuuuuuuuunnnn1630111107711333010888888hh6c8883366100000",
+  "3333333333333h816c830110aa7003331nuuuuuuuuuuuuuuuuuu13301111117aa7130111888888c6hh8888338000000",
+  "3333333333331c6h8881111101003i810nuuuuuuuuuuuuuuuuuu3i3311311aaa7710111h3366386hhh8888338300000",
+  "333333333333h6688881111cc136c331kuuuuuuuuuuuuuuuuuu133i3111111aa7a01111838c33638ch8888633800000",
+  "131333333331c688388310h133i33331nuuuuuuuuuuuuuuuuu13333o301ch11a711111388888ch688hc888833800000",
+  "1113313333378386a7860113i3333312nuuuuuuuuuuuuuuuu033333383088chc111111868888888888h888833600000",
+  "31333333331c388371630d3i3333331kuuuuuuuuuuuuuuuuk33333333831888chc111c6886688881888888833330000",
+  "13133133333c338818601dc33333331nuuuuuuuuuuuuuuuu333333333383088c3c111c8867h188838888888333c0000",
+  "11111331331h338881301d333333311uuuuuuuuuuuuuuuu133333333336331888c111368777a888c3888888333c0000",
+  "11111113111833363603393c333333kuuuuuuuuuuuuuuu1333333333333i33388c01108816aa88883888883333c0000",
+  "1111111111163313100c323i333331nuuuuuuuuuuuuuu1333333333333i36d188c11106337718888c688883113c0000",
+  "111111111116313010c8323i333331nuuuuuuuuuuuuu1333333333338639d1688811111686688888838883133160000",
+  "1111011111163101118310di333331uuuuuuuunnuuu033333333333i63d233688801110668888888883881133110000",
+  "00101001111333011611119333333buuuuuuunnuuu73333333333i33990368838801111166688888888c31111360000",
+  "0010011111c311110111314333333auuuuuuukuuu1333333333i8349003188668c110110013666888h8886633380000",
+  "0000010000c3301106633314c3333buuuuuunuuu7333333336c36d001113388861110101100036666c8883333380000",
+  "00000000006330108633331d833334uuuuunuuu333333333i33d21111663036130010101111103666c8883333380000",
+  "000000000033110831333312383331uuuuuuuu73333333i33920113166663033171001011111106666c883311060000",
+  "0000000000011133333333314i3331uuuukuun333333i63940113333636663017aa000110111113668c883199410000",
+  "000000000001108313366331933331uuunnuu333338839911133333339666311aaa0001011111106688883333310000",
+  "0000000000811c663336833303c331nunkuu13336i39d0113333333333666631aaa7000011111101688883633360000",
+  "000000000081083133333333193333nungu0333c6491113333333883366666311a77000111111110383881333360000",
+  "000000000181c13333333333313c334nnng336i39011333333338833386666130777000111111112016830333110000",
+  "000000000611cc13333333333143331ggk13i3420133333333333333366661333171100111111141110361110100000",
+  "000000000c108863333333333304i30gg03i34011333333333333333333386333011100111111113333111111110000",
+  "00000000081066c13333333333123c1g03c320133333333333333333838683333111110011111213333c11111110000",
+  "000000003310368833333333333148101i4011333333333333333366c88863333111110011111043333o33311130000",
+  "000000006110333333333333333101c0840113333333333333331c38888633333101111011117193333i33311110000",
+  "0000000031103331111333333333126020113333333333333333c68888633333313011110177a7d1333833311110000",
+  "000000033110333311111133313310460113333333333333333336886333333331331111117aaa243333i1311111000",
+  "000000081110333111111111331111210111111333333333333c66333333333331333010117aaa193333c3631113000",
+  "000000061101033111111111113111021111333333111111111333333333313313333333011aaa7d3333i3331113000",
+  "0000000311110633111111111111110411111111111111111111333333331436131333330117a104133336331113000",
+  "0000006111111133101111111111110411111111111111111131333333314360311133600110111144333i331111000",
+  "0000003111111033311111111111100401111111111111111113333333311331311333600011111112933i331111300",
+  "00000031101111063111111111111112011101111111111111333333333336031131360000111111112138331111300",
+];                                  // 127 strings of 95 chars each
+const ANNA_W = 95, ANNA_H = 127;
+
+function annaFrame({ blink = false, sing = false } = {}) {
+  const m = ANNA.map((r) => [...r]);
+  if (blink) {
+    // happy closed eyes: clear both eye boxes with skin, then draw the "^ ^" lids
+    for (let y = 47; y <= 52; y++) for (let x = 26; x <= 33; x++) m[y][x] = "u";
+    for (let y = 46; y <= 52; y++) for (let x = 45; x <= 56; x++) m[y][x] = "u";
+    for (let x = 28; x <= 31; x++) m[49][x] = "0";
+    m[50][27] = "0"; m[50][32] = "0";
+    m[51][26] = "0"; m[51][33] = "0";
+    for (let x = 48; x <= 53; x++) m[48][x] = "0";
+    m[49][46] = "0"; m[49][47] = "0"; m[49][54] = "0"; m[49][55] = "0";
+    m[50][45] = "0"; m[50][56] = "0";
+  }
+  if (sing) {
+    // open mouth
+    m[64][37] = "k"; for (let x = 38; x <= 41; x++) m[64][x] = "2"; m[64][42] = "k";
+    m[65][38] = "2"; m[65][39] = "5"; m[65][40] = "5"; m[65][41] = "2";
+    m[66][39] = "n"; m[66][40] = "n";
+  }
+  return m.map((r) => r.join(""));
+}
+const SPARKLES = [{ x: 6, y: 18 }, { x: 86, y: 24 }, { x: 84, y: 60 }, { x: 10, y: 30 }, { x: 80, y: 10 }];
+function drawSparkle(ctx, { x, y }, phase) {
+  if (phase === 0) return;
+  ctx.fillStyle = UI_PAL.w; ctx.fillRect(x, y, 1, 1);
+  if (phase === 2) { ctx.fillStyle = UI_PAL.m; for (const [ax, ay] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.fillRect(x + ax, y + ay, 1, 1); }
+}
+function drawAnna(ctx, rows, { glow = false } = {}) {
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const GLOW = { o: "#e6fbff", i: "#5bd2e3", c: "#279dc5", h: "#5bd2e3" };
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const ch = row[x], idx = ANNA_CHARS.indexOf(ch);
+      let hex = idx >= 0 && ANNA_PAL[idx] ? "#" + ANNA_PAL[idx] : null;
+      if (glow && x >= 58 && x <= 68 && y >= 40 && y <= 60 && GLOW[ch]) hex = GLOW[ch];
+      if (!hex) continue;
+      ctx.fillStyle = hex; ctx.fillRect(x, y, 1, 1);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- mecha unit icon (original)
+const MECHA = ["...k........k...", "...kk......kk...", "....kkkkkkkk....", "...kaaaaaaaak...", "..kaaaaaaaaaak..",
+  "..kakkkkkkkkak..", "..kakvvvvvvkak..", "..kakkkkkkkkak..", "..kaaaaaaaaaak..", "..kaakaaaakaak..",
+  "...kaakaakaak...", "....kaaaaaak....", ".....kkkkkk....."];
+function drawMecha(ctx) { MECHA.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === ".") return; ctx.fillStyle = { k: "#e6fbff", a: "#3348b8", v: "#3fd9ff" }[ch]; ctx.fillRect(x, y, 1, 1); })); }
+
+// ---------------------------------------------------------------- icons (16x16, original)
+function grid() { return Array.from({ length: 16 }, () => Array(16).fill(0)); }
+function fromRows(rows) { const full = rows.concat(Array(Math.max(0, 16 - rows.length)).fill("")).slice(0, 16); return full.map((r) => [...r.padEnd(16, ".").slice(0, 16)].map((c) => (c === "x" ? 1 : 0))); }
+function mirrorX(g) { return g.map((r) => r.slice().reverse()); }
+function plot(g, x, y) { if (x >= 0 && x < 16 && y >= 0 && y < 16) g[y][x] = 1; }
+const ICONS = {};
+ICONS.play = (() => { const g = grid(); const w = [1, 3, 4, 6, 7, 9]; for (let i = 0; i < 6; i++) for (let x = 0; x < w[i]; x++) { plot(g, 4 + x, 2 + i); plot(g, 4 + x, 13 - i); } return g; })();
+ICONS.pause = (() => { const g = grid(); for (let y = 3; y <= 12; y++) for (const x of [4, 5, 6, 9, 10, 11]) plot(g, x, y); return g; })();
+ICONS.next = (() => { const g = grid(); const w = [2, 3, 5, 6, 8]; for (let i = 0; i < 5; i++) for (let x = 0; x < w[i]; x++) { plot(g, 3 + x, 3 + i); plot(g, 3 + x, 12 - i); } for (let y = 3; y <= 12; y++) { plot(g, 12, y); plot(g, 13, y); } return g; })();
+ICONS.prev = mirrorX(ICONS.next);
+ICONS.shuffle = fromRows(["", "...........x....", "...........xx...", "xxx.......xxxx..", "...x.....x.xx...", "....x...x..x....", ".....x.x........", "......x.........", ".....x.x........", "....x...x..x....", "...x.....x.xx...", "xxx.......xxxx..", "...........xx...", "...........x...."]);
+ICONS.repeat = (() => { const g = grid(); const half = []; for (let x = 1; x <= 11; x++) half.push([x, 3]); for (let y = 4; y <= 8; y++) half.push([1, y]); half.push([9, 1], [10, 2], [10, 4], [9, 5]); for (const [x, y] of half) { plot(g, x, y); plot(g, 15 - x, 15 - y); } return g; })();
+ICONS.heart = fromRows(["", "", "", "", "....xx...xx.....", "...xxxx.xxxx....", "...xxxxxxxxx....", "...xxxxxxxxx....", "....xxxxxxx.....", ".....xxxxx......", "......xxx.......", ".......x........"]);
+ICONS.chevronDown = (() => { const g = grid(); for (let i = 0; i < 6; i++) { plot(g, 2 + i, 5 + i); plot(g, 3 + i, 5 + i); plot(g, 13 - i, 5 + i); plot(g, 12 - i, 5 + i); } return g; })();
+ICONS.more = (() => { const g = grid(); for (const x0 of [2, 7, 12]) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) plot(g, x0 + dx, 7 + dy); return g; })();
+ICONS.queue = fromRows(["", "", "", "", "..xx.xxxxxxxxx..", "", "", "..xx.xxxxxxxxx..", "", "", "..xx.xxxxxxxxx..", "", "", "..........x.....", ".........xx....."]);
+ICONS.lyrics = fromRows(["", "", "..xxxxxxxxxxxx..", ".x............x.", ".x..xxxxxxxx..x.", ".x............x.", ".x..xxxxxx....x.", ".x............x.", "..xxxxxxxxxxxx..", "....x...........", "...x............"]);
+ICONS.speaker = fromRows(["", "", "", "", ".......x....x...", "......xx.....x..", "..xxxxxx..x...x.", "..xxxxxx...x..x.", "..xxxxxx...x..x.", "..xxxxxx..x...x.", "......xx.....x..", ".......x....x..."]);
+ICONS.output = fromRows(["", "", "..xxxxxxxxxxxx..", "..x..........x..", "..x..........x..", "..x..........x..", "..x..........x..", "..xxxxxxxxxxxx..", "", "......xxxx......", ".....xxxxxx.....", "....xxxxxxxx....", "...xxxxxxxxxx..."]);
+ICONS.signal = fromRows(["", "", "", "", "", "", "", "", "............xx..", "............xx..", ".........xx.xx..", ".........xx.xx..", "......xx.xx.xx..", "......xx.xx.xx..", "...xx.xx.xx.xx..", "...xx.xx.xx.xx.."]);
+ICONS.battery = fromRows(["", "", "", "", "", "xxxxxxxxxxxxx...", "x...........x...", "x.xxxxxxxx..xx..", "x.xxxxxxxx..xx..", "x.xxxxxxxx..xx..", "x...........x...", "xxxxxxxxxxxxx..."]);
+function iconSVG(g, size) {
+  let rects = "";
+  for (let y = 0; y < 16; y++) { let x = 0; while (x < 16) { if (!g[y][x]) { x++; continue; } let run = 1; while (x + run < 16 && g[y][x + run]) run++; rects += `<rect x="${x}" y="${y}" width="${run}" height="1"/>`; x += run; } }
+  return `<svg class="icon" viewBox="0 0 16 16" width="${size}" height="${size}" fill="currentColor" aria-hidden="true">${rects}</svg>`;
+}
+
+// ---------------------------------------------------------------- cover (original sample scene + pixelation)
+const BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+function makeSampleScene() {
+  const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d");
+  const sky = x.createLinearGradient(0, 0, 0, 100); sky.addColorStop(0, "#090c2e"); sky.addColorStop(.55, "#3b1f7a"); sky.addColorStop(1, "#ff5fa8");
+  x.fillStyle = sky; x.fillRect(0, 0, 128, 128); x.fillStyle = "#e9f6ff";
+  for (const [sx, sy] of [[10, 8], [30, 20], [55, 6], [70, 26], [112, 12], [120, 40], [18, 40], [48, 34]]) x.fillRect(sx, sy, 1, 1);
+  x.beginPath(); x.arc(92, 34, 18, 0, Math.PI * 2); x.fill();
+  x.fillStyle = "#b9cdee"; x.beginPath(); x.arc(86, 30, 4, 0, 7); x.fill(); x.beginPath(); x.arc(98, 42, 3, 0, 7); x.fill();
+  x.fillStyle = "#0d1030"; x.fillRect(36, 34, 16, 14); x.fillRect(38, 28, 2, 7); x.fillRect(48, 28, 2, 7); x.fillRect(22, 48, 44, 12); x.fillRect(30, 58, 28, 40); x.fillRect(18, 58, 10, 34); x.fillRect(60, 58, 10, 34);
+  x.fillStyle = "#42e8ff"; x.fillRect(39, 40, 10, 3); x.fillStyle = "#ff4fb8"; x.fillRect(42, 64, 4, 4);
+  for (const [bx, by, bw] of [[0, 86, 16], [14, 96, 12], [24, 80, 14], [56, 90, 16], [70, 76, 14], [84, 92, 12], [96, 70, 16], [112, 88, 16]]) {
+    x.fillStyle = "#141a3d"; x.fillRect(bx, by, bw, 128 - by);
+    for (let wy = by + 4; wy < 124; wy += 6) for (let wx = bx + 2; wx < bx + bw - 2; wx += 4) if ((wx * 7 + wy * 3) % 5 < 2) { x.fillStyle = (wx + wy) % 3 ? "#42e8ff" : "#ff7ccc"; x.fillRect(wx, wy, 2, 2); }
+  }
+  x.fillStyle = "#080a1e"; x.fillRect(0, 122, 128, 6); return c;
+}
+function pixelateInto(canvas, source) {
+  const n = 48; canvas.width = canvas.height = n;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  const sw = source.width, sh = source.height, side = Math.min(sw, sh);
+  ctx.drawImage(source, (sw - side) / 2, (sh - side) / 2, side, side, 0, 0, n, n);
+  const img = ctx.getImageData(0, 0, n, n), d = img.data, pal = SWATCHES.map(hexToRgb);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4, t = BAYER4[y % 4][x % 4] / 16 - 0.5;
+    const r = d[i] + t * 56, g = d[i + 1] + t * 56, b = d[i + 2] + t * 56;
+    let best = 0, bd = Infinity; pal.forEach((p, k) => { const dd = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2; if (dd < bd) { bd = dd; best = k; } });
+    [d[i], d[i + 1], d[i + 2]] = pal[best]; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// ---------------------------------------------------------------- prototype 10 icons (16x16, original)
+ICONS.globe = (() => {
+  const g = grid();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const dx = x - 7.5, dy = y - 7.5, r = Math.hypot(dx, dy);
+    if (r <= 7.2 && r >= 5.7) plot(g, x, y);
+    if ((y === 7 || y === 8) && Math.abs(dx) <= 5.8) plot(g, x, y);
+    const e = (dx / 3.1) ** 2 + (dy / 6.8) ** 2;
+    if (r <= 6.5 && Math.abs(e - 1) < 0.13) plot(g, x, y);
+  }
+  return g;
+})();
+ICONS.caretDown = fromRows([
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "....xx....xx....",
+  ".....xx..xx.....",
+  "......xxxx......",
+  ".......xx.......",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................"
+]);
+const AUTOSCROLL_ARROW = [
+  [7, 3], [8, 3], [6, 4], [7, 4], [8, 4], [9, 4], [5, 5], [6, 5], [7, 5], [8, 5], [9, 5], [10, 5],
+  [7, 6], [8, 6], [7, 7], [8, 7], [7, 8], [8, 8], [7, 9], [8, 9],
+  [5, 10], [6, 10], [7, 10], [8, 10], [9, 10], [10, 10], [6, 11], [7, 11], [8, 11], [9, 11], [7, 12], [8, 12]
+];
+ICONS.autoscrollOn = (() => {
+  const g = grid();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (Math.hypot(x - 7.5, y - 7.5) <= 7.2) plot(g, x, y);
+  for (const [x, y] of AUTOSCROLL_ARROW) g[y][x] = 0;
+  return g;
+})();
+ICONS.autoscrollOff = (() => {
+  const g = grid();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const r = Math.hypot(x - 7.5, y - 7.5);
+    if (r <= 7.2 && r >= 5.7) plot(g, x, y);
+  }
+  for (const [x, y] of AUTOSCROLL_ARROW) plot(g, x, y);
+  return g;
+})();
+ICONS.noteList = fromRows([
+  "................",
+  "................",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "............xx..",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "............xx..",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "............xx..",
+  "..........xxxx..",
+  "..........xxxx..",
+  "..........xxx...",
+  "................",
+  "................"
+]);
+ICONS.warningTriangle = (() => {
+  const g = grid();
+  for (let y = 2; y < 15; y++) {
+    const half = Math.floor((y - 1) * 0.6);
+    for (let x = 7 - half; x <= 8 + half; x++) plot(g, x, y);
+  }
+  for (let y = 5; y <= 9; y++) { g[y][7] = 0; g[y][8] = 0; }
+  g[11][7] = 0; g[11][8] = 0; g[12][7] = 0; g[12][8] = 0;
+  return g;
+})();
+ICONS.warningOctagon = (() => {
+  const g = grid();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const dx = Math.abs(x - 7.5), dy = Math.abs(y - 7.5);
+    if (Math.max(dx, dy) <= 6.5 && dx + dy <= 9.6) plot(g, x, y);
+  }
+  for (let y = 5; y <= 9; y++) { g[y][7] = 0; g[y][8] = 0; }
+  g[11][7] = 0; g[11][8] = 0; g[12][7] = 0; g[12][8] = 0;
+  return g;
+})();
+function icon(name, size) { return iconSVG(ICONS[name], size); }
+
+// ---------------------------------------------------------------- lyrics data (invented placeholders)
+const LYRICS_LINES = [
+  { start: 0, text: "Signal lights are waking" },
+  { start: 6000, text: "under violet steel" },
+  { start: 12000, text: "Neon hangar humming" },
+  { start: 18000, text: "every wire feels real" },
+  { start: 24000, text: "Engines in the dark" },
+  { start: 30000, text: "counting down the stars" },
+  { start: 36000, text: "Static on the radio" },
+  { start: 42000, text: "calling where you are" },
+  { start: 48000, text: "Hold the line, LB-01" },
+  { start: 54000, text: "we are almost home" },
+  { start: 60000, text: "Across the outer ring" },
+  { start: 66000, text: "the signal carries on" },
+  { start: 72000, text: "Pilot, keep the course" },
+  { start: 78000, text: "through the violet dawn" },
+  { start: 84000, text: "Neon hangar waiting" },
+  { start: 90000, text: "we are coming home" },
+  { start: 96000, text: "Lights along the runway" },
+  { start: 102000, text: "guide us through the night" },
+  { start: 108000, text: "Every star is listening" },
+  { start: 114000, text: "every pulse of light" },
+  { start: 120000, text: "Hold the line, LB-01" },
+  { start: 126000, text: "we are almost home" },
+  { start: 132000, text: "Across the outer ring" },
+  { start: 138000, text: "the signal carries on" },
+  { start: 144000, text: "Neon hangar waiting" },
+  { start: 150000, text: "we are coming home" }
+];
+
+const PLAYER_CONFIGS = [
+  { id: "pSynced", mode: "lyrics", lyricsKind: "synced", playing: true, elapsed: 72, lang: "en", autoScroll: true },
+  { id: "pSing", mode: "lyrics", lyricsKind: "synced", playing: true, elapsed: 78, lang: "en", autoScroll: true, singFrame: true },
+  { id: "pUnsynced", mode: "lyrics", lyricsKind: "unsynced", playing: true, elapsed: 72, lang: "und", autoScroll: true },
+  { id: "pLoading", mode: "lyrics", lyricsKind: "loading", playing: true, elapsed: 72 },
+  { id: "pEmpty", mode: "lyrics", lyricsKind: "empty", playing: true, elapsed: 72 },
+  { id: "pUnsupported", mode: "lyrics", lyricsKind: "unsupported", playing: true, elapsed: 72 },
+  { id: "pError", mode: "lyrics", lyricsKind: "error", playing: true, elapsed: 72, errorMessage: "The request timed out." },
+  { id: "pArtwork", mode: "artwork", lyricsKind: "synced", playing: true, elapsed: 72, lang: "en", autoScroll: true },
+  { id: "pLangMenu", mode: "lyrics", lyricsKind: "synced", playing: true, elapsed: 72, lang: "en", autoScroll: true, menuOpen: true }
+];
+
+// ---------------------------------------------------------------- playback helpers
+let TICK = 0;
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+function lineIndexFor(elapsedSec) {
+  const ms = elapsedSec * 1000; // StructuredLyrics.offset is 0 in this demo
+  let idx = null;
+  for (let i = 0; i < LYRICS_LINES.length; i++) {
+    if (LYRICS_LINES[i].start <= ms) idx = i;
+    else break;
+  }
+  return idx;
+}
+
+// ---------------------------------------------------------------- Anna rendering cache (same frames as 02)
+const annaCache = new Map();
+function annaBaseCanvas(blink, sing, glow) {
+  const key = `${blink ? 1 : 0}${sing ? 1 : 0}${glow ? 1 : 0}`;
+  let c = annaCache.get(key);
+  if (!c) {
+    c = document.createElement("canvas");
+    c.width = ANNA_W;
+    c.height = ANNA_H;
+    drawAnna(c.getContext("2d"), annaFrame({ blink, sing }), { glow });
+    annaCache.set(key, c);
+  }
+  return c;
+}
+function paintAnna(ctx, { blink, sing, glow }, still, tick, singFrame = false) {
+  const base = annaBaseCanvas(blink, sing, glow);
+  ctx.clearRect(0, 0, ANNA_W, ANNA_H);
+  ctx.drawImage(base, 0, 0);
+  if (still) return;
+  if (singFrame) SPARKLES.forEach((sp) => drawSparkle(ctx, sp, 2));
+  else SPARKLES.forEach((sp, k) => {
+    const p = (tick + k * 2) % 6;
+    drawSparkle(ctx, sp, p < 2 ? 2 : p < 4 ? 1 : 0);
+  });
+}
+
+// ---------------------------------------------------------------- phone HTML builders (structure from 02)
+function lyricsLinesHTML(kind, elapsedSec) {
+  if (kind === "unsynced") return LYRICS_LINES.map((l) => `<div class="lyric-line">${l.text}</div>`).join("");
+  const idx = lineIndexFor(elapsedSec);
+  return LYRICS_LINES.map((l, i) => {
+    let cls = "lyric-line";
+    if (idx != null) {
+      if (i < idx) cls += " past";
+      else if (i === idx) cls += " current";
+    }
+    return `<button class="${cls}" type="button" data-index="${i}" data-start="${l.start}">${l.text}</button>`;
+  }).join("");
+}
+function lyricsAnnaHTML() {
+  return `<div class="lyrics-anna pbox">
+    <div class="label"><span>Anna</span><b class="link">○</b></div>
+    <canvas class="anna-corner" width="95" height="127"></canvas>
+  </div>`;
+}
+function spinnerHTML() {
+  return `<div class="spinner">${[0, 1, 2, 7, -1, 3, 6, 5, 4].map((i) => `<i${i < 0 ? ' class="off"' : ` style="--i:${i}"`}></i>`).join("")}</div>`;
+}
+function lyricsPanelHTML(cfg) {
+  const kind = cfg.lyricsKind;
+  let body;
+  if (kind === "synced" || kind === "unsynced") {
+    const langName = cfg.lang === "und" ? "—" : "English";
+    const autoOn = cfg.autoScroll !== false;
+    body = `<div class="lyrics-head">
+        <button class="lyrics-lang" type="button" aria-haspopup="menu" aria-expanded="${cfg.menuOpen ? "true" : "false"}">
+          <span class="lang-ic">${icon("globe", 22)}</span>
+          <span class="lang-name">${langName}</span>
+          <span class="lang-caret">${icon("caretDown", 16)}</span>
+        </button>
+        <span class="spacer"></span>
+        <button class="auto-btn${autoOn ? " on" : ""}" type="button" aria-label="Auto-scroll" aria-pressed="${autoOn}">${icon(autoOn ? "autoscrollOn" : "autoscrollOff", 24)}</button>
+      </div>
+      <div class="lyrics-body">
+        <div class="lyrics-scroll${kind === "unsynced" ? " plain" : ""}">${lyricsLinesHTML(kind, cfg.elapsed || 0)}</div>
+      </div>
+      <div class="lang-menu pbox" role="menu"${cfg.menuOpen ? "" : " hidden"}>
+        <button class="menu-item${cfg.lang === "en" ? " on" : ""}" type="button" role="menuitem" data-lang="en">English</button>
+        <button class="menu-item${cfg.lang === "und" ? " on" : ""}" type="button" role="menuitem" data-lang="und">—</button>
+      </div>
+      ${lyricsAnnaHTML()}`;
+  } else if (kind === "loading") {
+    body = `<div class="lyrics-state">${spinnerHTML()}</div>${lyricsAnnaHTML()}`;
+  } else if (kind === "empty") {
+    body = `<div class="lyrics-state">${icon("noteList", 64)}<div class="state-title">No lyrics available</div></div>${lyricsAnnaHTML()}`;
+  } else if (kind === "unsupported") {
+    body = `<div class="lyrics-state">${icon("warningTriangle", 64)}<div class="state-title">Lyrics not supported</div><div class="state-msg">Update your Navidrome server to enable the songLyrics extension</div></div>${lyricsAnnaHTML()}`;
+  } else {
+    body = `<div class="lyrics-state">${icon("warningOctagon", 64)}<div class="state-title">Failed to load lyrics</div><div class="state-msg">${cfg.errorMessage || "The request timed out."}</div></div>${lyricsAnnaHTML()}`;
+  }
+  return `<div class="lyrics-panel pbox brackets">${body}</div>`;
+}
+function buildPhoneHTML(cfg) {
+  const lyricsOn = cfg.mode === "lyrics";
+  const playIcon = cfg.playing ? "pause" : "play";
+  return `<div class="bg-grid"></div>
+  <div class="screen">
+    <div class="statusbar"><span>21:47</span><span class="status-icons">${icon("signal", 20)}${icon("battery", 20)}</span></div>
+    <div class="header">
+      <button class="icon-btn" type="button" aria-label="Close player">${icon("chevronDown", 32)}</button>
+      <div class="center">
+        <div class="kicker">Now playing</div>
+        <div class="unit"><canvas class="mecha" width="16" height="16" style="width:24px;height:24px"></canvas>Unit LB-01</div>
+      </div>
+      <button class="icon-btn" type="button" aria-label="More">${icon("more", 32)}</button>
+    </div>
+    <div class="media-slot">
+      <div class="media artwork-view">
+        <div class="pilot pbox">
+          <div class="label"><span>Anna</span><b class="link">○</b></div>
+          <canvas class="portrait" width="95" height="127"></canvas>
+        </div>
+        <div class="media-col">
+          <div class="cover-wrap pbox brackets"><canvas class="cover"></canvas><div class="holo-band"></div></div>
+          <div class="eq pbox"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="status pbox">
+            <div>Pilot</div>
+            <div><span style="color:var(--text)">Anna</span></div>
+            <div>Sync <b class="sync">98%</b></div>
+            <div>Link <b class="link2">○</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="media lyrics-view">${lyricsPanelHTML(cfg)}</div>
+    </div>
+    <div class="track">
+      <div>
+        <h3 class="title">Neon Hangar</h3>
+        <div class="artist">Orbit Static</div>
+        <div class="album">Night Shift Protocol · 2026</div>
+      </div>
+      <button class="icon-btn fav" type="button" aria-label="Favorite">${icon("heart", 32)}</button>
+    </div>
+    <div class="progress">
+      <div class="segbar seek"></div>
+      <div class="times"><span class="elapsed">1:12</span><span class="fmt">FLAC · 44.1k</span><span class="total">3:48</span></div>
+    </div>
+    <div class="controls">
+      <button class="icon-btn shuffle" type="button" aria-label="Shuffle">${icon("shuffle", 32)}</button>
+      <button class="icon-btn" type="button" aria-label="Previous">${icon("prev", 32)}</button>
+      <button class="play" type="button" aria-label="${cfg.playing ? "Pause" : "Play"}">${icon(playIcon, 48)}</button>
+      <button class="icon-btn" type="button" aria-label="Next">${icon("next", 32)}</button>
+      <button class="icon-btn repeat" type="button" aria-label="Repeat">${icon("repeat", 32)}</button>
+    </div>
+    <div class="volume">${icon("speaker", 32)}<div class="segbar vol"></div></div>
+    <div class="actions">
+      <button class="action${lyricsOn ? " on" : ""}" type="button" data-act="lyrics">${icon("lyrics", 32)}Lyrics</button>
+      <button class="action" type="button" data-act="queue">${icon("queue", 32)}Queue</button>
+      <button class="action" type="button" data-act="output">${icon("output", 32)}Output</button>
+    </div>
+  </div>
+  <div class="scanlines"></div>
+  <div class="home-ind"></div>`;
+}
+
+// ---------------------------------------------------------------- phone state + wiring
+const phones = new Map();
+
+function updateLyricsClasses(st) {
+  if (!st.scrollEl) return;
+  const lines = [...st.scrollEl.querySelectorAll(".lyric-line")];
+  if (st.lyricsKind !== "synced") {
+    lines.forEach((l) => l.classList.remove("past", "current"));
+    return;
+  }
+  const idx = st.currentIndex;
+  lines.forEach((l, i) => {
+    l.classList.toggle("past", idx != null && i < idx);
+    l.classList.toggle("current", idx != null && i === idx);
+  });
+}
+function scrollToActive(st, smooth) {
+  if (!st.scrollEl || st.mode !== "lyrics") return;
+  if (st.lyricsKind !== "synced" || !st.autoScroll || st.isUserScrolling) return;
+  if (st.currentIndex == null) return;
+  const line = st.scrollEl.querySelector(`.lyric-line[data-index="${st.currentIndex}"]`);
+  if (!line) return;
+  const sr = st.scrollEl.getBoundingClientRect();
+  if (sr.height === 0) return;
+  const lr = line.getBoundingClientRect();
+  const top = lr.top - sr.top + st.scrollEl.scrollTop;
+  const target = Math.max(0, top - (st.scrollEl.clientHeight - line.offsetHeight) / 2);
+  if (smooth && !document.body.classList.contains("still")) st.scrollEl.scrollTo({ top: target, behavior: "smooth" });
+  else st.scrollEl.scrollTop = target;
+}
+function updatePlayButton(st) {
+  st.playBtn.innerHTML = iconSVG(ICONS[st.playing ? "pause" : "play"], 48);
+  st.playBtn.setAttribute("aria-label", st.playing ? "Pause" : "Play");
+}
+function syncAutoButton(st) {
+  if (!st.autoBtn) return;
+  st.autoBtn.classList.toggle("on", st.autoScroll);
+  st.autoBtn.setAttribute("aria-pressed", String(st.autoScroll));
+  st.autoBtn.innerHTML = icon(st.autoScroll ? "autoscrollOn" : "autoscrollOff", 24);
+}
+function closeLangMenu(st) {
+  const menu = st.phone.querySelector(".lang-menu");
+  const btn = st.phone.querySelector(".lyrics-lang");
+  if (menu) menu.hidden = true;
+  if (btn) btn.setAttribute("aria-expanded", "false");
+}
+function setMode(st, mode) {
+  st.mode = mode;
+  st.phone.classList.toggle("lyrics-on", mode === "lyrics");
+  st.phone.classList.toggle("artwork-on", mode === "artwork");
+  const btn = st.phone.querySelector('[data-act="lyrics"]');
+  if (btn) btn.classList.toggle("on", mode === "lyrics");
+  if (mode === "lyrics" && st.lyricsKind === "synced") {
+    st.currentIndex = lineIndexFor(st.elapsed);
+    updateLyricsClasses(st);
+    requestAnimationFrame(() => scrollToActive(st, false));
+  }
+}
+function setLanguage(st, lang) {
+  if (st.lyricsKind !== "synced" && st.lyricsKind !== "unsynced") return;
+  if (st.selectedLanguage === lang) { closeLangMenu(st); return; }
+  st.selectedLanguage = lang;
+  st.currentIndex = null;
+  st.lyricsKind = lang === "en" ? "synced" : "unsynced";
+  const label = st.phone.querySelector(".lang-name");
+  if (label) label.textContent = lang === "und" ? "—" : "English";
+  if (st.scrollEl) {
+    st.scrollEl.classList.toggle("plain", st.lyricsKind === "unsynced");
+    st.scrollEl.innerHTML = lyricsLinesHTML(st.lyricsKind, st.elapsed);
+    if (st.lyricsKind === "synced") {
+      st.currentIndex = lineIndexFor(st.elapsed);
+      updateLyricsClasses(st);
+      if (st.mode === "lyrics") requestAnimationFrame(() => scrollToActive(st, false));
+    } else {
+      st.scrollEl.scrollTop = 0;
+    }
+  }
+  st.phone.querySelectorAll(".lang-menu .menu-item").forEach((b) => b.classList.toggle("on", b.dataset.lang === lang));
+  closeLangMenu(st);
+}
+function renderPhone(st) {
+  const still = document.body.classList.contains("still");
+  const live = st.playing && !still;
+  const t = TICK;
+  const blink = st.playing ? t % 14 === 0 : t % 16 === 0;
+  const sing = live && t % 4 === 1;
+  const glow = live && t % 2 === 1;
+
+  paintAnna(st.portraitCtx, { blink, sing, glow }, still, t);
+  if (st.forceSingFrame) paintAnna(st.cornerCtx, { blink: false, sing: true, glow: true }, still, t, true);
+  else paintAnna(st.cornerCtx, { blink, sing, glow }, still, t);
+
+  st.eq.forEach((bar, k) => bar.style.setProperty("--h", live ? 1 + ((k * 5 + t * (k % 3 + 2)) % 7) : 1));
+  const on = Math.floor((st.elapsed / st.total) * st.segs.length);
+  st.segs.forEach((s, k) => { s.classList.toggle("on", k < on); s.classList.toggle("head", k === on); });
+  st.elapsedEl.textContent = fmt(st.elapsed);
+  st.totalEl.textContent = fmt(st.total);
+  st.syncEl.textContent = live ? (94 + (t % 5)) + "%" : "--";
+  st.linkEls.forEach((el) => { el.textContent = st.playing ? "●" : "○"; });
+  if (st.link2El) st.link2El.textContent = st.playing ? "●" : "○";
+
+  if (st.lyricsKind === "synced" && st.mode === "lyrics" && st.playing) {
+    const idx = lineIndexFor(st.elapsed);
+    if (idx !== st.currentIndex) {
+      st.currentIndex = idx;
+      updateLyricsClasses(st);
+      scrollToActive(st, true);
+    }
+  }
+}
+function wirePhone(st) {
+  st.playBtn.addEventListener("click", () => {
+    st.playing = !st.playing;
+    updatePlayButton(st);
+    renderPhone(st);
+  });
+  for (const cls of ["shuffle", "repeat", "fav"]) {
+    const b = st.phone.querySelector("." + cls);
+    b.addEventListener("click", () => b.classList.toggle("active"));
+  }
+  const lyricsBtn = st.phone.querySelector('[data-act="lyrics"]');
+  lyricsBtn.addEventListener("click", () => setMode(st, st.mode === "lyrics" ? "artwork" : "lyrics"));
+
+  const langBtn = st.phone.querySelector(".lyrics-lang");
+  const menu = st.phone.querySelector(".lang-menu");
+  if (langBtn && menu) {
+    langBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = menu.hidden;
+      menu.hidden = !willOpen;
+      langBtn.setAttribute("aria-expanded", String(willOpen));
+    });
+    menu.querySelectorAll(".menu-item").forEach((item) => {
+      item.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setLanguage(st, item.dataset.lang);
+      });
+    });
+  }
+  if (st.autoBtn) {
+    st.autoBtn.addEventListener("click", () => {
+      st.autoScroll = !st.autoScroll;
+      syncAutoButton(st);
+      if (st.autoScroll) {
+        st.isUserScrolling = false;
+        clearTimeout(st.resumeTimer);
+        requestAnimationFrame(() => scrollToActive(st, true));
+      }
+    });
+  }
+  if (st.scrollEl) {
+    st.scrollEl.addEventListener("click", (e) => {
+      const line = e.target.closest(".lyric-line[data-start]");
+      if (!line || st.lyricsKind !== "synced") return;
+      const start = Number(line.dataset.start);
+      if (!Number.isFinite(start)) return;
+      st.elapsed = start / 1000;
+      st.currentIndex = Number(line.dataset.index);
+      updateLyricsClasses(st);
+      renderPhone(st);
+      scrollToActive(st, true);
+    });
+    const pauseAuto = () => {
+      if (st.lyricsKind !== "synced" || !st.autoScroll) return;
+      st.isUserScrolling = true;
+      clearTimeout(st.resumeTimer);
+      st.resumeTimer = setTimeout(() => {
+        st.isUserScrolling = false;
+        scrollToActive(st, true);
+      }, 3000);
+    };
+    st.scrollEl.addEventListener("wheel", pauseAuto, { passive: true });
+    st.scrollEl.addEventListener("touchmove", pauseAuto, { passive: true });
+  }
+}
+function centerInitial() {
+  for (const st of phones.values()) {
+    if (st.mode === "lyrics" && st.lyricsKind === "synced") scrollToActive(st, false);
+  }
+}
+
+// ---------------------------------------------------------------- build every phone
+for (const cfg of PLAYER_CONFIGS) {
+  const phone = document.getElementById(cfg.id);
+  if (!phone) continue;
+  phone.classList.add(cfg.mode === "lyrics" ? "lyrics-on" : "artwork-on");
+  phone.innerHTML = buildPhoneHTML(cfg);
+  const seek = phone.querySelector(".seek");
+  const vol = phone.querySelector(".vol");
+  seek.innerHTML = "<i></i>".repeat(30);
+  vol.innerHTML = "<i></i>".repeat(16);
+  [...vol.children].forEach((i, k) => i.classList.toggle("on", k < 11));
+  phone.querySelectorAll(".mecha").forEach((cv) => drawMecha(cv.getContext("2d")));
+  const st = {
+    cfg, phone,
+    mode: cfg.mode,
+    lyricsKind: cfg.lyricsKind,
+    playing: cfg.playing !== false,
+    elapsed: cfg.elapsed || 0,
+    total: 228,
+    selectedLanguage: cfg.lang || "en",
+    autoScroll: cfg.autoScroll !== false,
+    currentIndex: null,
+    isUserScrolling: false,
+    resumeTimer: null,
+    forceSingFrame: !!cfg.singFrame,
+    portraitCtx: phone.querySelector(".portrait").getContext("2d"),
+    cornerCtx: phone.querySelector(".anna-corner").getContext("2d"),
+    eq: [...phone.querySelectorAll(".eq i")],
+    segs: [...seek.children],
+    playBtn: phone.querySelector(".play"),
+    scrollEl: phone.querySelector(".lyrics-scroll"),
+    autoBtn: phone.querySelector(".auto-btn"),
+    elapsedEl: phone.querySelector(".elapsed"),
+    totalEl: phone.querySelector(".total"),
+    syncEl: phone.querySelector(".sync"),
+    linkEls: [...phone.querySelectorAll(".link")],
+    link2El: phone.querySelector(".link2")
+  };
+  st.currentIndex = st.lyricsKind === "synced" ? lineIndexFor(st.elapsed) : null;
+  phones.set(cfg.id, st);
+  updateLyricsClasses(st);
+  wirePhone(st);
+  renderPhone(st);
+}
+
+// document click closes any open language menu
+document.addEventListener("click", () => {
+  for (const st of phones.values()) closeLangMenu(st);
+});
+
+// ---------------------------------------------------------------- covers, toolbar and ticker
+let coverSource = makeSampleScene();
+function paintCovers() {
+  document.querySelectorAll(".cover").forEach((cv) => pixelateInto(cv, coverSource));
+}
+paintCovers();
+document.getElementById("coverInput").addEventListener("change", (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const url = URL.createObjectURL(f), img = new Image();
+  img.onload = () => { coverSource = img; paintCovers(); URL.revokeObjectURL(url); };
+  img.src = url;
+});
+document.getElementById("resetCover").addEventListener("click", () => { coverSource = makeSampleScene(); paintCovers(); });
+document.getElementById("readable").addEventListener("change", (e) => {
+  document.body.classList.toggle("readable", e.target.checked);
+  setTimeout(centerInitial, 0);
+});
+document.getElementById("still").addEventListener("change", (e) => {
+  document.body.classList.toggle("still", e.target.checked);
+  for (const st of phones.values()) renderPhone(st);
+  setTimeout(centerInitial, 0);
+});
+
+centerInitial();
+requestAnimationFrame(centerInitial);
+setTimeout(centerInitial, 60);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(centerInitial);
+
+setInterval(() => {
+  TICK++;
+  for (const st of phones.values()) {
+    if (st.playing && TICK % 4 === 0) st.elapsed = st.elapsed >= st.total ? 0 : st.elapsed + 1;
+    renderPhone(st);
+  }
+}, 250);
+</script>
+<script>
+// ---------------------------------------------------------------- prototype navigation (links the prototype pages)
+(() => {
+  "use strict";
+  const ROUTES = [
+    {
+      "selector": ".action",
+      "text": "Queue",
+      "href": "../05-queue/index.html"
+    },
+    {
+      "selector": "[aria-label=\"Close player\"]",
+      "href": "../03-library/index.html"
+    }
+  ];
+  document.addEventListener("click", (e) => {
+    for (const r of ROUTES) {
+      const el = e.target.closest(r.selector);
+      if (!el || (r.skip && e.target.closest(r.skip)) || (r.text && !el.textContent.includes(r.text))) continue;
+      location.href = new URL(r.href, location.href).href;
+      return;
+    }
+  });
+  const style = document.createElement("style");
+  style.textContent = ROUTES.map((r) => r.selector).join(", ") + " { cursor: pointer; }";
+  document.head.appendChild(style);
+})();
+</script>
+</body>
+</html>
