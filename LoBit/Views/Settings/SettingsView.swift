@@ -35,6 +35,15 @@ struct SettingsView: View {
 
     private func form(downloadsVM: DownloadsViewModel) -> some View {
         Form {
+            Section {
+                NavigationLink {
+                    ThemeGalleryView()
+                } label: {
+                    Text(verbatim: "Pixel theme gallery")
+                }
+            } header: {
+                Text(verbatim: "Lo-Bit theme (preview)")
+            }
             DownloadsSectionView(vm: downloadsVM)
             CacheSectionView()
             ReplayGainSettingsSection()

@@ -31,6 +31,7 @@ struct LoBitApp: App {
     #endif
 
     init() {
+        PixelFont.registerBundledFonts()
         #if os(iOS)
         // Marks each process start in the opt-in audio-session log, so a relaunch between two events is visible.
         AudioSessionLog.log("[APP] process start \(AudioSessionLog.environmentSummary())")
