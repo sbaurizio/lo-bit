@@ -84,28 +84,62 @@ actor AudioStreamCache: AudioStreamCacheProtocol {
     /// Stores audio data in the cache. Upserts the SwiftData record, then runs FIFO eviction.
     func store(data: Data, forSongId songId: String, serverId: UUID, mimeType: String) async throws -> URL {
         let ext = audioExtension(mimeType: mimeType)
-        let relativePath = "\(serverId.uuidString)-\(songId).\(ext)"
-        let fileURL = cacheDirectory.appendingPathComponent(relativePath)
+        var relativePath = "\(serverId.uuidString)-\(songId).\(ext)"
+        var fileURL = cacheDirectory.appendingPathComponent(relativePath)
+        var storedMimeType = mimeType
 
-        try data.write(to: fileURL, options: .atomic)
-        let fileSize = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int64) ?? Int64(data.count)
+        if AudioContainer.isOggOpus(magic: [UInt8](data.prefix(64))) {
+            let tempURL = cacheDirectory.appendingPathComponent("\(serverId.uuidString)-\(songId)-\(UUID().uuidString).ogg")
+            let cafRelativePath = "\(serverId.uuidString)-\(songId).caf"
+            let cafURL = cacheDirectory.appendingPathComponent(cafRelativePath)
+            do {
+                try data.write(to: tempURL, options: .atomic)
+            } catch {
+                try? FileManager.default.removeItem(at: tempURL)
+                Logger.cache.warning("Ogg Opus cache temp write failed for '\(songId, privacy: .public)' — caching original bytes: \(error, privacy: .public)")
+                try data.write(to: fileURL, options: .atomic)
+            }
+            if FileManager.default.fileExists(atPath: tempURL.path) {
+                // Off the main actor: this actor runs on its own executor.
+                let remuxResult = OggOpusRemuxer().remuxToCAF(inputURL: tempURL, outputURL: cafURL)
+                try? FileManager.default.removeItem(at: tempURL)
+                switch remuxResult {
+                case .success:
+                    relativePath = cafRelativePath
+                    fileURL = cafURL
+                    storedMimeType = "audio/x-caf"
+                    Logger.cache.info("Ogg Opus '\(songId, privacy: .public)' re-wrapped to CAF (\(cafRelativePath, privacy: .public))")
+                case .failure(let error):
+                    try? FileManager.default.removeItem(at: cafURL)
+                    Logger.cache.warning("Ogg Opus remux failed for '\(songId, privacy: .public)' — caching original bytes: \(String(describing: error), privacy: .public)")
+                    try data.write(to: fileURL, options: .atomic)
+                }
+            }
+        } else {
+            try data.write(to: fileURL, options: .atomic)
+        }
+
+        let finalRelativePath = relativePath
+        let finalFileURL = fileURL
+        let finalMimeType = storedMimeType
+        let fileSize = (try? FileManager.default.attributesOfItem(atPath: finalFileURL.path)[.size] as? Int64) ?? Int64(data.count)
 
         await MainActor.run {
             let context = ModelContext(modelContainer)
             let existing = (try? context.fetch(FetchDescriptor<CachedTrack>(predicate: #Predicate { $0.songId == songId })))?
                 .first { $0.serverId == serverId }
             if let existing {
-                existing.filePath = relativePath
+                existing.filePath = finalRelativePath
                 existing.fileSize = fileSize
-                existing.mimeType = mimeType
+                existing.mimeType = finalMimeType
                 existing.cachedAt = Date()
             } else {
                 context.insert(CachedTrack(
                     songId: songId,
                     serverId: serverId,
-                    filePath: relativePath,
+                    filePath: finalRelativePath,
                     fileSize: fileSize,
-                    mimeType: mimeType
+                    mimeType: finalMimeType
                 ))
             }
             do {
@@ -116,8 +150,8 @@ actor AudioStreamCache: AudioStreamCacheProtocol {
         }
 
         await evictToFitLimit()
-        Logger.cache.info("Cached '\(songId, privacy: .public)' (\(fileSize) bytes, \(mimeType, privacy: .public))")
-        return fileURL
+        Logger.cache.info("Cached '\(songId, privacy: .public)' (\(fileSize) bytes, \(finalMimeType, privacy: .public))")
+        return finalFileURL
     }
 
     private func audioExtension(mimeType: String) -> String {
@@ -130,6 +164,7 @@ actor AudioStreamCache: AudioStreamCacheProtocol {
         case "audio/opus":                        return "opus"
         case "audio/wav", "audio/x-wav":         return "wav"
         case "audio/aiff", "audio/x-aiff":       return "aiff"
+        case "audio/x-caf", "audio/caf":         return "caf"
         default:                                  return "bin"
         }
     }

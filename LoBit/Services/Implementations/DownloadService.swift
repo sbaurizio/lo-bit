@@ -413,10 +413,17 @@ actor DownloadService: DownloadServiceProtocol {
         // `format=raw` (no transcode); the other cases force a transcode via
         // format + maxBitRate. Read at download time so an in-flight change is honoured.
         let downloadFormat = await MainActor.run { cacheSettings.downloadFormat }
+        var requestedFormat = downloadFormat.subsonicFormat
+        var requestedMaxBitRate = downloadFormat.subsonicMaxBitRate
+        if case .original = downloadFormat, PlaybackCodecSupport.needsServerTranscodeForDownload(suffix: song.suffix) {
+            requestedFormat = PlaybackCodecSupport.fallbackFormat
+            requestedMaxBitRate = PlaybackCodecSupport.fallbackMaxBitRate
+            Logger.download.info("Downloading '\(song.id, privacy: .public)' with server transcode (\(PlaybackCodecSupport.fallbackFormat, privacy: .public) @ \(PlaybackCodecSupport.fallbackMaxBitRate) kbps): suffix '\(song.suffix ?? "nil", privacy: .public)' cannot be decoded as original")
+        }
         guard let streamURL = client.streamURL(
             id: song.id,
-            maxBitRate: downloadFormat.subsonicMaxBitRate,
-            format: downloadFormat.subsonicFormat
+            maxBitRate: requestedMaxBitRate,
+            format: requestedFormat
         ) else {
             throw LoBitError.mediaNotFound(songId: song.id)
         }
@@ -455,8 +462,8 @@ actor DownloadService: DownloadServiceProtocol {
             Logger.download.warning("Container mismatch for '\(song.id, privacy: .public)': server declared '\(declared, privacy: .public)', bytes are \(sniffed.rawValue, privacy: .public) — naming the file after the bytes")
         }
         let ext = sniffed?.rawValue ?? song.suffix ?? mimeType.split(separator: "/").last.map(String.init) ?? "bin"
-        let relativePath = "\(serverId.uuidString)/\(song.id).\(ext)"
-        let fileURL = downloadsDirectory.appendingPathComponent(relativePath)
+        var relativePath = "\(serverId.uuidString)/\(song.id).\(ext)"
+        var fileURL = downloadsDirectory.appendingPathComponent(relativePath)
 
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: fileURL.path) {
@@ -473,6 +480,28 @@ actor DownloadService: DownloadServiceProtocol {
         let remuxOutcome = await AudioFaststartRemuxer().remuxToFaststartIfNeeded(at: fileURL, container: sniffed?.rawValue)
         Logger.download.info("Remux outcome v\(AudioFaststartRemuxer.diagnosticsVersion) for '\(song.id, privacy: .public)' (suffix: \(song.suffix ?? "nil", privacy: .public)): \(String(describing: remuxOutcome), privacy: .public)")
 
+        // Ogg Opus is not parsed by AudioStreaming in its Ogg container, but AudioToolbox
+        // decodes Opus from CAF. Re-wrap the packets losslessly (off the main actor: this
+        // actor is not MainActor-isolated) and switch the stored path to the .caf sibling.
+        if sniffed == .ogg, AudioContainer.isOggOpus(atPath: fileURL.path) {
+            let cafRelativePath = (relativePath as NSString).deletingPathExtension + ".caf"
+            let cafURL = downloadsDirectory.appendingPathComponent(cafRelativePath)
+            switch OggOpusRemuxer().remuxToCAF(inputURL: fileURL, outputURL: cafURL) {
+            case .success:
+                do {
+                    try FileManager.default.removeItem(at: fileURL)
+                } catch {
+                    Logger.download.warning("Ogg Opus remuxed to CAF for '\(song.id, privacy: .public)' but removing .ogg failed: \(error, privacy: .public)")
+                }
+                relativePath = cafRelativePath
+                fileURL = cafURL
+                Logger.download.info("Ogg Opus re-wrapped to CAF for '\(song.id, privacy: .public)': '\(cafRelativePath, privacy: .public)'")
+            case .failure(let error):
+                Logger.download.warning("Ogg Opus remux failed for '\(song.id, privacy: .public)' — keeping .ogg: \(String(describing: error), privacy: .public)")
+                try? FileManager.default.removeItem(at: cafURL)
+            }
+        }
+
         // Capture only Sendable values for the MainActor closure.
         let songId = song.id
         let albumId = song.albumId
@@ -485,6 +514,7 @@ actor DownloadService: DownloadServiceProtocol {
         let duration = song.duration
         let coverArtId = song.coverArt
         let suffix = song.suffix
+        let storedRelativePath = relativePath
         let fileSize = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int64) ?? 0
         let rgTrackGain    = song.replayGain?.trackGain
         let rgTrackPeak    = song.replayGain?.trackPeak
@@ -510,7 +540,7 @@ actor DownloadService: DownloadServiceProtocol {
                 songId: songId,
                 serverId: serverId,
                 albumId: albumId,
-                filePath: relativePath,
+                filePath: storedRelativePath,
                 fileSize: fileSize,
                 mimeType: mimeType,
                 title: title,

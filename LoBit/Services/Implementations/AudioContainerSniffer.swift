@@ -22,6 +22,7 @@ nonisolated enum AudioContainer: String, Sendable, CaseIterable {
     case ogg  = "ogg"
     case wav  = "wav"
     case aiff = "aiff"
+    case caf  = "caf"
 
     /// Bytes needed to recognise every container below (`FORM`/`RIFF` need the type at offset 8).
     static let magicPrefixLength = 12
@@ -35,6 +36,7 @@ nonisolated enum AudioContainer: String, Sendable, CaseIterable {
             return Array(bytes[offset..<offset + pattern.count]) == pattern
         }
 
+        if matches("caff", at: 0) { return .caf }
         if matches("fLaC", at: 0) { return .flac }
         if matches("OggS", at: 0) { return .ogg }
         if matches("RIFF", at: 0), matches("WAVE", at: 8) { return .wav }
@@ -53,5 +55,24 @@ nonisolated enum AudioContainer: String, Sendable, CaseIterable {
         defer { try? handle.close() }
         guard let prefix = try? handle.read(upToCount: magicPrefixLength), !prefix.isEmpty else { return nil }
         return sniff(magic: [UInt8](prefix))
+    }
+
+    /// True when `bytes` are an Ogg Opus stream: an "OggS" capture pattern whose first packet
+    /// (at `27 + page_segments`, after the page header and segment table) starts with "OpusHead".
+    static func isOggOpus(magic bytes: [UInt8]) -> Bool {
+        guard bytes.count >= 27 else { return false }
+        guard bytes[0] == 0x4F, bytes[1] == 0x67, bytes[2] == 0x67, bytes[3] == 0x53 else { return false }
+        let magic = Array("OpusHead".utf8)
+        let packetStart = 27 + Int(bytes[26])
+        guard packetStart + magic.count <= bytes.count else { return false }
+        return Array(bytes[packetStart..<(packetStart + magic.count)]) == magic
+    }
+
+    /// Content check for an Ogg Opus file on disk, reading only its first 64 bytes.
+    static func isOggOpus(atPath path: String) -> Bool {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return false }
+        defer { try? handle.close() }
+        guard let prefix = try? handle.read(upToCount: 64), !prefix.isEmpty else { return false }
+        return isOggOpus(magic: [UInt8](prefix))
     }
 }
