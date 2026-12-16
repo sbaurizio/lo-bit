@@ -14,6 +14,9 @@ import SwiftSonic
 @MainActor
 final class PlayerState {
     var currentTrack: DisplayableSong?
+    /// Display label of the audio source actually playing (e.g. "OPUS", "MP3 320").
+    /// Nil when unknown, cleared, or in live stream mode (radio).
+    var currentSourceFormat: String? = nil
     var queue: [DisplayableSong] = []
     var currentIndex: Int = 0
     var playbackState: PlaybackState = .idle

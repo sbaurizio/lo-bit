@@ -225,6 +225,49 @@ actor PlayerService: PlayerServiceProtocol {
         await service.attach(to: audioPlayer)
     }
 
+    // MARK: - Source format
+
+    /// Display label of what is really playing for a resolved source: local files by their
+    /// actual extension (e.g. a remuxed Opus download stored as `.caf`), streams by the
+    /// requested server transcode, otherwise the song's original suffix. Live streams → nil.
+    private nonisolated static func sourceFormatLabel(for source: MediaSource, songSuffix: String?) -> String? {
+        switch source {
+        case .downloaded(let url), .cached(let url):
+            let ext = url.pathExtension.lowercased()
+            switch ext {
+            case "caf": return "OPUS"
+            case "ogg", "oga": return "OGG"
+            case "mp3": return "MP3"
+            case "flac": return "FLAC"
+            case "m4a", "mp4", "aac": return "AAC"
+            case "wav": return "WAV"
+            case "aiff", "aif": return "AIFF"
+            default: return ext.uppercased()
+            }
+        case .stream(let url, _):
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let formatValue = items.first(where: { $0.name.lowercased() == "format" })?.value
+            if let format = formatValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !format.isEmpty,
+               format.lowercased() != "raw" {
+                let label = format.uppercased()
+                let maxBitRateValue = items.first(where: { $0.name.lowercased() == "maxbitrate" })?.value
+                if let maxBitRateValue,
+                   let maxBitRate = Int(maxBitRateValue.trimmingCharacters(in: .whitespacesAndNewlines)),
+                   maxBitRate > 0 {
+                    return "\(label) \(maxBitRate)"
+                }
+                return label
+            }
+            if let songSuffix, !songSuffix.isEmpty {
+                return songSuffix.uppercased()
+            }
+            return nil
+        case .liveStream:
+            return nil
+        }
+    }
+
     // MARK: - Play
 
     func play(tracks: [DisplayableSong], startIndex: Int) async throws {
@@ -431,12 +474,14 @@ actor PlayerService: PlayerServiceProtocol {
         }
 
         let duration = song.duration
+        let sourceFormat = Self.sourceFormatLabel(for: source, songSuffix: song.audioFormat)
         await MainActor.run {
             state.currentTrack = song
             state.duration = duration
             state.position = 0
             state.playbackState = .playing
             state.isPlaybackAvailable = true
+            state.currentSourceFormat = sourceFormat
         }
 
         enqueuePlaybackReport(.playing, track: song, position: startingPosition)
@@ -520,6 +565,7 @@ actor PlayerService: PlayerServiceProtocol {
 
         await MainActor.run {
             state.currentTrack = nil
+            state.currentSourceFormat = nil
             state.currentRadio = station
             state.isSmartShuffleActive = false
             state.originalQueueEndIndex = nil
@@ -1098,6 +1144,9 @@ actor PlayerService: PlayerServiceProtocol {
             currentSource = freshSource
             AudioSessionLog.log("[CMD] resume path=cold-start → play(url:) origin=\(PlaybackCommandOrigin.current.rawValue)")
             audioPlayer.play(url: freshSource.url, headers: freshSource.customHeaders)
+            let songSuffix = await MainActor.run { state.currentTrack?.audioFormat }
+            let formatLabel = Self.sourceFormatLabel(for: freshSource, songSuffix: songSuffix)
+            await MainActor.run { state.currentSourceFormat = formatLabel }
         } else {
             // AudioStreaming's resume() only acts from its paused state; any other state makes it a silent no-op.
             AudioSessionLog.log("[CMD] resume path=engine-resume engine=\(audioPlayer.state) origin=\(PlaybackCommandOrigin.current.rawValue)")
@@ -1188,6 +1237,7 @@ actor PlayerService: PlayerServiceProtocol {
         await MainActor.run {
             state.playbackState = .idle
             state.currentTrack = nil
+            state.currentSourceFormat = nil
             state.currentRadio = nil
             state.isSmartShuffleActive = false
             state.originalQueueEndIndex = nil
@@ -1652,7 +1702,11 @@ actor PlayerService: PlayerServiceProtocol {
         // Activating here would grab the audio route from other devices (e.g. Mac+AirPods)
         // before the user has indicated intent to listen.
 
-        await MainActor.run { state.isPlaybackAvailable = true }
+        let formatLabel = Self.sourceFormatLabel(for: source, songSuffix: track.audioFormat)
+        await MainActor.run {
+            state.isPlaybackAvailable = true
+            state.currentSourceFormat = formatLabel
+        }
         Logger.player.info("Session restore: '\(track.title)' queued at \(position, format: .fixed(precision: 1))s (playback deferred)")
 
         // Populate MPNowPlayingInfoCenter in paused state so lock screen controls appear

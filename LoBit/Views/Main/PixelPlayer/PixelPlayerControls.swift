@@ -76,7 +76,7 @@ struct PixelScrubberSection: View {
                     .foregroundStyle(dim)
             }
             .overlay {
-                if let format = playerState.currentTrack?.audioFormat, !format.isEmpty {
+                if let format = playerState.currentSourceFormat ?? playerState.currentTrack?.audioFormat, !format.isEmpty {
                     Text(format.uppercased())
                         .pixelFont(.label)
                         .foregroundStyle(accent2)
