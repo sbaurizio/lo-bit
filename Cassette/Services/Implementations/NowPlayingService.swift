@@ -430,7 +430,7 @@ private enum RemoteCommandDebugLog {
     nonisolated static let enabledKey = "debug.rccFileLog"
     /// Rotate when the active log reaches this size; total on disk is bounded to ~2x this (.log + .log.1).
     private nonisolated static let maxBytes = 256 * 1024
-    private nonisolated static let queue = DispatchQueue(label: "fr.mathieu-dubart.cassette.rcc-debug-log", qos: .utility)
+    private nonisolated static let queue = DispatchQueue(label: "com.sbaurizio.lobit.rcc-debug-log", qos: .utility)
 
     nonisolated static func log(_ message: String) {
         #if os(iOS)

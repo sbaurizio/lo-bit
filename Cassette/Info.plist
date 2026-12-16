@@ -14,7 +14,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLName</key>
-			<string>fr.mathieu-dubart.Cassette.url-scheme</string>
+			<string>com.sbaurizio.lobit.url-scheme</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>cassette</string>
