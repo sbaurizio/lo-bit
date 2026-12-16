@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<!--
+  Lo-Bit design prototype 06 — Settings.
+  Static HTML/CSS + vanilla JS, opens directly from the file system.
+  Covers, theme previews and icons are original and drawn from code.
+  License: MPL-2.0 (see LICENSE in the repository root).
+-->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lo-Bit · Prototipo 06 · Impostazioni</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #05060d; color: #d8def5; }
+  body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; padding: 24px 24px 64px; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+  .page-head { max-width: 1100px; margin: 0 auto 20px; }
+  .page-head h1 { font-size: 22px; margin: 0 0 4px; }
+  .page-head p { margin: 4px 0; color: #8a93b8; max-width: 860px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .toolbar label, .toolbar button {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #2a3157;
+    border-radius: 8px; background: #0d1124; color: #d8def5; font: inherit; cursor: pointer;
+  }
+  .toolbar input[type=file] { display: none; }
+  .layout { display: flex; flex-wrap: wrap; gap: 48px; justify-content: center; max-width: 1100px; margin: 0 auto; }
+
+  /* ---------- device + style C tokens ---------- */
+  .phone {
+    position: relative; width: 390px; height: 844px; overflow: hidden; border-radius: 46px; flex: none;
+    box-shadow: 0 0 0 10px #15161c, 0 0 0 11px #2b2d36, 0 30px 60px #0008;
+    --px: 2px;
+    --bg: #080b20; --bg2: #1a2463; --panel: #1a2463; --line: #3348b8; --hi: #e6fbff;
+    --accent: #3fd9ff; --accent2: #ff5ac0; --text: #e6fbff; --dim: #3fd9ff; --grid: #121a4a;
+    --font: "VT323", monospace;
+    --title-size: 36px; --body-size: 24px; --label-size: 20px;
+    background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    -webkit-font-smoothing: none;
+  }
+  body.readable .phone { --font: system-ui, "Segoe UI", sans-serif; --title-size: 22px; --body-size: 16px; --label-size: 13px; }
+
+  .bg-grid {
+    position: absolute; inset: 0; pointer-events: none; opacity: .55;
+    background-image: linear-gradient(to right, var(--grid) var(--px), transparent var(--px)),
+      linear-gradient(to bottom, var(--grid) var(--px), transparent var(--px));
+    background-size: 32px 32px;
+  }
+  .screen {
+    position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: none; padding: 0 16px 150px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 44px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 44px));
+  }
+  .screen > * { flex: none; }
+  .screen::-webkit-scrollbar { display: none; }
+  .statusbar { height: 48px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 14px 6px; font-size: var(--label-size); }
+  .status-icons { display: flex; gap: 8px; align-items: center; }
+  .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; }
+  .icon { display: block; shape-rendering: crispEdges; }
+
+  .pbox {
+    position: relative; background-color: var(--bg);
+    background-image: conic-gradient(var(--panel) 25%, transparent 0 50%, var(--panel) 0 75%, transparent 0);
+    background-size: 4px 4px;
+    box-shadow: inset 0 0 0 var(--px) var(--line);
+    clip-path: polygon(var(--px) 0, calc(100% - var(--px)) 0, 100% var(--px), 100% calc(100% - var(--px)),
+      calc(100% - var(--px)) 100%, var(--px) 100%, 0 calc(100% - var(--px)), 0 var(--px));
+  }
+  .brackets::before, .brackets::after { content: ""; position: absolute; width: 14px; height: 14px; pointer-events: none; z-index: 3; border: var(--px) solid var(--accent); }
+  .brackets::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
+  .brackets::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+
+  .home-ind { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--text); opacity: .7; }
+  .scanlines { position: absolute; inset: 0; pointer-events: none; z-index: 10; background: repeating-linear-gradient(to bottom, transparent 0 2px, #00000038 2px 4px); }
+  .scanlines::after { content: ""; position: absolute; left: 0; right: 0; height: 40px; top: -40px; background: #3fd9ff10; animation: sweep 6s steps(40) infinite; }
+  @keyframes sweep { to { top: 844px; } }
+  body.still .scanlines::after { animation: none; display: none; }
+
+  /* ---------- shared bits from prototypes 03-05 ---------- */
+  .big { font-size: var(--title-size); text-shadow: 2px 2px 0 var(--accent2); font-weight: normal; margin: 6px 0 10px; line-height: 1.05; }
+  .sec {
+    display: flex; align-items: center; gap: 10px; margin: 18px 0 8px;
+    font-size: var(--label-size); font-weight: normal; color: var(--accent);
+    letter-spacing: .08em; text-transform: uppercase; line-height: 1.1;
+  }
+  .sec::after { content: ""; flex: 1; border-top: 2px dashed var(--line); }
+  [hidden] { display: none !important; }
+  .phone > .screen { z-index: 1; padding-bottom: 48px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent calc(100% - 16px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent calc(100% - 16px)); }
+  .phone > .home-ind { z-index: 11; }
+  .phone { transition: none; }
+
+  /* ---------- prototype 06: settings ---------- */
+  .nav-row { height: 44px; display: flex; align-items: center; justify-content: space-between; }
+  .back-btn { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 6px 0 0; background: none; border: 0; cursor: pointer; color: var(--accent); font-family: var(--font); font-size: var(--body-size); }
+
+  .group { padding: 2px 0; }
+  .row {
+    width: 100%; min-height: 52px; display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: center;
+    padding: 6px 12px; background: none; border: 0; color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    line-height: 1.1; text-align: left;
+  }
+  .row + .row { border-top: 2px solid var(--grid); }
+  button.row { cursor: pointer; }
+  button.row:hover, button.row:focus-visible { background: #3fd9ff12; outline: none; }
+  .row .ic { line-height: 0; color: var(--accent); }
+  .row .val { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: var(--label-size); white-space: nowrap; }
+  .row .val .chev { line-height: 0; color: var(--line); }
+  .row .sub { display: block; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.3; margin-top: 2px; }
+  .row.danger, .row.danger .ic { color: var(--accent2); }
+  .foot { margin: 6px 4px 0; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.3; }
+
+  .switch {
+    position: relative; width: 44px; height: 24px; flex: none; border: 0; padding: 0; cursor: pointer;
+    background: var(--bg); box-shadow: inset 0 0 0 2px var(--line);
+  }
+  .switch::after { content: ""; position: absolute; top: 6px; left: 6px; width: 12px; height: 12px; background: var(--line); }
+  .switch[aria-checked="true"] { background: var(--accent); box-shadow: inset 0 0 0 2px var(--hi); }
+  .switch[aria-checked="true"]::after { left: 26px; background: var(--bg); }
+  .switch:focus-visible, .stepper button:focus-visible, .theme-card:focus-visible, .primary-btn:focus-visible, .back-btn:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+
+  .stepper { display: flex; align-items: center; gap: 6px; }
+  .stepper button { width: 28px; height: 28px; display: grid; place-items: center; border: 0; padding: 0; cursor: pointer; background: var(--bg); color: var(--accent); box-shadow: inset 0 0 0 2px var(--line); font-family: var(--font); font-size: var(--body-size); line-height: 1; }
+  .stepper output { min-width: 40px; text-align: center; color: var(--text); font-size: var(--label-size); }
+
+  .usage { display: flex; gap: 2px; height: 8px; margin-top: 6px; }
+  .usage i { flex: 1; background: var(--bg2); }
+  .usage i.on { background: var(--accent); }
+
+  .server { display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: center; padding: 10px 12px; }
+  .server .srv-ic { width: 48px; height: 48px; display: grid; place-items: center; color: var(--accent); box-shadow: inset 0 0 0 2px var(--line); line-height: 0; }
+  .server b { display: block; font-weight: normal; }
+  .server span { display: block; color: var(--dim); font-size: var(--label-size); line-height: 1.3; }
+  .status-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--accent); vertical-align: 2px; }
+
+  /* theme screen */
+  .theme-card {
+    width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; align-items: center; margin-bottom: 10px;
+    padding: 12px; border: 0; cursor: pointer; text-align: left; color: var(--text); font-family: var(--font); font-size: var(--body-size);
+  }
+  .theme-card .name { line-height: 1.1; }
+  .theme-card .by { display: block; color: var(--dim); font-size: var(--label-size); line-height: 1.3; }
+  .theme-card .mark { width: 28px; height: 28px; display: grid; place-items: center; color: var(--bg); background: var(--bg); box-shadow: inset 0 0 0 2px var(--line); line-height: 0; }
+  .theme-card.on .mark { background: var(--accent); box-shadow: none; }
+  .theme-card.on { box-shadow: inset 0 0 0 2px var(--accent2); }
+  .swatch-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(8, 1fr); height: 20px; gap: 2px; }
+  .swatch-row i { display: block; }
+  .theme-preview { grid-column: 1 / -1; display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: center; }
+  .theme-preview canvas { width: 64px; height: 64px; display: block; }
+  .theme-preview .lines { display: grid; gap: 6px; }
+  .theme-preview .lines i { display: block; height: 8px; }
+  .pack-info { padding: 10px 12px; }
+  .pack-info dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: var(--label-size); line-height: 1.3; }
+  .pack-info dt { color: var(--dim); }
+  .pack-info dd { margin: 0; color: var(--text); }
+  .primary-btn {
+    width: 100%; height: 52px; margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 10px;
+    border: 0; cursor: pointer; font-family: var(--font); font-size: var(--body-size); background: var(--accent); color: var(--bg);
+    box-shadow: inset 0 0 0 3px var(--hi);
+    clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+  }
+  .primary-btn:active { transform: translateY(2px); }
+  .toast {
+    position: absolute; left: 16px; right: 16px; bottom: 30px; z-index: 9; min-height: 48px;
+    display: flex; align-items: center; padding: 8px 14px; font-size: var(--label-size); line-height: 1.3;
+  }
+
+  .notes { width: 100%; max-width: 1100px; margin: 28px auto 0; color: #b9c1e0; font-size: 14px; }
+  .notes h2 { font-size: 17px; margin: 0 0 6px; color: #d8def5; }
+  .notes ul { margin: 0; padding-left: 20px; }
+
+</style>
+</head>
+<body>
+<header class="page-head">
+  <h1>Lo-Bit · Prototipo 06 · Impostazioni</h1>
+  <p>Stile <strong>C · Ibrido</strong>, tema <strong>Notte olografica</strong>. A sinistra le impostazioni (dall'ingranaggio della Home), a destra la schermata Theme con i pacchetti tema.</p>
+  <p>Prova: gli interruttori <strong>Readable font</strong> e <strong>Reduce motion</strong> funzionano davvero; tocca le righe con un valore per cambiarlo; nella schermata Theme scegli un tema e guarda i due telefoni cambiare colore.</p>
+  <div class="toolbar">
+    <label><input type="checkbox" id="readable"> Font leggibile</label>
+    <label><input type="checkbox" id="still"> Riduci animazioni</label>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- Phone 1 — Settings -->
+  <div class="phone" id="phoneSettings">
+    <div class="bg-grid"></div>
+    <div class="screen">
+      <div class="statusbar"><span>21:47</span><span class="status-icons"><span data-icon="signal"></span><span data-icon="battery"></span></span></div>
+      <div class="nav-row"><button class="back-btn" type="button" id="backHome"><span data-icon="chevronLeft" data-size="16"></span>Home</button></div>
+      <h2 class="big">Settings</h2>
+
+      <h3 class="sec">Appearance</h3>
+      <div class="group pbox">
+        <button class="row" type="button" id="rowTheme"><span class="ic" data-icon="palette"></span><span>Theme</span><span class="val"><span id="themeName">Holographic Night</span><span class="chev" data-icon="chevronRight" data-size="16"></span></span></button>
+        <div class="row"><span class="ic" data-icon="textA"></span><span>Readable font<span class="sub">System font instead of the pixel font</span></span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Readable font" id="swReadable"></button></div>
+        <div class="row"><span class="ic" data-icon="motion"></span><span>Reduce motion<span class="sub">No scanline sweep, no animated bars</span></span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Reduce motion" id="swStill"></button></div>
+        <div class="row"><span class="ic" data-icon="face"></span><span>Pilot portrait<span class="sub">Show Anna in the player</span></span><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Pilot portrait" id="swPilot"></button></div>
+      </div>
+
+      <h3 class="sec">Playback</h3>
+      <div class="group pbox">
+        <button class="row" type="button" data-cycle="replaygain"><span class="ic" data-icon="speaker"></span><span>ReplayGain</span><span class="val"><span class="v">Track</span><span class="chev" data-icon="chevronRight" data-size="16"></span></span></button>
+        <button class="row" type="button" data-cycle="crossfade"><span class="ic" data-icon="next"></span><span>Crossfade</span><span class="val"><span class="v">Off</span><span class="chev" data-icon="chevronRight" data-size="16"></span></span></button>
+        <div class="row"><span class="ic" data-icon="output"></span><span>Continue across devices<span class="sub">Load the queue from the same server account</span></span><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Continue across devices"></button></div>
+      </div>
+
+      <h3 class="sec">Downloads</h3>
+      <div class="group pbox">
+        <button class="row" type="button" data-cycle="format"><span class="ic" data-icon="download"></span><span>Format</span><span class="val"><span class="v">MP3 320 kbps</span><span class="chev" data-icon="chevronRight" data-size="16"></span></span></button>
+        <div class="row"><span class="ic" data-icon="signal"></span><span>Use cellular data</span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Use cellular data"></button></div>
+        <div class="row"><span class="ic" data-icon="downloadDone"></span><span>Downloaded<span class="sub">31 albums · 2 playlists</span></span><span class="val">1.2 GB</span></div>
+        <button class="row danger" type="button" data-toast="All downloads would be removed from this device."><span class="ic" data-icon="minusCircle"></span><span>Clear all downloads</span><span></span></button>
+      </div>
+
+      <h3 class="sec">Cache</h3>
+      <div class="group pbox">
+        <div class="row"><span class="ic" data-icon="cache"></span><span>Max tracks</span><span class="stepper"><button type="button" aria-label="Fewer tracks" data-step="-50">-</button><output id="maxTracks">100</output><button type="button" aria-label="More tracks" data-step="50">+</button></span></div>
+        <div class="row"><span class="ic" data-icon="album"></span><span>Used<span class="usage" id="usage"></span></span><span class="val" id="usedVal">412 MB</span></div>
+        <button class="row danger" type="button" id="clearCache"><span class="ic" data-icon="minusCircle"></span><span>Clear cache</span><span></span></button>
+      </div>
+      <p class="foot">Recently played tracks stay on the device so they start instantly. The oldest one is replaced when the limit is reached.</p>
+
+      <h3 class="sec">Server</h3>
+      <div class="group pbox">
+        <div class="server"><span class="srv-ic" data-icon="server"></span><span><b>Navidrome · music.local</b><span><i class="status-dot"></i>Connected · OpenSubsonic</span><span>User: demo</span></span></div>
+        <button class="row" type="button" data-toast="Opens the server address, user and password form."><span class="ic" data-icon="gear"></span><span>Server configuration</span><span class="val"><span class="chev" data-icon="chevronRight" data-size="16"></span></span></button>
+      </div>
+
+      <h3 class="sec">Integrations</h3>
+      <div class="group pbox">
+        <button class="row" type="button" data-toast="Scrobbles what you play to ListenBrainz."><span class="ic" data-icon="note"></span><span>ListenBrainz</span><span class="val">Connected<span class="chev" data-icon="chevronRight" data-size="16"></span></span></button>
+        <button class="row" type="button" data-toast="AudioMuse adds sonic-similarity mixes."><span class="ic" data-icon="sparkles"></span><span>AudioMuse</span><span class="val">Off<span class="chev" data-icon="chevronRight" data-size="16"></span></span></button>
+      </div>
+
+      <h3 class="sec">About</h3>
+      <div class="group pbox">
+        <div class="row"><span class="ic" data-icon="info"></span><span>Version</span><span class="val">0.1.0 (1)</span></div>
+        <div class="row"><span class="ic" data-icon="heart"></span><span>Based on<span class="sub">Mathieu Dubart · MPL-2.0</span></span><span class="val">Cassette</span></div>
+        <div class="row"><span class="ic" data-icon="lyrics"></span><span>License</span><span class="val">MPL-2.0</span></div>
+        <button class="row" type="button" data-toast="Opens the Lo-Bit repository on GitHub."><span class="ic" data-icon="star"></span><span>View on GitHub</span><span class="val"><span class="chev" data-icon="chevronRight" data-size="16"></span></span></button>
+      </div>
+      <p class="foot">Lo-Bit is not affiliated with Navidrome or CassetteLab.</p>
+    </div>
+    <div class="toast pbox brackets" role="status" hidden></div>
+    <div class="scanlines"></div>
+    <div class="home-ind"></div>
+  </div>
+
+  <!-- Phone 2 — Theme -->
+  <div class="phone" id="phoneTheme">
+    <div class="bg-grid"></div>
+    <div class="screen">
+      <div class="statusbar"><span>21:47</span><span class="status-icons"><span data-icon="signal"></span><span data-icon="battery"></span></span></div>
+      <div class="nav-row"><button class="back-btn" type="button" id="backSettings"><span data-icon="chevronLeft" data-size="16"></span>Settings</button></div>
+      <h2 class="big">Theme</h2>
+
+      <h3 class="sec">Installed</h3>
+      <div id="themeList"></div>
+
+      <h3 class="sec">Pack contents</h3>
+      <div class="pack-info pbox"><dl id="packInfo"></dl></div>
+
+      <button class="primary-btn" type="button" id="importBtn"><span data-icon="download"></span>Import theme pack…</button>
+      <input type="file" id="importFile" accept=".zip,.lobittheme" hidden>
+      <p class="foot">A theme pack is a .zip with theme.json (palette and font names), a fonts folder and an images folder. Lo-Bit checks it before installing, and packs must use original art.</p>
+    </div>
+    <div class="toast pbox brackets" role="status" hidden></div>
+    <div class="scanlines"></div>
+    <div class="home-ind"></div>
+  </div>
+</main>
+
+<section class="notes">
+  <h2>Note</h2>
+  <ul>
+    <li>Le sezioni Playback, Downloads, Cache, Server, Integrations e About sono quelle che l'app ha già; Appearance è nuova per Lo-Bit.</li>
+    <li>"Sunset Arcade" e "Phosphor Mono" sono pacchetti tema d'esempio, inventati, per mostrare come cambia l'interfaccia.</li>
+    <li>Il nome del server e l'utente sono di fantasia.</li>
+  </ul>
+</section>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- palette (style C UI)
+const SWATCHES = ["#080b20", "#1a2463", "#3348b8", "#3fd9ff", "#ff5ac0", "#e6fbff", "#f0c4ad", "#b9788a"];
+
+// ---------------------------------------------------------------- Anna, 95x127 (original character, data injected later)
+const ANNA_PAL = [], ANNA_CHARS = "", ANNA = [];
+// ---------------------------------------------------------------- icons (16x16, original)
+function grid() { return Array.from({ length: 16 }, () => Array(16).fill(0)); }
+function fromRows(rows) { const full = rows.concat(Array(Math.max(0, 16 - rows.length)).fill("")).slice(0, 16); return full.map((r) => [...r.padEnd(16, ".").slice(0, 16)].map((c) => (c === "x" ? 1 : 0))); }
+function mirrorX(g) { return g.map((r) => r.slice().reverse()); }
+function plot(g, x, y) { if (x >= 0 && x < 16 && y >= 0 && y < 16) g[y][x] = 1; }
+const ICONS = {};
+ICONS.play = (() => { const g = grid(); const w = [1, 3, 4, 6, 7, 9]; for (let i = 0; i < 6; i++) for (let x = 0; x < w[i]; x++) { plot(g, 4 + x, 2 + i); plot(g, 4 + x, 13 - i); } return g; })();
+ICONS.pause = (() => { const g = grid(); for (let y = 3; y <= 12; y++) for (const x of [4, 5, 6, 9, 10, 11]) plot(g, x, y); return g; })();
+ICONS.next = (() => { const g = grid(); const w = [2, 3, 5, 6, 8]; for (let i = 0; i < 5; i++) for (let x = 0; x < w[i]; x++) { plot(g, 3 + x, 3 + i); plot(g, 3 + x, 12 - i); } for (let y = 3; y <= 12; y++) { plot(g, 12, y); plot(g, 13, y); } return g; })();
+ICONS.prev = mirrorX(ICONS.next);
+ICONS.shuffle = fromRows(["", "...........x....", "...........xx...", "xxx.......xxxx..", "...x.....x.xx...", "....x...x..x....", ".....x.x........", "......x.........", ".....x.x........", "....x...x..x....", "...x.....x.xx...", "xxx.......xxxx..", "...........xx...", "...........x...."]);
+ICONS.repeat = (() => { const g = grid(); const half = []; for (let x = 1; x <= 11; x++) half.push([x, 3]); for (let y = 4; y <= 8; y++) half.push([1, y]); half.push([9, 1], [10, 2], [10, 4], [9, 5]); for (const [x, y] of half) { plot(g, x, y); plot(g, 15 - x, 15 - y); } return g; })();
+ICONS.heart = fromRows(["", "", "", "", "....xx...xx.....", "...xxxx.xxxx....", "...xxxxxxxxx....", "...xxxxxxxxx....", "....xxxxxxx.....", ".....xxxxx......", "......xxx.......", ".......x........"]);
+ICONS.chevronDown = (() => { const g = grid(); for (let i = 0; i < 6; i++) { plot(g, 2 + i, 5 + i); plot(g, 3 + i, 5 + i); plot(g, 13 - i, 5 + i); plot(g, 12 - i, 5 + i); } return g; })();
+ICONS.more = (() => { const g = grid(); for (const x0 of [2, 7, 12]) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) plot(g, x0 + dx, 7 + dy); return g; })();
+ICONS.queue = fromRows(["", "", "", "", "..xx.xxxxxxxxx..", "", "", "..xx.xxxxxxxxx..", "", "", "..xx.xxxxxxxxx..", "", "", "..........x.....", ".........xx....."]);
+ICONS.lyrics = fromRows(["", "", "..xxxxxxxxxxxx..", ".x............x.", ".x..xxxxxxxx..x.", ".x............x.", ".x..xxxxxx....x.", ".x............x.", "..xxxxxxxxxxxx..", "....x...........", "...x............"]);
+ICONS.speaker = fromRows(["", "", "", "", ".......x....x...", "......xx.....x..", "..xxxxxx..x...x.", "..xxxxxx...x..x.", "..xxxxxx...x..x.", "..xxxxxx..x...x.", "......xx.....x..", ".......x....x..."]);
+ICONS.output = fromRows(["", "", "..xxxxxxxxxxxx..", "..x..........x..", "..x..........x..", "..x..........x..", "..x..........x..", "..xxxxxxxxxxxx..", "", "......xxxx......", ".....xxxxxx.....", "....xxxxxxxx....", "...xxxxxxxxxx..."]);
+ICONS.signal = fromRows(["", "", "", "", "", "", "", "", "............xx..", "............xx..", ".........xx.xx..", ".........xx.xx..", "......xx.xx.xx..", "......xx.xx.xx..", "...xx.xx.xx.xx..", "...xx.xx.xx.xx.."]);
+ICONS.battery = fromRows(["", "", "", "", "", "xxxxxxxxxxxxx...", "x...........x...", "x.xxxxxxxx..xx..", "x.xxxxxxxx..xx..", "x.xxxxxxxx..xx..", "x...........x...", "xxxxxxxxxxxxx..."]);
+// prototype 03 additions
+ICONS.house = fromRows([
+  "................",
+  ".......xx.......",
+  "......xxxx......",
+  ".....xxxxxx.....",
+  "....xxxxxxxx....",
+  "...xxxxxxxxxx...",
+  "..xxxxxxxxxxxx..",
+  ".xxxxxxxxxxxxxx.",
+  "xxxxxxxxxxxxxxxx",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xx...xxxx...xx.",
+  ".xx...x..x...xx.",
+  ".xx...x..x...xx.",
+  ".xx...xxxx...xx.",
+  "................"
+]);
+ICONS.sparkles = fromRows([
+  ".....xx.........",
+  ".....xx.........",
+  "....xxxx........",
+  "....xxxx........",
+  "...xxxxxx.......",
+  "xxxxxxxxxxxx....",
+  "xxxxxxxxxxxx....",
+  "...xxxxxx.......",
+  "....xxxx........",
+  "....xxxx........",
+  ".....xx....xx...",
+  ".....xx...xxxx..",
+  "..........xxxx..",
+  "...........xx...",
+  "................",
+  "................"
+]);
+ICONS.search = fromRows([
+  "................",
+  "....xxxxxx......",
+  "...xx....xx.....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "...xx....xx.....",
+  "....xxxxxx......",
+  ".........xxx....",
+  "...........xx...",
+  "............xx..",
+  ".............xx.",
+  "................"
+]);
+ICONS.gear = (() => {
+  const g = grid();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const dx = x - 7.5, dy = y - 7.5, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    const tooth = Math.abs(Math.sin(4 * a)) < 0.65;
+    if ((r >= 2.9 && r <= 4.9) || (r > 4.9 && r <= 7.3 && tooth)) plot(g, x, y);
+  }
+  return g;
+})();
+ICONS.playlist = fromRows([
+  "................",
+  "................",
+  "................",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "............xx..",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "............xx..",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "..........xxxx..",
+  "..........xxxx..",
+  "..........xxx...",
+  "................",
+  "................"
+]);
+ICONS.album = fromRows([
+  "................",
+  ".xxxxxxxxxx.....",
+  ".xx......xx.....",
+  ".xx......xx.....",
+  ".xx......xx.....",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xx..xx..xx.",
+  ".xx..xx..xx..xx.",
+  ".xx..xx..xx..xx.",
+  ".xx..xx..xx..xx.",
+  ".xxxxxxxxxx..xx.",
+  ".....xx......xx.",
+  ".....xx......xx.",
+  ".....xx......xx.",
+  ".....xxxxxxxxxx.",
+  "................"
+]);
+ICONS.mic = fromRows([
+  "................",
+  ".....xxxxxx.....",
+  "....xxxxxxxx....",
+  "....xxxxxxxx....",
+  "....xxxxxxxx....",
+  "....xxxxxxxx....",
+  "....xxxxxxxx....",
+  "..xx.xxxxxx.xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "...xx......xx...",
+  "....xxxxxxxx....",
+  ".......xx.......",
+  ".......xx.......",
+  "....xxxxxxxx....",
+  "................"
+]);
+ICONS.note = fromRows([
+  "................",
+  ".........xxxxxx.",
+  ".........xxxxxx.",
+  ".........xxxxx..",
+  ".........xx.xx..",
+  ".........xxxx...",
+  ".........xx.....",
+  ".........xx.....",
+  ".........xx.....",
+  ".........xx.....",
+  ".........xx.....",
+  ".....xxxxxx.....",
+  "....xxxxxx......",
+  "....xxxxxx......",
+  ".....xxxx.......",
+  "................"
+]);
+ICONS.star = fromRows([
+  "................",
+  ".......xx.......",
+  ".......xx.......",
+  "......xxxx......",
+  "......xxxx......",
+  "xxxxxxxxxxxxxxxx",
+  ".xxxxxxxxxxxxxx.",
+  "..xxxxxxxxxxxx..",
+  "...xxxxxxxxxx...",
+  "..xxxxxxxxxxxx..",
+  "..xxxxx..xxxxx..",
+  "..xxxx....xxxx..",
+  ".xxxx......xxxx.",
+  ".xx..........xx.",
+  "................",
+  "................"
+]);
+ICONS.download = fromRows([
+  "................",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  "....xxxxxxxx....",
+  ".....xxxxxx.....",
+  "......xxxx......",
+  ".......xx.......",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xxxxxxxxxxxxxx.",
+  "................",
+  "................"
+]);
+ICONS.downloadDone = fromRows([
+  "................",
+  "................",
+  "................",
+  ".............xx.",
+  "............xx..",
+  "...........xx...",
+  "..xx......xx....",
+  "...xx....xx.....",
+  "....xx..xx......",
+  ".xx..xxxx....xx.",
+  ".xx...xx.....xx.",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xxxxxxxxxxxxxx.",
+  "................",
+  "................"
+]);
+ICONS.pin = fromRows([
+  "................",
+  "................",
+  ".....xxxxxx.....",
+  "...xxxxxxxxxx...",
+  "..xxxxxxxxxxxx..",
+  "..xxxx....xxxx..",
+  "..xxxx....xxxx..",
+  "..xxxxxxxxxxxx..",
+  "...xxxxxxxxxx...",
+  "....xxxxxxxx....",
+  ".....xxxxxx.....",
+  "......xxxx......",
+  ".......xx.......",
+  ".......xx.......",
+  "................",
+  "................"
+]);
+ICONS.chevronRight = (() => { const g = grid(); for (let i = 0; i < 6; i++) { plot(g, 5 + i, 2 + i); plot(g, 5 + i, 3 + i); plot(g, 5 + i, 13 - i); plot(g, 5 + i, 12 - i); } return g; })();
+ICONS.chevronLeft = mirrorX(ICONS.chevronRight);
+ICONS.sort = fromRows([
+  "................",
+  "...xx...........",
+  "..xxxx..........",
+  ".xxxxxx.xxxxxxx.",
+  "...xx...........",
+  "...xx...........",
+  "...xx...........",
+  "...xx...xxxxxx..",
+  "................",
+  "...xx...........",
+  "...xx...........",
+  "...xx...xxxx....",
+  "...xx...........",
+  ".xxxxxx.........",
+  "..xxxx..........",
+  "...xx..........."
+]);
+ICONS.gridView = fromRows([
+  "................",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  "................",
+  "................",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  "................"
+]);
+ICONS.listView = fromRows([
+  "................",
+  "................",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xxxxxxxxxx.",
+  "................",
+  "................",
+  "................",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xxxxxxxxxx.",
+  "................",
+  "................",
+  "................",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xxxxxxxxxx.",
+  "................",
+  "................"
+]);
+// prototype 04 additions
+ICONS.close = fromRows([
+  "................",
+  "................",
+  "..xx........xx..",
+  "..xxx......xxx..",
+  "...xxx....xxx...",
+  "....xxx..xxx....",
+  ".....xxxxxx.....",
+  "......xxxx......",
+  "......xxxx......",
+  ".....xxxxxx.....",
+  "....xxx..xxx....",
+  "...xxx....xxx...",
+  "..xxx......xxx..",
+  "..xx........xx..",
+  "................",
+  "................"
+]);
+ICONS.radioOff = fromRows([
+  "................",
+  "................",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "................",
+  "................"
+]);
+ICONS.radioOn = fromRows([
+  "................",
+  "................",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "..xx........xx..",
+  "..xx.xxxxxx.xx..",
+  "..xx.xxxxxx.xx..",
+  "..xx.xxxxxx.xx..",
+  "..xx.xxxxxx.xx..",
+  "..xx.xxxxxx.xx..",
+  "..xx.xxxxxx.xx..",
+  "..xx........xx..",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "................",
+  "................"
+]);
+function iconSVG(g, size) {
+  let rects = "";
+  for (let y = 0; y < 16; y++) { let x = 0; while (x < 16) { if (!g[y][x]) { x++; continue; } let run = 1; while (x + run < 16 && g[y][x + run]) run++; rects += `<rect x="${x}" y="${y}" width="${run}" height="1"/>`; x += run; } }
+  return `<svg class="icon" viewBox="0 0 16 16" width="${size}" height="${size}" fill="currentColor" aria-hidden="true">${rects}</svg>`;
+}
+
+// ---------------------------------------------------------------- generated covers (original art from code)
+const COVER_COLORS = {
+  navy: "#0b1240", indigo: "#3b2fc4", purple: "#7b3fe4", magenta: "#ff3fb4",
+  cyan: "#35e6ff", teal: "#1fd6b0", orange: "#ff8a3d", yellow: "#ffd84a", lime: "#b8f24b"
+};
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeCover(seed) {
+  const rnd = mulberry32(seed);
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 64;
+  const ctx = cv.getContext("2d");
+  const C = COVER_COLORS;
+  const motif = Math.floor(rnd() * 6);
+
+  if (motif === 0) {
+    // (a) sunset gradient, sun disc, skyline blocks with lit windows
+    const sky = ctx.createLinearGradient(0, 0, 0, 46);
+    sky.addColorStop(0, C.navy);
+    sky.addColorStop(0.55, pick([C.purple, C.indigo, C.magenta]));
+    sky.addColorStop(1, pick([C.orange, C.magenta, C.yellow]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 64, 64);
+    const sunX = 16 + Math.floor(rnd() * 32), sunY = 15 + Math.floor(rnd() * 13), sunR = 8 + Math.floor(rnd() * 6);
+    ctx.fillStyle = pick([C.yellow, C.orange, C.cyan, C.lime]);
+    ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2); ctx.fill();
+    const winCols = [C.yellow, C.cyan, C.orange, C.magenta, C.lime, C.teal];
+    let bx = -Math.floor(rnd() * 5);
+    while (bx < 64) {
+      const bw = 6 + Math.floor(rnd() * 7), bh = 10 + Math.floor(rnd() * 28), by = 64 - bh;
+      ctx.fillStyle = pick(["#070a22", C.navy, "#0e1340"]);
+      ctx.fillRect(bx, by, bw, bh);
+      for (let wy = by + 3; wy < 60; wy += 6) for (let wx = bx + 2; wx < bx + bw - 2; wx += 4) if (rnd() < 0.5) { ctx.fillStyle = pick(winCols); ctx.fillRect(wx, wy, 2, 2); }
+      if (rnd() < 0.35) { ctx.fillStyle = "#070a22"; ctx.fillRect(bx + Math.floor(bw / 2), by - 5, 2, 5); }
+      bx += bw + (rnd() < 0.35 ? 1 : 0);
+    }
+  } else if (motif === 1) {
+    // (b) concentric rings around a planet with an orbit ellipse
+    ctx.fillStyle = pick([C.navy, "#0a0f38", "#120a3a"]);
+    ctx.fillRect(0, 0, 64, 64);
+    const cx = 32 + Math.floor((rnd() - 0.5) * 10), cy = 32 + Math.floor((rnd() - 0.5) * 10);
+    const ringCols = [C.cyan, C.magenta, C.yellow, C.purple, C.teal, C.orange, C.lime, C.indigo];
+    let r = 30;
+    while (r > 7) {
+      ctx.strokeStyle = pick(ringCols);
+      ctx.lineWidth = 2 + Math.floor(rnd() * 2);
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      r -= 4 + Math.floor(rnd() * 3);
+    }
+    const pr = 9 + Math.floor(rnd() * 4);
+    ctx.fillStyle = pick([C.orange, C.magenta, C.cyan, C.teal, C.yellow, C.lime]);
+    ctx.beginPath(); ctx.arc(cx, cy, pr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pick([C.navy, C.indigo, C.purple]);
+    ctx.beginPath(); ctx.arc(cx - 3, cy + 2, Math.max(2, pr - 6), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pick([C.magenta, C.yellow, C.cyan, C.orange]);
+    ctx.beginPath(); ctx.arc(cx - 4, cy - 4, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pick([C.cyan, C.yellow, C.magenta, C.lime]);
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 29, 9 + Math.floor(rnd() * 6), -0.45 + rnd() * 0.9, 0, Math.PI * 2); ctx.stroke();
+  } else if (motif === 2) {
+    // (c) diagonal neon stripes
+    const bg = pick([C.navy, "#0a0e36", "#160a3a"]);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 64, 64);
+    ctx.save();
+    ctx.translate(32, 32);
+    ctx.rotate((rnd() < 0.5 ? 1 : -1) * Math.PI / 4);
+    const neon = [C.magenta, C.cyan, C.yellow, C.lime, C.orange, C.teal, C.purple, C.indigo];
+    let pos = -60 - Math.floor(rnd() * 8);
+    while (pos < 60) {
+      const w = 3 + Math.floor(rnd() * 5);
+      ctx.fillStyle = pick(neon);
+      ctx.fillRect(pos, -64, w, 128);
+      pos += w + 3 + Math.floor(rnd() * 5);
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(-50 + Math.floor(rnd() * 80), -64, 3, 128);
+    ctx.restore();
+  } else if (motif === 3) {
+    // (d) starfield with a large crescent moon
+    const sky = ctx.createLinearGradient(0, 0, 0, 64);
+    sky.addColorStop(0, pick(["#050726", C.navy, "#0a0c38"]));
+    sky.addColorStop(1, pick([C.indigo, C.purple, "#1a1f6a"]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 64, 64);
+    const starCols = [C.cyan, "#e6fbff", C.yellow, C.lime, C.magenta];
+    for (let i = 0; i < 42; i++) {
+      ctx.fillStyle = pick(starCols);
+      const big = rnd() < 0.18, sx = Math.floor(rnd() * 62), sy = Math.floor(rnd() * 62);
+      ctx.fillRect(sx, sy, big ? 2 : 1, big ? 2 : 1);
+    }
+    const mx = 26 + Math.floor(rnd() * 10), my = 24 + Math.floor(rnd() * 8), mr = 17 + Math.floor(rnd() * 5);
+    const moon = document.createElement("canvas"); moon.width = moon.height = 64;
+    const mctx = moon.getContext("2d");
+    mctx.fillStyle = pick([C.yellow, "#ffe6a3", C.cyan, C.lime, C.orange]);
+    mctx.beginPath(); mctx.arc(mx, my, mr, 0, Math.PI * 2); mctx.fill();
+    mctx.globalCompositeOperation = "destination-out";
+    mctx.beginPath(); mctx.arc(mx + 7 + Math.floor(rnd() * 5), my - 4 + Math.floor(rnd() * 7), mr * 0.88, 0, Math.PI * 2); mctx.fill();
+    ctx.drawImage(moon, 0, 0);
+    const qx = 44 + Math.floor(rnd() * 10), qy = 10 + Math.floor(rnd() * 10);
+    ctx.fillStyle = pick([C.cyan, "#e6fbff", C.yellow]);
+    ctx.fillRect(qx, qy - 4, 2, 10); ctx.fillRect(qx - 4, qy, 10, 2);
+  } else if (motif === 4) {
+    // (e) perspective grid floor converging to the horizon under a gradient sky
+    const hz = 24 + Math.floor(rnd() * 10);
+    const sky = ctx.createLinearGradient(0, 0, 0, hz);
+    sky.addColorStop(0, pick([C.navy, "#090d36"]));
+    sky.addColorStop(0.55, pick([C.indigo, C.purple, C.magenta]));
+    sky.addColorStop(1, pick([C.orange, C.magenta, C.yellow, C.teal]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 64, hz);
+    const vpx = 20 + Math.floor(rnd() * 24);
+    ctx.fillStyle = pick([C.yellow, C.orange, C.cyan, C.magenta]);
+    ctx.beginPath(); ctx.arc(vpx, hz - 3, 6 + Math.floor(rnd() * 5), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pick(["#070a24", C.navy, "#0c1038"]);
+    ctx.fillRect(0, hz, 64, 64 - hz);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, hz, 64, 64 - hz); ctx.clip();
+    ctx.strokeStyle = pick([C.cyan, C.magenta, C.teal, C.lime, C.yellow, C.purple]);
+    ctx.lineWidth = 2;
+    for (let k = -9; k <= 9; k++) { ctx.beginPath(); ctx.moveTo(vpx, hz); ctx.lineTo(vpx + k * 13, 70); ctx.stroke(); }
+    ctx.strokeStyle = pick([C.cyan, C.magenta, C.lime, C.yellow, C.teal]);
+    for (let i = 1; i <= 6; i++) { const yy = hz + Math.round((64 - hz) * (i * i) / 36); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(64, yy); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = pick([C.cyan, C.magenta, C.yellow, C.lime]);
+    ctx.fillRect(0, hz - 1, 64, 2);
+  } else {
+    // (f) big geometric shape (triangle or diamond) with a halo
+    ctx.fillStyle = pick([C.navy, "#0a0d34", "#150a3c"]);
+    ctx.fillRect(0, 0, 64, 64);
+    const cx = 32, cy = 32;
+    const haloCol = pick([C.cyan, C.magenta, C.yellow, C.purple, C.teal, C.lime]);
+    const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, 30);
+    glow.addColorStop(0, haloCol); glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.55; ctx.fillStyle = glow; ctx.fillRect(0, 0, 64, 64); ctx.globalAlpha = 1;
+    ctx.strokeStyle = haloCol; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, 25, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, 29, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + rnd() * 0.2;
+      ctx.strokeStyle = haloCol; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 22, cy + Math.sin(a) * 22); ctx.lineTo(cx + Math.cos(a) * 27, cy + Math.sin(a) * 27); ctx.stroke();
+    }
+    const kind = rnd() < 0.5 ? "triangle" : "diamond";
+    const s = 17 + Math.floor(rnd() * 5);
+    const shapeCol = pick([C.magenta, C.cyan, C.orange, C.yellow, C.lime, C.teal]);
+    const innerCol = pick([C.navy, C.indigo, C.purple]);
+    const path = (scale) => {
+      ctx.beginPath();
+      if (kind === "triangle") { ctx.moveTo(cx, cy - s * scale); ctx.lineTo(cx + s * scale, cy + s * 0.82 * scale); ctx.lineTo(cx - s * scale, cy + s * 0.82 * scale); }
+      else { ctx.moveTo(cx, cy - s * scale); ctx.lineTo(cx + s * 0.78 * scale, cy); ctx.lineTo(cx, cy + s * scale); ctx.lineTo(cx - s * 0.78 * scale, cy); }
+      ctx.closePath();
+    };
+    ctx.fillStyle = shapeCol; path(1); ctx.fill();
+    ctx.strokeStyle = pick([C.cyan, C.yellow, "#e6fbff"]); ctx.lineWidth = 2; path(1); ctx.stroke();
+    ctx.fillStyle = innerCol; path(0.5); ctx.fill();
+    ctx.fillStyle = pick([C.cyan, C.yellow, C.magenta]); ctx.fillRect(cx - 1, cy - 2, 3, 3);
+  }
+  return cv;
+}
+
+// ---------------------------------------------------------------- pixelation (48x48, 8 colours + Bayer dither)
+const BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+function pixelateInto(canvas, source) {
+  const n = 48; canvas.width = canvas.height = n;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  const sw = source.width, sh = source.height, side = Math.min(sw, sh);
+  ctx.drawImage(source, (sw - side) / 2, (sh - side) / 2, side, side, 0, 0, n, n);
+  const img = ctx.getImageData(0, 0, n, n), d = img.data, pal = SWATCHES.map(hexToRgb);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4, t = BAYER4[y % 4][x % 4] / 16 - 0.5;
+    const r = d[i] + t * 56, g = d[i + 1] + t * 56, b = d[i + 2] + t * 56;
+    let best = 0, bd = Infinity; pal.forEach((p, k) => { const dd = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2; if (dd < bd) { bd = dd; best = k; } });
+    [d[i], d[i + 1], d[i + 2]] = pal[best]; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function hydrateIcons(root) {
+  root.querySelectorAll("[data-icon]").forEach((s) => {
+    const g = ICONS[s.dataset.icon];
+    const size = Number(s.dataset.size) || (s.closest(".statusbar") ? 20 : 32);
+    s.innerHTML = iconSVG(g, size);
+  });
+}
+// ---------------------------------------------------------------- extra icons (16x16, original)
+ICONS.palette = fromRows(["", "....xxxxxxx.....", "..xx.......xx...", ".x...xx......x..", ".x...xx...xx..x.", "x.........xx..x.", "x..xx.........x.", "x..xx......xxx..", "x.........x.....", ".x....xx..x.....", ".x....xx...x....", "..xx........x...", "....xxxxxxxx...."]);
+ICONS.textA = fromRows(["", "", "......xxxx......", ".....xx..xx.....", "....xx....xx....", "....xx....xx....", "...xx......xx...", "...xxxxxxxxxx...", "..xx........xx..", "..xx........xx..", ".xx..........xx.", ".xx..........xx."]);
+ICONS.motion = fromRows(["", "", "", ".........xxxx...", "xxxxx...xxxxxx..", ".......xxxxxxxx.", "..xxxxx.xxxxxxx.", ".......xxxxxxxx.", "xxxxx...xxxxxx..", ".........xxxx..."]);
+ICONS.face = fromRows(["", "", "....xxxxxxxx....", "...x........x...", "..x..........x..", "..x..xx..xx..x..", "..x..xx..xx..x..", "..x..........x..", "..x..x....x..x..", "..x...xxxx...x..", "...x........x...", "....xxxxxxxx...."]);
+ICONS.cache = fromRows(["", "", "...xxxxxxxxxx...", "..x..........x..", "..xxxxxxxxxxxx..", "..x..........x..", "..xxxxxxxxxxxx..", "..x..........x..", "..xxxxxxxxxxxx..", "..x..........x..", "...xxxxxxxxxx..."]);
+ICONS.server = fromRows(["", "", "..xxxxxxxxxxxx..", "..x..........x..", "..x.xx....x..x..", "..x..........x..", "..xxxxxxxxxxxx..", "..x..........x..", "..x.xx....x..x..", "..x..........x..", "..xxxxxxxxxxxx..", ".......xx.......", "....xxxxxxxx...."]);
+ICONS.check = fromRows(["", "", "", "", "............xx..", "...........xx...", "..........xx....", "..xx.....xx.....", "...xx...xx......", "....xx.xx.......", ".....xxx........", "......x........."]);
+ICONS.info = fromRows(["", "", ".....xxxxxx.....", "...xx......xx...", "..x....xx....x..", ".x............x.", ".x.....xx.....x.", ".x.....xx.....x.", ".x.....xx.....x.", "..x....xx....x..", "...xx......xx...", ".....xxxxxx....."]);
+ICONS.minusCircle = fromRows(["", ".....xxxxxx.....", "...xx......xx...", "..x..........x..", ".x............x.", ".x............x.", "x..............x", "x..xxxxxxxxxx..x", "x..xxxxxxxxxx..x", "x..............x", ".x............x.", ".x............x.", "..x..........x..", "...xx......xx...", ".....xxxxxx....."]);
+
+// ---------------------------------------------------------------- themes (built-in + two fictional example packs)
+const THEMES = {
+  holo: {
+    name: "Holographic Night", by: "Built-in · Lo-Bit",
+    vars: { bg: "#080b20", bg2: "#1a2463", panel: "#1a2463", line: "#3348b8", hi: "#e6fbff", accent: "#3fd9ff", accent2: "#ff5ac0", text: "#e6fbff", dim: "#3fd9ff", grid: "#121a4a" },
+    pack: [["Palette", "8 colors"], ["Font", "VT323 (pixel)"], ["Images", "Anna portrait, cover frame, 16×16 icons"], ["Size", "Included in the app"]],
+  },
+  sunset: {
+    name: "Sunset Arcade", by: "Imported pack · v1.2",
+    vars: { bg: "#160a1c", bg2: "#3b1638", panel: "#3b1638", line: "#a8385f", hi: "#fff1dc", accent: "#ffb347", accent2: "#ff4f6d", text: "#fff1dc", dim: "#ffb347", grid: "#2a0f2a" },
+    pack: [["Palette", "8 colors"], ["Font", "Pack font (pixel)"], ["Images", "Pilot portrait, cover frame"], ["Size", "1.8 MB"]],
+  },
+  mono: {
+    name: "Phosphor Mono", by: "Imported pack · v0.9",
+    vars: { bg: "#050c07", bg2: "#0f2a17", panel: "#0f2a17", line: "#2f7a43", hi: "#d8ffe0", accent: "#5cff8a", accent2: "#c8ff5c", text: "#d8ffe0", dim: "#5cff8a", grid: "#0b1f10" },
+    pack: [["Palette", "8 colors (green only)"], ["Font", "VT323 (pixel)"], ["Images", "None — uses the built-in art"], ["Size", "24 KB"]],
+  },
+};
+let currentTheme = "holo";
+const phones = [...document.querySelectorAll(".phone")];
+const paletteOf = (t) => ["bg", "bg2", "line", "grid", "accent", "accent2", "text", "hi"].map((k) => t.vars[k]);
+
+// small cover preview quantized to a theme's palette (same Bayer method as the covers)
+const previewSource = makeCover(8);
+function themedCover(canvas, theme) {
+  const n = 32; canvas.width = canvas.height = n;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(previewSource, 0, 0, n, n);
+  const img = ctx.getImageData(0, 0, n, n), d = img.data, pal = paletteOf(theme).map(hexToRgb);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4, t = BAYER4[y % 4][x % 4] / 16 - 0.5;
+    const r = d[i] + t * 56, g = d[i + 1] + t * 56, b = d[i + 2] + t * 56;
+    let best = 0, bd = Infinity; pal.forEach((p, k) => { const dd = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2; if (dd < bd) { bd = dd; best = k; } });
+    [d[i], d[i + 1], d[i + 2]] = pal[best]; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function renderThemes() {
+  const list = document.getElementById("themeList");
+  list.innerHTML = Object.entries(THEMES).map(([key, t]) => `
+    <button class="theme-card pbox${key === currentTheme ? " on" : ""}" type="button" data-theme="${key}" aria-pressed="${key === currentTheme}">
+      <span class="name">${t.name}<span class="by">${t.by}</span></span>
+      <span class="mark">${key === currentTheme ? iconSVG(ICONS.check, 16) : ""}</span>
+      <span class="theme-preview"><canvas></canvas><span class="lines">
+        <i style="background:${t.vars.accent2};width:70%"></i><i style="background:${t.vars.accent};width:50%"></i><i style="background:${t.vars.line};width:85%"></i>
+      </span></span>
+      <span class="swatch-row">${paletteOf(t).map((c) => `<i style="background:${c}" title="${c}"></i>`).join("")}</span>
+    </button>`).join("");
+  list.querySelectorAll(".theme-card").forEach((card) => themedCover(card.querySelector("canvas"), THEMES[card.dataset.theme]));
+  document.getElementById("packInfo").innerHTML = THEMES[currentTheme].pack.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  document.getElementById("themeName").textContent = THEMES[currentTheme].name;
+}
+function applyTheme(key) {
+  currentTheme = key;
+  const v = THEMES[key].vars;
+  phones.forEach((p) => Object.entries(v).forEach(([k, val]) => p.style.setProperty("--" + k, val)));
+  renderThemes();
+}
+document.getElementById("themeList").addEventListener("click", (e) => {
+  const card = e.target.closest(".theme-card"); if (!card) return;
+  applyTheme(card.dataset.theme);
+  toast(phones[1], `${THEMES[card.dataset.theme].name} applied`);
+});
+
+// ---------------------------------------------------------------- toasts, switches, cycling rows, stepper
+const toastTimers = new WeakMap();
+function toast(phone, text) {
+  const t = phone.querySelector(".toast"); t.textContent = text; t.hidden = false;
+  clearTimeout(toastTimers.get(t)); toastTimers.set(t, setTimeout(() => { t.hidden = true; }, 3000));
+}
+document.querySelectorAll("[data-toast]").forEach((b) => b.addEventListener("click", () => toast(b.closest(".phone"), b.dataset.toast)));
+
+const swReadable = document.getElementById("swReadable"), swStill = document.getElementById("swStill");
+const cbReadable = document.getElementById("readable"), cbStill = document.getElementById("still");
+function setReadable(on) { document.body.classList.toggle("readable", on); swReadable.setAttribute("aria-checked", String(on)); cbReadable.checked = on; }
+function setStill(on) { document.body.classList.toggle("still", on); swStill.setAttribute("aria-checked", String(on)); cbStill.checked = on; }
+document.querySelectorAll(".switch").forEach((sw) => sw.addEventListener("click", () => {
+  const on = sw.getAttribute("aria-checked") !== "true";
+  if (sw === swReadable) return setReadable(on);
+  if (sw === swStill) return setStill(on);
+  sw.setAttribute("aria-checked", String(on));
+  if (sw.id === "swPilot") toast(phones[0], on ? "Anna is back in the player." : "The player shows the cover only.");
+}));
+cbReadable.addEventListener("change", (e) => setReadable(e.target.checked));
+cbStill.addEventListener("change", (e) => setStill(e.target.checked));
+
+const CYCLES = {
+  replaygain: ["Off", "Track", "Album"],
+  crossfade: ["Off", "2 s", "4 s", "6 s", "8 s"],
+  format: ["Original", "MP3 320 kbps", "MP3 192 kbps", "Opus 128 kbps"],
+};
+document.querySelectorAll("[data-cycle]").forEach((row) => row.addEventListener("click", () => {
+  const opts = CYCLES[row.dataset.cycle], v = row.querySelector(".v");
+  v.textContent = opts[(opts.indexOf(v.textContent) + 1) % opts.length];
+}));
+
+const maxOut = document.getElementById("maxTracks");
+let usedMB = 412;
+function renderUsage() {
+  const max = Number(maxOut.textContent), cap = max * 8;
+  const segs = document.getElementById("usage");
+  if (!segs.children.length) segs.innerHTML = "<i></i>".repeat(16);
+  const on = Math.min(16, Math.round((usedMB / cap) * 16));
+  [...segs.children].forEach((s, k) => s.classList.toggle("on", k < on));
+  document.getElementById("usedVal").textContent = `${usedMB} MB`;
+}
+document.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
+  const next = Math.max(50, Math.min(500, Number(maxOut.textContent) + Number(b.dataset.step)));
+  maxOut.textContent = String(next); renderUsage();
+}));
+document.getElementById("clearCache").addEventListener("click", () => { usedMB = 0; renderUsage(); toast(phones[0], "Cache cleared."); });
+
+// ---------------------------------------------------------------- in-page hops between the two phones
+function flashPhone(p) { p.animate([{ outline: "4px solid var(--accent2)", outlineOffset: "2px" }, { outline: "4px solid transparent", outlineOffset: "2px" }], { duration: 600, easing: "steps(3, end)" }); }
+document.getElementById("rowTheme").addEventListener("click", () => flashPhone(phones[1]));
+document.getElementById("backSettings").addEventListener("click", () => flashPhone(phones[0]));
+
+document.getElementById("importBtn").addEventListener("click", () => document.getElementById("importFile").click());
+document.getElementById("importFile").addEventListener("change", (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  toast(phones[1], `“${f.name}” would be checked for theme.json, palette, fonts and images, then installed.`);
+  e.target.value = "";
+});
+
+// ---------------------------------------------------------------- init
+hydrateIcons(document);
+renderThemes();
+renderUsage();
+
+</script>
+<script>
+// ---------------------------------------------------------------- prototype navigation (links the prototype pages)
+(() => {
+  "use strict";
+  document.getElementById("backHome").addEventListener("click", () => { location.href = new URL("../03-library/index.html", location.href).href; });
+})();
+</script>
+</body>
+</html>

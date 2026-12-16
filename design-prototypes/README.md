@@ -14,7 +14,8 @@ All artwork in these pages (pilot, mecha, cover scenes, icons) is original and d
 | 03 | [`03-library/`](03-library/index.html) | Home with the library (pinned, library rows, recently added/downloaded) and the Albums screen (filter, sort chips, grid/list), mini player with Anna, tab bar; covers generated from code | Approved |
 | 04 | [`04-album/`](04-album/index.html) | Album detail (hero cover, actions, two-disc tracklist with now-playing row, more menu) and the download sheet (Original / MP3 320 / MP3 192 / Opus 128, cellular toggle, storage, progress) | Approved |
 | 05 | [`05-queue/`](05-queue/index.html) | Queue: now-playing card, shuffle / repeat (off, all, one) / endless (Smart Shuffle auto-extend), drag to reorder, swipe to remove with undo, track menu, clear; empty state with Anna | Approved |
+| 06 | [`06-settings/`](06-settings/index.html) | Settings (new Appearance section: theme, readable font, reduce motion, pilot portrait; plus the existing playback, downloads, cache, server, integrations, about) and the Theme screen with installed theme packs applied live and pack import | Awaiting review |
 
-Prototypes 02–05 are linked like the app: in the library (03) the mini player opens the player (02) and an album opens the album detail (04); in the player, Queue opens the queue (05); the back and close buttons go back.
+Prototypes 02–05 are linked like the app: in the library (03) the mini player opens the player (02) and an album opens the album detail (04); in the player, Queue opens the queue (05); the gear on Home opens the settings (06); the back and close buttons go back.
 
 Concept art used as drawing reference lives in `_refs/`, which is kept local and not published.
