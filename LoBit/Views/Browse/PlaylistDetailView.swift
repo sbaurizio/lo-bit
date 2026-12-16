@@ -103,6 +103,8 @@ struct PlaylistDetailView: View {
     @State private var imageToCrop: CroppableImage?
     /// Keeps one swiped track row open at a time in the pixel ScrollView track list.
     @State private var swipeGroup = SwipeRevealGroup()
+    /// Presents the pixel format picker before a playlist (or missing-tracks) download starts.
+    @State private var pendingDownloadRequest: PlaylistDownloadRequest?
     #endif
 
     // Immersive hero geometry (captured from the view; tunable). `heroHeight` = the cover region height; the
@@ -487,6 +489,9 @@ struct PlaylistDetailView: View {
         .sheet(item: $songToAddToPlaylist) { song in
             AddToPlaylistSheet(song: song)
         }
+        .sheet(item: $pendingDownloadRequest) { request in
+            downloadFormatSheet(for: request)
+        }
         // In-place edit cover photo flow (mirrors the create/edit sheets: pick → Apple-Photos crop).
         .confirmationDialog("Cover Art", isPresented: $showImageOptions, titleVisibility: .visible) {
             Button("Choose from Library") {
@@ -822,7 +827,7 @@ struct PlaylistDetailView: View {
                     switch downloadState(for: vm) {
                     case .notDownloaded:
                         Button {
-                            Task { await vm.downloadPlaylist() }
+                            pendingDownloadRequest = .playlist
                         } label: {
                             PixelPlaylistDetailGlyphView(.downCircle, size: 24, color: text)
                         }
@@ -832,7 +837,7 @@ struct PlaylistDetailView: View {
                         .accessibilityLabel("Download playlist")
                     case .partiallyDownloaded:
                         Button {
-                            Task { await vm.downloadMissingTracks() }
+                            pendingDownloadRequest = .missing
                         } label: {
                             PixelPlaylistDetailGlyphView(.downCircleDotted, size: 24, color: text)
                         }
@@ -1037,6 +1042,7 @@ struct PlaylistDetailView: View {
                 .opacity(isSaving ? 0.35 : 1)
                 .accessibilityLabel("Cancel editing")
             }
+            .loBitSharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 Button(role: .destructive) {
                     if selectedSongIds.isEmpty { showDeletePlaylistConfirm = true } else { showRemoveSongsConfirm = true }
@@ -1048,6 +1054,7 @@ struct PlaylistDetailView: View {
                 .opacity(isSaving ? 0.35 : 1)
                 .accessibilityLabel("Delete playlist or remove selected tracks")
             }
+            .loBitSharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 let addDisabled = isSaving || container?.serverState.isOnline != true
                 Button { showAddMusic = true } label: {
@@ -1058,6 +1065,7 @@ struct PlaylistDetailView: View {
                 .opacity(addDisabled ? 0.35 : 1)
                 .accessibilityLabel("Add music")
             }
+            .loBitSharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .confirmationAction) {
                 if isSaving {
                     ProgressView()
@@ -1074,6 +1082,7 @@ struct PlaylistDetailView: View {
                     .accessibilityLabel("Save changes")
                 }
             }
+            .loBitSharedBackgroundVisibility(.hidden)
         } else {
             ToolbarItem(placement: .navigation) {
                 Button {
@@ -1088,6 +1097,7 @@ struct PlaylistDetailView: View {
                 .opacity(isDismissing ? 0.35 : 1)
                 .accessibilityLabel("Back")
             }
+            .loBitSharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 let addDisabled = container?.serverState.isOnline != true || viewModel?.playlistDetail == nil
                 Button {
@@ -1100,6 +1110,7 @@ struct PlaylistDetailView: View {
                 .opacity(addDisabled ? 0.35 : 1)
                 .accessibilityLabel("Add music")
             }
+            .loBitSharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 if let vm = viewModel, !resolvedSongs(vm).isEmpty {
                     pixelSortMenu(vm)
@@ -1112,6 +1123,7 @@ struct PlaylistDetailView: View {
                     .accessibilityHidden(true)
                 }
             }
+            .loBitSharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 let editDisabled = container?.serverState.isOnline != true
                     || viewModel?.playlistDetail == nil
@@ -1126,6 +1138,7 @@ struct PlaylistDetailView: View {
                 .opacity(editDisabled ? 0.35 : 1)
                 .accessibilityLabel("Edit playlist")
             }
+            .loBitSharedBackgroundVisibility(.hidden)
         }
     }
 
@@ -1162,6 +1175,31 @@ struct PlaylistDetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Sort tracks")
+    }
+
+    // MARK: - Download format sheet
+
+    @ViewBuilder
+    private func downloadFormatSheet(for request: PlaylistDownloadRequest) -> some View {
+        let initialFormat = container?.cacheSettings.downloadFormat ?? CacheSettings.defaultDownloadFormat
+        PixelDownloadFormatSheet(
+            title: "Download playlist",
+            albumName: viewModel?.name ?? initialName,
+            trackCount: resolvedSongs(viewModel).count,
+            initialFormat: initialFormat
+        ) { format in
+            if let c = container {
+                c.cacheSettings.downloadFormat = format
+            }
+            guard let vm = viewModel else { return }
+            switch request {
+            case .playlist:
+                Task { await vm.downloadPlaylist() }
+            case .missing:
+                Task { await vm.downloadMissingTracks() }
+            }
+        }
+        .presentationDetents([.medium])
     }
     #endif
 
@@ -1754,6 +1792,15 @@ struct PlaylistDetailView: View {
 }
 
 // MARK: - Download state
+
+#if os(iOS)
+private nonisolated enum PlaylistDownloadRequest: String, Identifiable, Sendable {
+    case playlist
+    case missing
+
+    var id: String { rawValue }
+}
+#endif
 
 private nonisolated enum PlaylistDownloadState {
     case notDownloaded

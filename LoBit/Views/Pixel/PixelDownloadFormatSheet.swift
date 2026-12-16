@@ -6,10 +6,11 @@
 import Foundation
 import SwiftUI
 
-/// Pixel-art download format picker shown before an album (or missing-tracks) download starts.
+/// Pixel-art download format picker shown before an album, playlist (or missing-tracks) download starts.
 /// Mirrors prototype 04's "Download album" sheet: title, subline, Format section, radio rows
 /// with the selected row highlighted, and Cancel / Download buttons.
 struct PixelDownloadFormatSheet: View {
+    let title: LocalizedStringKey
     let albumName: String
     let trackCount: Int
     let initialFormat: DownloadFormat
@@ -19,11 +20,13 @@ struct PixelDownloadFormatSheet: View {
     @State private var selectedFormat: DownloadFormat
 
     init(
+        title: LocalizedStringKey = "Download album",
         albumName: String,
         trackCount: Int,
         initialFormat: DownloadFormat,
         onDownload: @escaping (DownloadFormat) -> Void
     ) {
+        self.title = title
         self.albumName = albumName
         self.trackCount = trackCount
         self.initialFormat = initialFormat
@@ -41,7 +44,11 @@ struct PixelDownloadFormatSheet: View {
         case .original:
             return "As stored on the server"
         case .opus_128:
+            return "Small files"
+        case .opus_192:
             return "Best size/quality"
+        case .opus_256:
+            return "Near lossless"
         case .mp3_320, .mp3_192:
             return nil
         }
@@ -58,7 +65,7 @@ struct PixelDownloadFormatSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Download album")
+                    Text(title)
                         .pixelFont(.title)
                         .foregroundStyle(text)
                         .lineLimit(1)
