@@ -6,6 +6,12 @@ name: Build unsigned IPA
 on:
   push:
     branches: [main]
+    # Changes that cannot affect the app binary do not need a ~5 minute build.
+    paths-ignore:
+      - "design-prototypes/**"
+      - "docs/**"
+      - "**/*.md"
+      - ".claude/**"
   workflow_dispatch: {}
 
 # A newer push to main makes an in-flight build pointless.
