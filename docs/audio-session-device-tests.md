@@ -14,24 +14,24 @@ reproduce is the real bug. This page is meant to be read on the phone, in the ca
 
 The log is **off by default**. The switches are links; no screen, no setting to find.
 
-1. **Turn it on.** In Safari, type in the address bar and confirm *Open in Cassette*:
-   `cassette://diagnostics/audio-session/enable`
+1. **Turn it on.** In Safari, type in the address bar and confirm *Open in Lo-Bit*:
+   `lobit://diagnostics/audio-session/enable`
    Nothing visible happens. That is expected.
-2. **Check it is on.** Open `cassette://diagnostics/audio-session/export`. A share sheet appears with a
+2. **Check it is on.** Open `lobit://diagnostics/audio-session/export`. A share sheet appears with a
    `.log` file. Its first line ends with `logging=on`.
-3. **Optional, start clean:** `cassette://diagnostics/audio-session/clear`
+3. **Optional, start clean:** `lobit://diagnostics/audio-session/clear`
 4. **Run the tests below.** For each one, write down the **time**, the iOS version, whether it was a
    **track or a radio**, and whether the screen was **locked**.
-5. **Send the file:** `cassette://diagnostics/audio-session/export`, then AirDrop, Mail, or attach it to
+5. **Send the file:** `lobit://diagnostics/audio-session/export`, then AirDrop, Mail, or attach it to
    the GitHub issue.
-6. **Turn it off when done:** `cassette://diagnostics/audio-session/disable`
+6. **Turn it off when done:** `lobit://diagnostics/audio-session/disable`
 
 What the file contains: playback and session states, interruption and route-change reasons, audio port
 types (e.g. `BluetoothA2DPOutput`, `CarAudio`), error codes. **No track titles, no server address, no
 device names.** It stays on the phone until you share it, and is capped at about 2 MB.
 
 With a Mac at hand you can watch live instead: Console.app → the iPhone → filter
-`subsystem:app.cassette.player`. The lines are logged at `notice` level, so they are also kept in a
+`subsystem:com.sbaurizio.lobit.player`. The lines are logged at `notice` level, so they are also kept in a
 sysdiagnose.
 
 ---
@@ -105,7 +105,7 @@ If `#n` numbers in the `[INTERRUPTION]`/`[ROUTE]` lines come out in a different 
   - **B2:** no `oldDeviceUnavailable`, or an unexpected `previous=`.
   - **B3:** the pause happens, then `[CMD] resume origin=remote-play`, `remote-toggle` or `interruption`.
   - **B4:** `#n` handled out of order (see §2).
-  - **B5:** no `began reason=routeDisconnected(4)` at the disconnect. Since iOS 17 the system interrupts the Now Playing app itself, so its absence means iOS did not treat Cassette as Now Playing.
+  - **B5:** no `began reason=routeDisconnected(4)` at the disconnect. Since iOS 17 the system interrupts the Now Playing app itself, so its absence means iOS did not treat Lo-Bit as Now Playing.
 
 ### T7: Bluetooth speaker turned off, radio
 - **Do:** as T6, with an internet radio.
@@ -148,8 +148,8 @@ If `#n` numbers in the `[INTERRUPTION]`/`[ROUTE]` lines come out in a different 
 ## 4. Short version for the #49 reporter
 
 1. Install the TestFlight build linked in the issue.
-2. In Safari, open `cassette://diagnostics/audio-session/enable` and confirm *Open in Cassette*.
-3. In the car, play music in Cassette. Let Siri read a message, answer "No". Note the time.
-4. In Safari, open `cassette://diagnostics/audio-session/export` and share the `.log` file, attached to
+2. In Safari, open `lobit://diagnostics/audio-session/enable` and confirm *Open in Lo-Bit*.
+3. In the car, play music in Lo-Bit. Let Siri read a message, answer "No". Note the time.
+4. In Safari, open `lobit://diagnostics/audio-session/export` and share the `.log` file, attached to
    the issue or by email.
-5. Optional: `cassette://diagnostics/audio-session/disable`.
+5. Optional: `lobit://diagnostics/audio-session/disable`.
