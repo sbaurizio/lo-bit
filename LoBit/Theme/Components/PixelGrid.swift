@@ -3,33 +3,25 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
+import CoreGraphics
 import SwiftUI
 
 struct PixelGridBackground: View {
     var body: some View {
         let palette = ThemeStore.shared.palette
         let background = Color(pixelHex: palette.bg)
-        let lineColor = Color(pixelHex: palette.grid).opacity(0.55)
+        let tile = PixelTiles.gridTile(for: palette).map { Image(decorative: $0, scale: 1) }
 
         Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(background))
-            var x: CGFloat = 0
-            while x < size.width {
-                context.fill(
-                    Path(CGRect(x: x, y: 0, width: 2, height: size.height)),
-                    with: .color(lineColor)
-                )
-                x += 32
-            }
-            var y: CGFloat = 0
-            while y < size.height {
-                context.fill(
-                    Path(CGRect(x: 0, y: y, width: size.width, height: 2)),
-                    with: .color(lineColor)
-                )
-                y += 32
+            let rect = Path(CGRect(origin: .zero, size: size))
+            if let tile {
+                context.fill(rect, with: .tiledImage(tile))
+            } else {
+                context.fill(rect, with: .color(background))
             }
         }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
         .ignoresSafeArea()
     }
 }

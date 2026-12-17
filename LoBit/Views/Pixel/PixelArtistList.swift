@@ -72,8 +72,8 @@ struct PixelArtistListAvatar: View {
 
 // MARK: - List panel
 
-/// Checkered list panel (prototype `.pbox artist-index`): same background and border language as
-/// `PixelPanel`, but tiled from a 4x4 image so it stays cheap behind long artist lists.
+/// Checkered list panel (prototype `.pbox artist-index`): delegates to `PixelPanel`, whose cached
+/// tiled checker keeps long artist lists cheap to draw.
 struct PixelArtistListPanel<Content: View>: View {
     private let content: Content
 
@@ -82,64 +82,8 @@ struct PixelArtistListPanel<Content: View>: View {
     }
 
     var body: some View {
-        let palette = ThemeStore.shared.palette
-        let backgroundColor = Color(pixelHex: palette.bg)
-        let tileImage = Self.tileImage(palette: palette).map { Image(decorative: $0, scale: 1) }
-
-        content
-            .background {
-                Canvas { context, size in
-                    let rect = Path(CGRect(origin: .zero, size: size))
-                    if let tileImage {
-                        context.fill(rect, with: .tiledImage(tileImage))
-                    } else {
-                        context.fill(rect, with: .color(backgroundColor))
-                    }
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-            .overlay {
-                PixelClippedRectangle()
-                    .stroke(Color(pixelHex: palette.line), lineWidth: 2)
-                    .padding(1)
-                    .allowsHitTesting(false)
-            }
-            .clipShape(PixelClippedRectangle())
-    }
-
-    private static func tileImage(palette: PixelPalette) -> CGImage? {
-        guard let background = PixelRGB(hex: palette.bg),
-              let panel = PixelRGB(hex: palette.panel) else { return nil }
-
-        let side = 4
-        var pixels = [UInt8](repeating: 0, count: side * side * 4)
-        for y in 0..<side {
-            for x in 0..<side {
-                let cell = ((x / 2) + (y / 2)) % 2 == 0 ? panel : background
-                let index = (y * side + x) * 4
-                pixels[index] = cell.r
-                pixels[index + 1] = cell.g
-                pixels[index + 2] = cell.b
-                pixels[index + 3] = 255
-            }
-        }
-
-        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue
-            | CGImageAlphaInfo.premultipliedLast.rawValue
-        return pixels.withUnsafeMutableBytes { rawBuffer -> CGImage? in
-            guard let baseAddress = rawBuffer.baseAddress,
-                  let context = CGContext(
-                      data: baseAddress,
-                      width: side,
-                      height: side,
-                      bitsPerComponent: 8,
-                      bytesPerRow: side * 4,
-                      space: colorSpace,
-                      bitmapInfo: bitmapInfo
-                  ) else { return nil }
-            return context.makeImage()
+        PixelPanel(padding: 0) {
+            content
         }
     }
 }
