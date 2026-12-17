@@ -38,6 +38,17 @@ private final class SwipeBackGestureDelegate: NSObject, UIGestureRecognizerDeleg
             return true
         }
     }
+
+    /// Lo-Bit: other gestures under the finger (horizontal carousels, row swipe actions, scroll
+    /// views) used to win over the edge swipe, so going back failed on some parts of the screen.
+    /// They now wait for the edge pan to fail first; it fails at once for touches that do not
+    /// start at the left edge, so ordinary scrolling is unaffected.
+    nonisolated func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
 }
 
 private struct SwipeBackEnablerRepresentable: UIViewControllerRepresentable {
