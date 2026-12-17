@@ -35,6 +35,303 @@ struct AudioMuseSettingsView: View {
     private var isConnected: Bool { activeServer?.audioMuseURL?.isEmpty == false }
 
     var body: some View {
+        Group {
+            #if os(iOS)
+            pixelContent
+            #else
+            legacyForm
+            #endif
+        }
+        .pixelConfirmationDialog(
+            "Disconnect AudioMuse?",
+            isPresented: $showDisconnectAlert,
+            message: "The mood playlists already on your server are left untouched. They will keep updating from your library tags instead.",
+            confirmTitle: "Disconnect",
+            isDestructive: true,
+            onConfirm: { Task { await disconnect() } }
+        )
+        #if os(iOS)
+        .loBitContentWidth()
+        .navigationTitle("")
+        .navigationBarTitleDisplayModeInline()
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        .pixelBackButton()
+        #else
+        .navigationTitle("AudioMuse")
+        .navigationBarTitleDisplayModeInline()
+        #endif
+        .task {
+            guard !didLoad else { return }
+            didLoad = true
+            urlInput = activeServer?.audioMuseURL ?? ""
+            tokenInput = (try? await container?.serverService.activeCredentials())??.audioMuseToken ?? ""
+            await loadLastRefresh()
+        }
+    }
+
+    // MARK: - Pixel screen (iOS)
+
+    #if os(iOS)
+    private var pixelContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                PixelBigTitle("AudioMuse")
+                pixelAboutCard
+                if activeServer == nil {
+                    pixelNoServerPanel
+                } else {
+                    pixelConnectionSection
+                    pixelStatusSection
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .pixelScreenBackground()
+        .loBitHideTopScrollEdgeEffect()
+        .pixelScanlines()
+        .miniPlayerBottomMargin()
+        .loBitContentWidth()
+    }
+
+    private var pixelAboutCard: some View {
+        let palette = ThemeStore.shared.palette
+        let dim = Color(pixelHex: palette.dim)
+        let accent = Color(pixelHex: palette.accent)
+        return PixelPanel(padding: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("AudioMuse-AI analyses how your music actually sounds, which lets Lo-Bit build a playlist for a mood rather than for a tag.")
+                    .pixelFont(.caption)
+                    .foregroundStyle(dim)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                // Said up front, because the moods appear whether or not the user connects anything, and
+                // somebody seeing them without AudioMuse deserves to know they are on the weaker path.
+                Text("Without it, mood playlists still work, built from your library's genre, BPM and mood tags. The match is rougher.")
+                    .pixelFont(.caption)
+                    .foregroundStyle(dim)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                // Pre-empts a common confusion: Instant Mix looks like it should use this connection but
+                // does not. It goes through the server's own AudioMuse plugin (getSimilarSongs), so it
+                // works — and is unaffected by whether this is connected.
+                Text("This connection is only for mood playlists. Instant Mix and similar-song features use your server's own AudioMuse plugin, separately.")
+                    .pixelFont(.caption)
+                    .foregroundStyle(dim)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Link(destination: URL(string: "https://github.com/NeptuneHub/AudioMuse-AI")!) {
+                    Text("Learn about AudioMuse-AI →")
+                        .pixelFont(.caption)
+                        .foregroundStyle(accent)
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+        }
+    }
+
+    private var pixelNoServerPanel: some View {
+        PixelPanel(padding: 0) {
+            Text("No server configured.")
+                .pixelFont(.label)
+                .foregroundStyle(Color(pixelHex: ThemeStore.shared.palette.dim))
+                .pixelSettingsRow()
+        }
+        .padding(.top, 16)
+    }
+
+    private var pixelConnectionSection: some View {
+        let palette = ThemeStore.shared.palette
+        let bg = Color(pixelHex: palette.bg)
+        let buttonLabel: LocalizedStringKey = isConnected ? "Test and Update" : "Connect"
+
+        return PixelSettingsSection(
+            "Server",
+            footer: "Leave the token empty if your AudioMuse instance runs without authentication."
+        ) {
+            VStack(spacing: 0) {
+                // `verbatim` placeholder so the sample address is not extracted as a translatable key —
+                // a URL reads the same in every language.
+                PixelTextField(
+                    "Server URL",
+                    text: $urlInput,
+                    placeholder: "http://nas.local:8000",
+                    keyboardType: .URL,
+                    textContentType: .URL
+                )
+                PixelDivider()
+                PixelTextField(
+                    "API token (optional)",
+                    text: $tokenInput,
+                    placeholder: "API token (optional)",
+                    isSecure: true,
+                    textContentType: .password
+                )
+                PixelDivider()
+                Button {
+                    Task { await testAndSave() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(buttonLabel)
+                            .pixelFont(.body)
+                        if isTesting {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(bg)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 32)
+                }
+                .buttonStyle(.pixel)
+                .disabled(urlInput.trimmingCharacters(in: .whitespaces).isEmpty || isTesting)
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+                if let testResult {
+                    PixelDivider()
+                    pixelTestResult(testResult)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pixelTestResult(_ result: TestResult) -> some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+        let accent2 = Color(pixelHex: palette.accent2)
+        switch result {
+        case .success(let count):
+            HStack(alignment: .top, spacing: 8) {
+                PixelIcon(.check, size: 24, color: accent)
+                Text("Connected — \(count) tracks matched a test search.")
+                    .pixelFont(.caption)
+                    .foregroundStyle(accent)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
+        case .failure(let message):
+            HStack(alignment: .top, spacing: 8) {
+                PixelFormGlyph(.warning, size: 24, color: accent2)
+                Text(verbatim: message)
+                    .pixelFont(.caption)
+                    .foregroundStyle(accent2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
+        }
+    }
+
+    private var pixelStatusSection: some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+        let accent2 = Color(pixelHex: palette.accent2)
+        let strongColor = isConnected ? text : dim
+
+        return PixelSettingsSection(
+            "Status",
+            footer: "Mood playlists refresh once a week, from Wednesday onwards, the next time you open Lo-Bit."
+        ) {
+            VStack(spacing: 0) {
+                pixelKVRow("Matching") {
+                    Text(matchingLabel)
+                        .pixelFont(.label)
+                        .foregroundStyle(strongColor)
+                        .lineLimit(1)
+                }
+                PixelDivider()
+                pixelKVRow("Last refresh") {
+                    lastRefreshValue(strongColor: strongColor)
+                }
+                if isConnected {
+                    PixelDivider()
+                    pixelDisconnectRow(accent2: accent2)
+                }
+            }
+        }
+    }
+
+    private var matchingLabel: LocalizedStringKey {
+        switch lastSource {
+        case .sonic: return "Sonic analysis"
+        case .tags: return "Library tags"
+        case nil: return "Library tags"
+        }
+    }
+
+    @ViewBuilder
+    private func lastRefreshValue(strongColor: Color) -> some View {
+        if isRebuilding {
+            ProgressView()
+                .controlSize(.small)
+        } else if let lastRefresh {
+            Text(lastRefresh, format: .relative(presentation: .named))
+                .pixelFont(.label)
+                .foregroundStyle(strongColor)
+                .lineLimit(1)
+        } else {
+            Text("Not yet")
+                .pixelFont(.label)
+                .foregroundStyle(Color(pixelHex: ThemeStore.shared.palette.dim))
+                .lineLimit(1)
+        }
+    }
+
+    private func pixelKVRow<Value: View>(
+        _ label: LocalizedStringKey,
+        @ViewBuilder value: () -> Value
+    ) -> some View {
+        let text = Color(pixelHex: ThemeStore.shared.palette.text)
+        return HStack(alignment: .center, spacing: 8) {
+            Text(label)
+                .pixelFont(.body)
+                .foregroundStyle(text)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            value()
+        }
+        .pixelSettingsRow()
+    }
+
+    private func pixelDisconnectRow(accent2: Color) -> some View {
+        Button {
+            showDisconnectAlert = true
+        } label: {
+            HStack(spacing: 0) {
+                Text("Disconnect")
+                    .pixelFont(.body)
+                    .foregroundStyle(accent2)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 52)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+    #endif
+
+    // MARK: - Legacy form (macOS)
+
+    #if os(macOS)
+    private var legacyForm: some View {
         Form {
             aboutSection
             if activeServer == nil {
@@ -44,16 +341,8 @@ struct AudioMuseSettingsView: View {
                 statusSection
             }
         }
-        .navigationTitle("AudioMuse")
-        .navigationBarTitleDisplayModeInline()
-        .task {
-            guard !didLoad else { return }
-            didLoad = true
-            urlInput = activeServer?.audioMuseURL ?? ""
-            tokenInput = (try? await container?.serverService.activeCredentials())??.audioMuseToken ?? ""
-            await loadLastRefresh()
-        }
     }
+    #endif
 
     // MARK: - Sections
 
@@ -153,12 +442,6 @@ struct AudioMuseSettingsView: View {
             // Not "every Wednesday": iOS decides when background work runs, so the honest promise is
             // the weekday it targets plus the fact that opening the app catches up.
             Text("Mood playlists refresh once a week, from Wednesday onwards, the next time you open Lo-Bit.")
-        }
-        .alert("Disconnect AudioMuse?", isPresented: $showDisconnectAlert) {
-            Button("Disconnect", role: .destructive) { Task { await disconnect() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The mood playlists already on your server are left untouched. They will keep updating from your library tags instead.")
         }
     }
 

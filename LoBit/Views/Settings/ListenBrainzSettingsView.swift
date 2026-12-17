@@ -15,20 +15,47 @@ struct ListenBrainzSettingsView: View {
     var body: some View {
         Group {
             if let vm = viewModel {
-                Form {
-                    aboutSection()
-                    connectionSection(vm: vm)
-                    scrobblingToggleSection(vm: vm)
-                    scrobblingConfigSection(vm: vm)
-                }
-                .formStyle(.grouped)
+                #if os(iOS)
+                pixelContent(vm: vm)
+                #else
+                legacyForm(vm: vm)
+                #endif
             } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                loadingView
             }
         }
+        .pixelConfirmationDialog(
+            "Forget ListenBrainz Account?",
+            isPresented: $showForgetAlert,
+            message: "Your username will be removed. You can reconnect anytime.",
+            confirmTitle: "Forget",
+            isDestructive: true,
+            onConfirm: {
+                if let vm = viewModel {
+                    Task { await vm.resetCredentials() }
+                }
+            }
+        )
+        .pixelConfirmationDialog(
+            "Forget Scrobbling Credentials?",
+            isPresented: $showForgetScrobblingAlert,
+            message: "Your token will be removed and scrobbling disabled. You can reconnect anytime.",
+            confirmTitle: "Forget",
+            isDestructive: true,
+            onConfirm: {
+                if let vm = viewModel {
+                    Task { await vm.resetScrobblingToken() }
+                }
+            }
+        )
+        #if os(iOS)
+        .navigationTitle("")
+        .navigationBarTitleDisplayModeInline()
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        .pixelBackButton()
+        #else
         .navigationTitle("ListenBrainz")
-        #if os(macOS)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Close") { dismiss() }
@@ -45,7 +72,461 @@ struct ListenBrainzSettingsView: View {
         }
     }
 
-    // MARK: - About
+    @ViewBuilder
+    private var loadingView: some View {
+        #if os(iOS)
+        ZStack {
+            PixelGridBackground()
+            ProgressView()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #else
+        ProgressView()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #endif
+    }
+
+    // MARK: - Legacy form (macOS)
+
+    #if os(macOS)
+    private func legacyForm(vm: ListenBrainzSettingsViewModel) -> some View {
+        Form {
+            aboutSection()
+            connectionSection(vm: vm)
+            scrobblingToggleSection(vm: vm)
+            scrobblingConfigSection(vm: vm)
+        }
+        .formStyle(.grouped)
+    }
+    #endif
+
+    // MARK: - Pixel screen (iOS)
+
+    #if os(iOS)
+    private func pixelContent(vm: ListenBrainzSettingsViewModel) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                PixelBigTitle("ListenBrainz")
+                pixelAboutCard
+                pixelConnectionSection(vm: vm)
+                pixelScrobblingToggleSection(vm: vm)
+                pixelScrobblingConfigSection(vm: vm)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .pixelScreenBackground()
+        .loBitHideTopScrollEdgeEffect()
+        .pixelScanlines()
+        .miniPlayerBottomMargin()
+        .loBitContentWidth()
+    }
+
+    private var pixelAboutCard: some View {
+        let palette = ThemeStore.shared.palette
+        let dim = Color(pixelHex: palette.dim)
+        let accent = Color(pixelHex: palette.accent)
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("About ListenBrainz")
+            PixelPanel(padding: 0) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("ListenBrainz is an open-source music scrobbling and recommendation service by the MetaBrainz Foundation. Lo-Bit can submit your listening history and surface personalized fresh releases and similar artists.")
+                        .pixelFont(.caption)
+                        .foregroundStyle(dim)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        ExternalLinkOpener.open(LoBitURLs.listenBrainz)
+                    } label: {
+                        Text("Visit ListenBrainz →")
+                            .pixelFont(.caption)
+                            .foregroundStyle(accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pixelConnectionSection(vm: ListenBrainzSettingsViewModel) -> some View {
+        let snap = vm.snapshot
+        if snap.isEnabled, let username = snap.username {
+            pixelConnectedSection(vm: vm, username: username, status: snap.validationStatus)
+        } else if let username = snap.username {
+            pixelPreviouslyConnectedSection(vm: vm, username: username)
+        } else {
+            pixelNotConnectedSection(vm: vm)
+        }
+    }
+
+    private func pixelKVRow<Value: View>(
+        _ label: LocalizedStringKey,
+        @ViewBuilder value: () -> Value
+    ) -> some View {
+        let text = Color(pixelHex: ThemeStore.shared.palette.text)
+        return HStack(alignment: .center, spacing: 8) {
+            Text(label)
+                .pixelFont(.body)
+                .foregroundStyle(text)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            value()
+        }
+        .pixelSettingsRow()
+    }
+
+    private func pixelStrongValue(_ value: String) -> some View {
+        Text(verbatim: value)
+            .pixelFont(.label)
+            .foregroundStyle(Color(pixelHex: ThemeStore.shared.palette.text))
+            .lineLimit(1)
+    }
+
+    private func pixelActionRow(
+        _ title: LocalizedStringKey,
+        isDanger: Bool = false,
+        isWorking: Bool = false,
+        isDisabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        let palette = ThemeStore.shared.palette
+        let color = Color(pixelHex: isDanger ? palette.accent2 : palette.accent)
+        return Button(action: action) {
+            HStack(spacing: 8) {
+                if isWorking {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(color)
+                }
+                Text(title)
+                    .pixelFont(.body)
+                    .foregroundStyle(color)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 52)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity((isDisabled && !isWorking) ? 0.35 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+    }
+
+    private func pixelStatusBadge(for status: ValidationStatus) -> some View {
+        let palette = ThemeStore.shared.palette
+        let color: Color
+        switch status {
+        case .valid:
+            color = Color(pixelHex: palette.accent)
+        case .validating, .unknown:
+            color = Color(pixelHex: palette.dim)
+        case .invalid:
+            color = Color(pixelHex: palette.accent2)
+        }
+        return HStack(spacing: 6) {
+            Rectangle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+            Text(verbatim: statusLabel(for: status))
+                .pixelFont(.label)
+                .foregroundStyle(color)
+                .lineLimit(1)
+        }
+    }
+
+    private func pixelErrorFoot(_ text: String) -> some View {
+        Text(verbatim: text)
+            .pixelFont(.caption)
+            .foregroundStyle(Color(pixelHex: ThemeStore.shared.palette.accent2))
+            .lineSpacing(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
+            .padding(.top, 6)
+    }
+
+    private func pixelNotConnectedSection(vm: ListenBrainzSettingsViewModel) -> some View {
+        @Bindable var vm = vm
+        let palette = ThemeStore.shared.palette
+
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Recommendations Account")
+            PixelPanel(padding: 0) {
+                VStack(spacing: 0) {
+                    PixelTextField(
+                        "Username",
+                        text: $vm.usernameInput,
+                        placeholder: "Username",
+                        keyboardType: .asciiCapable
+                    )
+                    .onChange(of: vm.usernameInput) { _, _ in
+                        vm.validateUsernameInputLocally()
+                    }
+                    PixelDivider()
+                    Button {
+                        Task { await vm.connect() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if vm.isProcessing {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(Color(pixelHex: palette.bg))
+                            }
+                            Text("Connect")
+                                .pixelFont(.body)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                    }
+                    .buttonStyle(.pixel)
+                    .disabled(vm.usernameInput.isEmpty || vm.usernameInputValidationError != nil || vm.isProcessing)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
+                    if let error = vm.userFacingError {
+                        PixelFormErrorText(verbatim: error)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 12)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            if let error = vm.usernameInputValidationError {
+                pixelErrorFoot(error)
+            } else {
+                PixelFormHintText("Enter your ListenBrainz username to enable music recommendations.")
+                    .padding(.horizontal, 4)
+                    .padding(.top, 6)
+            }
+        }
+    }
+
+    private func pixelConnectedSection(
+        vm: ListenBrainzSettingsViewModel,
+        username: String,
+        status: ValidationStatus
+    ) -> some View {
+        let palette = ThemeStore.shared.palette
+
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Recommendations Account")
+            PixelPanel(padding: 0) {
+                VStack(spacing: 0) {
+                    pixelKVRow("Connected as") {
+                        pixelStrongValue(username)
+                    }
+                    PixelDivider()
+                    pixelKVRow("Status") {
+                        pixelStatusBadge(for: status)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            if let error = vm.userFacingError {
+                pixelErrorFoot(error)
+            }
+            PixelPanel(padding: 0) {
+                VStack(spacing: 0) {
+                    if case .invalid = status {
+                        pixelActionRow("Retry connection", isWorking: vm.isProcessing, isDisabled: vm.isProcessing) {
+                            Task { await vm.revalidate() }
+                        }
+                        PixelDivider()
+                    }
+                    pixelActionRow("Disconnect", isWorking: vm.isProcessing, isDisabled: vm.isProcessing) {
+                        Task { await vm.disconnect() }
+                    }
+                    PixelDivider()
+                    pixelActionRow("Forget username", isDanger: true) {
+                        showForgetAlert = true
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .padding(.top, 12)
+        }
+    }
+
+    private func pixelPreviouslyConnectedSection(
+        vm: ListenBrainzSettingsViewModel,
+        username: String
+    ) -> some View {
+        let palette = ThemeStore.shared.palette
+
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Recommendations Account")
+            PixelPanel(padding: 0) {
+                VStack(spacing: 0) {
+                    pixelKVRow("Previously connected as") {
+                        pixelStrongValue(username)
+                    }
+                    PixelDivider()
+                    Button {
+                        vm.usernameInput = username
+                        Task { await vm.connect() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if vm.isProcessing {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(Color(pixelHex: palette.bg))
+                            }
+                            Text("Reconnect")
+                                .pixelFont(.body)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                    }
+                    .buttonStyle(.pixel)
+                    .disabled(vm.isProcessing)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
+                    PixelDivider()
+                    pixelActionRow("Forget username", isDanger: true) {
+                        showForgetAlert = true
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            if let error = vm.userFacingError {
+                pixelErrorFoot(error)
+            }
+        }
+    }
+
+    private func pixelScrobblingToggleSection(vm: ListenBrainzSettingsViewModel) -> some View {
+        PixelSettingsSection(
+            "Scrobbling",
+            footer: "If your server already relays listens to ListenBrainz, leave this disabled to avoid duplicate scrobbles."
+        ) {
+            Toggle(
+                isOn: Binding(
+                    get: { vm.isScrobblingToggleOn },
+                    set: { on in Task { await vm.toggleScrobbling(on) } }
+                )
+            ) {
+                Text("Submit listens to ListenBrainz")
+                    .pixelFont(.body)
+            }
+            .pixelSettingsToggle()
+            .pixelSettingsRow()
+        }
+    }
+
+    @ViewBuilder
+    private func pixelScrobblingConfigSection(vm: ListenBrainzSettingsViewModel) -> some View {
+        if case .connected(let username) = vm.scrobblingConnectionState {
+            pixelScrobblingConnectedSection(vm: vm, username: username)
+        } else if vm.isScrobblingToggleOn {
+            pixelScrobblingInputSection(vm: vm)
+        }
+    }
+
+    private func pixelScrobblingConnectedSection(
+        vm: ListenBrainzSettingsViewModel,
+        username: String?
+    ) -> some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+        let dim = Color(pixelHex: palette.dim)
+        let isActive = vm.scrobblingSnapshot.isEnabled
+
+        return VStack(alignment: .leading, spacing: 0) {
+            PixelSectionHeader("Token")
+            PixelPanel(padding: 0) {
+                VStack(spacing: 0) {
+                    pixelKVRow("Connected as") {
+                        pixelStrongValue(username ?? "ListenBrainz")
+                    }
+                    PixelDivider()
+                    pixelKVRow("Scrobbling") {
+                        Text(isActive ? "Active" : "Paused")
+                            .pixelFont(.label)
+                            .foregroundStyle(isActive ? accent : dim)
+                            .lineLimit(1)
+                    }
+                    PixelDivider()
+                    pixelActionRow("Replace token") {
+                        vm.startTokenReplacement()
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            PixelPanel(padding: 0) {
+                pixelActionRow(
+                    "Forget credentials",
+                    isDanger: true,
+                    isDisabled: vm.isScrobblingProcessing
+                ) {
+                    showForgetScrobblingAlert = true
+                }
+                .padding(.vertical, 2)
+            }
+            .padding(.top, 12)
+        }
+    }
+
+    private func pixelScrobblingInputSection(vm: ListenBrainzSettingsViewModel) -> some View {
+        @Bindable var vm = vm
+        let palette = ThemeStore.shared.palette
+        let bg = Color(pixelHex: palette.bg)
+
+        return PixelSettingsSection(
+            "Token",
+            footer: "Find your user token at listenbrainz.org → Profile → Music Services & API."
+        ) {
+            VStack(spacing: 0) {
+                PixelTextField(
+                    "User token",
+                    text: $vm.tokenInput,
+                    placeholder: "User token",
+                    isSecure: true,
+                    showsSecureToggle: false,
+                    textContentType: .password
+                )
+                PixelDivider()
+                PixelTextField(
+                    "Server URL",
+                    text: $vm.serverURLInput,
+                    placeholder: "Server URL",
+                    keyboardType: .URL
+                )
+                PixelDivider()
+                Button {
+                    Task { await vm.validateScrobblingToken() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if case .validating = vm.scrobblingConnectionState {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(bg)
+                        }
+                        Text("Validate")
+                            .pixelFont(.body)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 32)
+                }
+                .buttonStyle(.pixel)
+                .disabled(vm.tokenInput.isEmpty || vm.isScrobblingProcessing)
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+                if case .failed(let message) = vm.scrobblingConnectionState {
+                    PixelFormErrorText(verbatim: message)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 12)
+                }
+            }
+        }
+    }
+    #endif
+
+    // MARK: - Legacy sections
 
     private func aboutSection() -> some View {
         Section {
@@ -167,12 +648,6 @@ struct ListenBrainzSettingsView: View {
                 showForgetAlert = true
             }
         }
-        .alert("Forget ListenBrainz Account?", isPresented: $showForgetAlert) {
-            Button("Forget", role: .destructive) { Task { await vm.resetCredentials() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your username will be removed. You can reconnect anytime.")
-        }
     }
 
     @ViewBuilder
@@ -205,12 +680,6 @@ struct ListenBrainzSettingsView: View {
             }
         } header: {
             Text("Recommendations Account")
-        }
-        .alert("Forget ListenBrainz Account?", isPresented: $showForgetAlert) {
-            Button("Forget", role: .destructive) { Task { await vm.resetCredentials() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your username will be removed. You can reconnect anytime.")
         }
     }
 
@@ -306,12 +775,6 @@ struct ListenBrainzSettingsView: View {
                 showForgetScrobblingAlert = true
             }
             .disabled(vm.isScrobblingProcessing)
-        }
-        .alert("Forget Scrobbling Credentials?", isPresented: $showForgetScrobblingAlert) {
-            Button("Forget", role: .destructive) { Task { await vm.resetScrobblingToken() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your token will be removed and scrobbling disabled. You can reconnect anytime.")
         }
     }
 

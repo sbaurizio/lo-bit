@@ -9,9 +9,11 @@ struct PixelButtonStyle: ButtonStyle {
     enum Kind {
         case primary
         case secondary
+        case destructive
     }
 
     let kind: Kind
+    @Environment(\.isEnabled) private var isEnabled
 
     init(kind: Kind = .primary) {
         self.kind = kind
@@ -19,8 +21,19 @@ struct PixelButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let palette = ThemeStore.shared.palette
-        let foreground = kind == .primary ? palette.bg : palette.accent
-        let background = kind == .primary ? palette.accent : palette.bg
+        let foreground: String
+        let background: String
+        switch kind {
+        case .primary:
+            foreground = palette.bg
+            background = palette.accent
+        case .secondary:
+            foreground = palette.accent
+            background = palette.bg
+        case .destructive:
+            foreground = palette.accent2
+            background = palette.bg
+        }
 
         return configuration.label
             .font(PixelFont.font(.label))
@@ -32,17 +45,23 @@ struct PixelButtonStyle: ButtonStyle {
                     .fill(Color(pixelHex: background))
             }
             .overlay {
-                if kind == .primary {
+                switch kind {
+                case .primary:
                     PixelClippedRectangle(cut: 6)
                         .stroke(Color(pixelHex: palette.hi), lineWidth: 3)
                         .padding(1.5)
-                } else {
+                case .secondary:
                     PixelClippedRectangle(cut: 6)
                         .stroke(Color(pixelHex: palette.accent), lineWidth: 2)
+                        .padding(1)
+                case .destructive:
+                    PixelClippedRectangle(cut: 6)
+                        .stroke(Color(pixelHex: palette.accent2), lineWidth: 2)
                         .padding(1)
                 }
             }
             .clipShape(PixelClippedRectangle(cut: 6))
+            .opacity(isEnabled ? 1 : 0.35)
             .offset(y: configuration.isPressed ? 2 : 0)
     }
 }
@@ -54,5 +73,10 @@ extension ButtonStyle where Self == PixelButtonStyle {
 
     static var pixelSecondary: PixelButtonStyle {
         PixelButtonStyle(kind: .secondary)
+    }
+
+    /// Destructive outline button (prototype `.danger-btn`): `bg` fill, `accent2` text and 2-pt border.
+    static var pixelDestructive: PixelButtonStyle {
+        PixelButtonStyle(kind: .destructive)
     }
 }
