@@ -471,10 +471,19 @@ struct AlbumDetailView: View {
 
         return VStack(spacing: LoBitSpacing.xs) {
             PixelSegmentBar(value: fraction, segments: 20, height: 16)
-            Text("Downloading \(downloaded)/\(total) tracks")
-                .pixelFont(.label)
-                .foregroundStyle(Color(pixelHex: palette.dim))
+            HStack(spacing: 8) {
+                Text("Downloading \(downloaded)/\(total) tracks")
+                    .pixelFont(.label)
+                    .foregroundStyle(Color(pixelHex: palette.dim))
+                #if os(iOS)
+                Spacer(minLength: 0)
+                PixelDownloadQueueLinkHint()
+                #endif
+            }
         }
+        #if os(iOS)
+        .pixelPanel(padding: 10)
+        #endif
     }
 
     // MARK: - Actions

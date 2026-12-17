@@ -421,11 +421,17 @@ struct PixelPlaylistDetailDownloadProgress: View {
         VStack(spacing: 4) {
             PixelSegmentBar(value: fraction, segments: 20, height: 8, showsHead: false)
                 .frame(maxWidth: 280)
-            Text(label)
-                .pixelFont(.label)
-                .foregroundStyle(Color(pixelHex: palette.dim))
-                .lineLimit(1)
+            HStack(spacing: 8) {
+                Text(label)
+                    .pixelFont(.label)
+                    .foregroundStyle(Color(pixelHex: palette.dim))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                PixelDownloadQueueLinkHint()
+            }
+            .frame(maxWidth: 280)
         }
+        .pixelPanel(padding: 10)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(label))

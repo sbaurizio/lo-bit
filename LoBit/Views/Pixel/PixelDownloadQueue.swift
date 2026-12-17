@@ -29,13 +29,34 @@ struct PixelDownloadQueueSection: View {
         }
     }
 
+    /// Queued rows drawn at most: a 300-song album would otherwise build 300 rows (each with a
+    /// pixelated cover) and redraw them on every progress tick.
+    private nonisolated static let maxQueuedRows = 20
+
     private func section(
         items: [DownloadQueueItem],
         completed: Int,
         total: Int,
         service: any DownloadServiceProtocol
     ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        var visible: [DownloadQueueItem] = []
+        var queuedShown = 0
+        var hiddenQueued = 0
+        for item in items {
+            if case .queued = item.state {
+                if queuedShown < Self.maxQueuedRows {
+                    queuedShown += 1
+                    visible.append(item)
+                } else {
+                    hiddenQueued += 1
+                }
+            } else {
+                visible.append(item)
+            }
+        }
+        let dim = Color(pixelHex: ThemeStore.shared.palette.dim)
+
+        return VStack(alignment: .leading, spacing: 0) {
             PixelDiscoverSectionHeaderRow("In progress · \(completed)/\(total)") {
                 Button {
                     Task { await service.cancelAll() }
@@ -46,8 +67,8 @@ struct PixelDownloadQueueSection: View {
             }
 
             PixelPanel(padding: 0) {
-                VStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                LazyVStack(spacing: 0) {
+                    ForEach(visible) { item in
                         PixelDownloadQueueRow(
                             item: item,
                             onCancel: {
@@ -57,10 +78,19 @@ struct PixelDownloadQueueSection: View {
                                 Task { await service.retry(itemId: item.id) }
                             }
                         )
+                        .equatable()
 
-                        if index < items.count - 1 {
+                        if item.id != visible.last?.id || hiddenQueued > 0 {
                             PixelDivider()
                         }
+                    }
+                    if hiddenQueued > 0 {
+                        Text("+\(hiddenQueued) more queued")
+                            .pixelFont(.label)
+                            .foregroundStyle(dim)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 10)
                     }
                 }
                 .padding(.vertical, 2)
@@ -72,10 +102,15 @@ struct PixelDownloadQueueSection: View {
 /// One row of the "In progress" queue (prototype `.lrow.dl-row`): 44-pt cover, title,
 /// "album · format", compact 20-segment bar, state text (percent / Queued / Failed — Retry) and
 /// a cancel (x) button.
-struct PixelDownloadQueueRow: View {
+struct PixelDownloadQueueRow: View, Equatable {
     let item: DownloadQueueItem
     let onCancel: () -> Void
     let onRetry: () -> Void
+
+    /// Rows redraw only when their own item changes, not on every other row's progress tick.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.item == rhs.item
+    }
 
     var body: some View {
         let palette = ThemeStore.shared.palette
@@ -242,35 +277,38 @@ struct PixelDownloadQueueSegmentBar: View {
         }
     }
 
+    /// One Canvas instead of 20 rectangle views per row.
     private func bar(filledCount: Int, headIndex: Int?, movingIndex: Int?) -> some View {
         let palette = ThemeStore.shared.palette
         let empty = Color(pixelHex: palette.bg2)
         let fill = Color(pixelHex: palette.accent)
         let head = Color(pixelHex: palette.accent2)
+        let count = Self.segmentCount
 
-        return HStack(spacing: 2) {
-            ForEach(0..<Self.segmentCount, id: \.self) { index in
-                Rectangle()
-                    .fill(
-                        segmentColor(
-                            index: index,
-                            filledCount: filledCount,
-                            headIndex: headIndex,
-                            movingIndex: movingIndex,
-                            empty: empty,
-                            fill: fill,
-                            head: head
-                        )
-                    )
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 8)
+        return Canvas { context, size in
+            let gap: CGFloat = 2
+            let width = (size.width - gap * CGFloat(count - 1)) / CGFloat(count)
+            guard width > 0 else { return }
+            for index in 0..<count {
+                let rect = CGRect(x: CGFloat(index) * (width + gap), y: 0, width: width, height: size.height)
+                let color = Self.segmentColor(
+                    index: index,
+                    filledCount: filledCount,
+                    headIndex: headIndex,
+                    movingIndex: movingIndex,
+                    empty: empty,
+                    fill: fill,
+                    head: head
+                )
+                context.fill(Path(rect), with: .color(color))
             }
         }
         .frame(maxWidth: .infinity)
+        .frame(height: 8)
         .accessibilityHidden(true)
     }
 
-    private func segmentColor(
+    private nonisolated static func segmentColor(
         index: Int,
         filledCount: Int,
         headIndex: Int?,
@@ -285,6 +323,22 @@ struct PixelDownloadQueueSegmentBar: View {
             return fill
         }
         return empty
+    }
+}
+#endif
+
+#if os(iOS)
+/// Trailing cue under an album/playlist download bar that says it opens the Downloads queue.
+struct PixelDownloadQueueLinkHint: View {
+    var body: some View {
+        let accent = Color(pixelHex: ThemeStore.shared.palette.accent)
+        HStack(spacing: 4) {
+            Text("View queue")
+                .pixelFont(.label)
+                .foregroundStyle(accent)
+            PixelIcon(.chevronRight, size: 12, color: accent)
+        }
+        .accessibilityHidden(true)
     }
 }
 #endif
