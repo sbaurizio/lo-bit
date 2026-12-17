@@ -26,6 +26,11 @@ final class ThemeStore {
             UserDefaults.standard.set(miniPlayerShowsPilot, forKey: Self.miniPlayerShowsPilotKey)
         }
     }
+    var originalCovers: Bool {
+        didSet {
+            UserDefaults.standard.set(originalCovers, forKey: Self.originalCoversKey)
+        }
+    }
     private(set) var installed: [PixelTheme]
 
     var palette: PixelPalette { theme.palette }
@@ -34,13 +39,15 @@ final class ThemeStore {
     private static let readableFontKey = "pixelTheme.readableFont"
     private static let reduceMotionKey = "pixelTheme.reduceMotion"
     private static let miniPlayerShowsPilotKey = "pixelTheme.miniPlayerShowsPilot"
+    private static let originalCoversKey = "pixelTheme.originalCovers"
 
     init() {
         let defaults = UserDefaults.standard
         let builtIn: [PixelTheme] = [.holographicNight]
-        installed = builtIn
+        let all = builtIn + ThemePackImporter().installedPackThemes()
+        installed = all
         if let storedID = defaults.string(forKey: Self.selectedIDKey),
-           let match = builtIn.first(where: { $0.id == storedID }) {
+           let match = all.first(where: { $0.id == storedID }) {
             theme = match
         } else {
             theme = .holographicNight
@@ -48,11 +55,29 @@ final class ThemeStore {
         readableFont = defaults.bool(forKey: Self.readableFontKey)
         reduceMotion = defaults.bool(forKey: Self.reduceMotionKey)
         miniPlayerShowsPilot = defaults.bool(forKey: Self.miniPlayerShowsPilotKey)
+        originalCovers = defaults.bool(forKey: Self.originalCoversKey)
     }
 
     func select(_ id: String) {
         guard let match = installed.first(where: { $0.id == id }) else { return }
         theme = match
         UserDefaults.standard.set(id, forKey: Self.selectedIDKey)
+    }
+
+    /// Adds or replaces an imported pack and applies it.
+    func addInstalledTheme(_ newTheme: PixelTheme) {
+        guard !newTheme.isBuiltIn else { return }
+        installed.removeAll { $0.id == newTheme.id }
+        installed.append(newTheme)
+        select(newTheme.id)
+    }
+
+    /// Forgets a pack whose folder was removed; falls back to the built-in theme if it was in use.
+    func removeInstalledTheme(id: String) {
+        guard id != PixelTheme.holographicNight.id else { return }
+        installed.removeAll { $0.id == id }
+        if theme.id == id {
+            select(PixelTheme.holographicNight.id)
+        }
     }
 }

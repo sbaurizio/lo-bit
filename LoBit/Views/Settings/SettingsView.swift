@@ -358,6 +358,26 @@ private struct AppearanceSettingsSection: View {
     var body: some View {
         @Bindable var store = ThemeStore.shared
         PixelSettingsSection("Appearance") {
+            PixelSettingsNavLink {
+                PixelThemeScreenHost()
+            } label: {
+                HStack(spacing: 6) {
+                    PixelSettingsRowLabel(
+                        "Theme",
+                        icon: .palette,
+                        systemImage: "paintpalette",
+                        legacyColor: .purple
+                    )
+                    Spacer(minLength: 8)
+                    PixelSettingsValue(macStyle: .secondary) {
+                        Text(verbatim: store.theme.name)
+                    }
+                    .lineLimit(1)
+                }
+            }
+            .pixelSettingsRow()
+            .pixelSettingsRowDivider()
+
             Toggle(isOn: $store.readableFont) {
                 PixelSettingsRowLabel(
                     "Readable font",
@@ -390,6 +410,19 @@ private struct AppearanceSettingsSection: View {
                     systemImage: "person.crop.circle",
                     legacyColor: .pink,
                     subtitle: "Show Anna instead of the cover"
+                )
+            }
+            .pixelSettingsToggle()
+            .pixelSettingsRow()
+            .pixelSettingsRowDivider()
+
+            Toggle(isOn: $store.originalCovers) {
+                PixelSettingsRowLabel(
+                    "Original covers",
+                    icon: .album,
+                    systemImage: "photo",
+                    legacyColor: .teal,
+                    subtitle: "Show covers without the pixel filter"
                 )
             }
             .pixelSettingsToggle()
@@ -778,5 +811,19 @@ struct DownloadsSectionView: View {
         Image(systemName: "trash")
             .foregroundStyle(.red)
         #endif
+    }
+}
+
+/// Observes the store so the Theme screen updates live after an import or a removal.
+private struct PixelThemeScreenHost: View {
+    var body: some View {
+        let store = ThemeStore.shared
+        PixelThemeScreen(
+            themes: store.installed,
+            selectedId: store.theme.id,
+            onSelect: { store.select($0) },
+            onImported: { store.addInstalledTheme($0) },
+            onRemove: { store.removeInstalledTheme(id: $0) }
+        )
     }
 }
