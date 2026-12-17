@@ -791,7 +791,7 @@ struct PixelDiscoverExternalCover: View {
     @State private var image: CGImage?
 
     var body: some View {
-        PixelatedImage(cgImage: image)
+        PixelatedImage(cgImage: image, respectsOriginalCovers: true)
             .padding(2)
             .background(Color(pixelHex: ThemeStore.shared.palette.line))
             .clipShape(PixelClippedRectangle())
@@ -847,7 +847,7 @@ private struct PixelDiscoverServerCover: View {
     @State private var image: CGImage?
 
     var body: some View {
-        PixelatedImage(cgImage: image)
+        PixelatedImage(cgImage: image, respectsOriginalCovers: true)
             .task(id: coverArtId) {
                 guard let coverArtId, !coverArtId.isEmpty else {
                     image = nil

@@ -94,15 +94,18 @@ struct PixelatedImage: View {
 
     private let cgImage: CGImage?
     private let size: Int
+    private let respectsOriginalCovers: Bool
     @State private var pixelated: CGImage?
 
-    init(cgImage: CGImage?, size: Int = 48) {
+    init(cgImage: CGImage?, size: Int = 48, respectsOriginalCovers: Bool = false) {
         self.cgImage = cgImage
         self.size = size
+        self.respectsOriginalCovers = respectsOriginalCovers
     }
 
     var body: some View {
         let palette = ThemeStore.shared.palette
+        let showsOriginal = respectsOriginalCovers && ThemeStore.shared.originalCovers
         let key = RenderKey(
             imageID: cgImage.map { ObjectIdentifier($0) },
             colors: palette.colors,
@@ -110,7 +113,17 @@ struct PixelatedImage: View {
         )
 
         Group {
-            if let pixelated {
+            if showsOriginal {
+                if let cgImage {
+                    Image(decorative: Self.centerCroppedSquare(cgImage), scale: 1)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(1, contentMode: .fit)
+                } else {
+                    Color(pixelHex: palette.bg2)
+                        .aspectRatio(1, contentMode: .fit)
+                }
+            } else if let pixelated {
                 Image(decorative: pixelated, scale: 1)
                     .resizable()
                     .interpolation(.none)
@@ -133,5 +146,19 @@ struct PixelatedImage: View {
             guard !Task.isCancelled else { return }
             pixelated = result
         }
+    }
+
+    /// Center-crops a non-square source to square so the unfiltered cover keeps the same framing as
+    /// the square `PixelQuantizer` output.
+    private static func centerCroppedSquare(_ image: CGImage) -> CGImage {
+        let side = min(image.width, image.height)
+        guard side > 0 else { return image }
+        let cropRect = CGRect(
+            x: CGFloat((image.width - side) / 2),
+            y: CGFloat((image.height - side) / 2),
+            width: CGFloat(side),
+            height: CGFloat(side)
+        )
+        return image.cropping(to: cropRect) ?? image
     }
 }

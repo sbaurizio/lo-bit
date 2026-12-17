@@ -22,7 +22,7 @@ struct PixelMediaRow: View {
             PixelPilotPanel(isPlaying: isPlaying, width: panelWidth)
 
             VStack(spacing: 10) {
-                PixelatedImage(cgImage: coverImage)
+                PixelatedImage(cgImage: coverImage, respectsOriginalCovers: true)
                     .frame(width: 144, height: 144)
                     .overlay(HoloBand())
                     .pixelBrackets()

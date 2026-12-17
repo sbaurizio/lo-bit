@@ -498,7 +498,7 @@ struct PixelSongsFavoritesArtistRow: View {
         let line = Color(pixelHex: palette.line)
 
         HStack(spacing: 12) {
-            PixelatedImage(cgImage: image)
+            PixelatedImage(cgImage: image, respectsOriginalCovers: true)
                 .frame(width: 44, height: 44)
                 .clipShape(Circle())
                 .overlay {
