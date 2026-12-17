@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<!--
+  Lo-Bit design prototype 11 — Settings sub-pages.
+  Static HTML/CSS + vanilla JS, opens directly from the file system.
+  Starts from prototype 06 (Settings): phone frame, panels, rows, toggles, pickers and back button
+  are copied from 06. All artwork (album covers, icons) is original and drawn from code.
+  License: MPL-2.0 (see LICENSE in the repository root).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lo-Bit · Prototype 11 · Settings pages</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #05060d; color: #d8def5; }
+  body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; padding: 24px 24px 64px; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+  .page-head { max-width: 1100px; margin: 0 auto 20px; }
+  .page-head h1 { font-size: 22px; margin: 0 0 4px; }
+  .page-head p { margin: 4px 0; color: #8a93b8; max-width: 900px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .toolbar label, .toolbar button {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #2a3157;
+    border-radius: 8px; background: #0d1124; color: #d8def5; font: inherit; cursor: pointer;
+  }
+  .toolbar input[type=file] { display: none; }
+  .layout { display: flex; flex-wrap: wrap; gap: 46px 48px; justify-content: center; max-width: 1100px; margin: 0 auto; align-items: flex-start; }
+  .slot { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .caption {
+    min-height: 18px; max-width: 390px; text-align: center; color: #9aa4cc;
+    font-size: 12px; line-height: 1.35; letter-spacing: .08em; text-transform: uppercase;
+  }
+
+  /* ---------- device + style C tokens (from prototype 06) ---------- */
+  .phone {
+    position: relative; width: 390px; height: 844px; overflow: hidden; border-radius: 46px; flex: none;
+    box-shadow: 0 0 0 10px #15161c, 0 0 0 11px #2b2d36, 0 30px 60px #0008;
+    --px: 2px;
+    --bg: #080b20; --bg2: #1a2463; --panel: #1a2463; --line: #3348b8; --hi: #e6fbff;
+    --accent: #3fd9ff; --accent2: #ff5ac0; --text: #e6fbff; --dim: #3fd9ff; --grid: #121a4a;
+    --font: "VT323", monospace;
+    --title-size: 36px; --body-size: 24px; --label-size: 20px;
+    background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    -webkit-font-smoothing: none;
+  }
+  body.readable .phone { --font: system-ui, "Segoe UI", sans-serif; --title-size: 22px; --body-size: 16px; --label-size: 13px; }
+
+  .bg-grid {
+    position: absolute; inset: 0; pointer-events: none; opacity: .55;
+    background-image: linear-gradient(to right, var(--grid) var(--px), transparent var(--px)),
+      linear-gradient(to bottom, var(--grid) var(--px), transparent var(--px));
+    background-size: 32px 32px;
+  }
+  .screen {
+    position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: none; padding: 0 16px 150px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 44px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 44px));
+  }
+  .screen > * { flex: none; }
+  .screen::-webkit-scrollbar { display: none; }
+  .statusbar { height: 48px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 14px 6px; font-size: var(--label-size); }
+  .status-icons { display: flex; gap: 8px; align-items: center; }
+  .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; }
+  .icon-btn.accent { color: var(--accent); }
+  .icon { display: block; shape-rendering: crispEdges; }
+
+  .pbox {
+    position: relative; background-color: var(--bg);
+    background-image: conic-gradient(var(--panel) 25%, transparent 0 50%, var(--panel) 0 75%, transparent 0);
+    background-size: 4px 4px;
+    box-shadow: inset 0 0 0 var(--px) var(--line);
+    clip-path: polygon(var(--px) 0, calc(100% - var(--px)) 0, 100% var(--px), 100% calc(100% - var(--px)),
+      calc(100% - var(--px)) 100%, var(--px) 100%, 0 calc(100% - var(--px)), 0 var(--px));
+  }
+  .brackets::before, .brackets::after { content: ""; position: absolute; width: 14px; height: 14px; pointer-events: none; z-index: 3; border: var(--px) solid var(--accent); }
+  .brackets::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
+  .brackets::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+
+  .home-ind { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--text); opacity: .7; }
+  .scanlines { position: absolute; inset: 0; pointer-events: none; z-index: 10; background: repeating-linear-gradient(to bottom, transparent 0 2px, #00000038 2px 4px); }
+  .scanlines::after { content: ""; position: absolute; left: 0; right: 0; height: 40px; top: -40px; background: #3fd9ff10; animation: sweep 6s steps(40) infinite; }
+  @keyframes sweep { to { top: 844px; } }
+  body.still .scanlines::after { animation: none; display: none; }
+
+  /* ---------- shared bits from prototype 06 ---------- */
+  .big { font-size: var(--title-size); text-shadow: 2px 2px 0 var(--accent2); font-weight: normal; margin: 6px 0 10px; line-height: 1.05; }
+  .sec {
+    display: flex; align-items: center; gap: 10px; margin: 18px 0 8px;
+    font-size: var(--label-size); font-weight: normal; color: var(--accent);
+    letter-spacing: .08em; text-transform: uppercase; line-height: 1.1;
+  }
+  .sec::after { content: ""; flex: 1; border-top: 2px dashed var(--line); }
+  [hidden] { display: none !important; }
+  .phone > .screen { z-index: 1; padding-bottom: 48px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent calc(100% - 16px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent calc(100% - 16px)); }
+  .phone > .home-ind { z-index: 11; }
+  .phone { transition: none; }
+
+  .nav-row { height: 44px; display: flex; align-items: center; justify-content: space-between; }
+  .back-btn { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 6px 0 0; background: none; border: 0; cursor: pointer; color: var(--accent); font-family: var(--font); font-size: var(--body-size); }
+
+  .group { padding: 2px 0; }
+  .row {
+    width: 100%; min-height: 52px; display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: center;
+    padding: 6px 12px; background: none; border: 0; color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    line-height: 1.1; text-align: left;
+  }
+  .row + .row { border-top: 2px solid var(--grid); }
+  button.row { cursor: pointer; }
+  button.row:hover, button.row:focus-visible { background: #3fd9ff12; outline: none; }
+  .row .ic { line-height: 0; color: var(--accent); }
+  .row .val { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: var(--label-size); white-space: nowrap; }
+  .row .val .chev { line-height: 0; color: var(--line); }
+  .row .sub { display: block; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.3; margin-top: 2px; }
+  .row.danger, .row.danger .ic { color: var(--accent2); }
+  .foot { margin: 6px 4px 0; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.3; }
+
+  .switch {
+    position: relative; width: 44px; height: 24px; flex: none; border: 0; padding: 0; cursor: pointer;
+    background: var(--bg); box-shadow: inset 0 0 0 2px var(--line);
+  }
+  .switch::after { content: ""; position: absolute; top: 6px; left: 6px; width: 12px; height: 12px; background: var(--line); }
+  .switch[aria-checked="true"] { background: var(--accent); box-shadow: inset 0 0 0 2px var(--hi); }
+  .switch[aria-checked="true"]::after { left: 26px; background: var(--bg); }
+  .switch:focus-visible, .primary-btn:focus-visible, .back-btn:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+
+  .primary-btn {
+    width: 100%; height: 52px; margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 10px;
+    border: 0; cursor: pointer; font-family: var(--font); font-size: var(--body-size); background: var(--accent); color: var(--bg);
+    box-shadow: inset 0 0 0 3px var(--hi);
+    clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+  }
+  .primary-btn:active { transform: translateY(2px); }
+
+  /* ---------- prototype 11 additions ---------- */
+  .phone.has-bar > .screen {
+    padding-bottom: 120px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 112px), transparent calc(100% - 84px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 112px), transparent calc(100% - 84px));
+  }
+  .save-bar { position: absolute; left: 16px; right: 16px; bottom: 28px; z-index: 5; }
+  .save-bar .primary-btn { margin-top: 0; }
+  .primary-btn[disabled], .primary-btn.disabled, .danger-btn[disabled], .danger-btn.disabled { opacity: .35; cursor: default; }
+  .danger-btn {
+    width: 100%; height: 52px; display: flex; align-items: center; justify-content: center; gap: 10px;
+    border: 0; padding: 0 12px; cursor: pointer; font-family: var(--font); font-size: var(--body-size); line-height: 1;
+    background: var(--bg); color: var(--accent2); box-shadow: inset 0 0 0 2px var(--accent2);
+    clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+  }
+  .danger-btn:active { transform: translateY(2px); }
+  .outline-btn {
+    width: 100%; height: 48px; margin-top: 0; display: flex; align-items: center; justify-content: center; gap: 10px;
+    border: 0; cursor: pointer; font-family: var(--font); font-size: var(--body-size); line-height: 1;
+    background: var(--bg); color: var(--accent); box-shadow: inset 0 0 0 var(--px) var(--accent);
+    clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+  }
+  .outline-btn:active { transform: translateY(2px); }
+  .outline-btn.slim { height: 44px; font-size: calc(var(--body-size) * .9); }
+  .danger-btn:focus-visible, .outline-btn:focus-visible, .primary-btn:focus-visible, .nav-text-btn:focus-visible, .field-btn:focus-visible,
+  .nested-del:focus-visible, .code-chip:focus-visible, .link-btn:focus-visible, .dialog-btn:focus-visible, .action-btn:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+  .panel-pad { padding: 10px 12px; margin-top: 16px; }
+  .panel-pad .danger-btn { height: 46px; }
+
+  /* pixel text fields */
+  .field-block { padding: 8px 12px 10px; }
+  .field-label { display: block; margin: 0 0 4px; color: var(--dim); font-size: calc(var(--label-size) * .8); line-height: 1.1; letter-spacing: .04em; text-transform: uppercase; }
+  .field {
+    min-height: 46px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 8px;
+    background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--body-size); line-height: 1;
+    box-shadow: inset 0 0 0 2px var(--line);
+    clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px);
+  }
+  .field input {
+    flex: 1; min-width: 0; height: 42px; padding: 0; background: transparent; border: 0; outline: none;
+    color: var(--text); font: inherit; caret-color: var(--accent2);
+  }
+  .field input::placeholder { color: var(--dim); opacity: .65; }
+  .field:focus-within, .field.focus { box-shadow: inset 0 0 0 2px var(--accent); }
+  .field.bad, .field.bad:focus-within { box-shadow: inset 0 0 0 2px var(--accent2); }
+  .field-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .field-text.placeholder { color: var(--dim); opacity: .65; }
+  .caret { display: inline-block; width: 8px; height: 20px; flex: none; background: var(--accent2); animation: caret-blink 1s steps(1) infinite; }
+  @keyframes caret-blink { 50% { opacity: 0; } }
+  body.still .caret { animation: none; }
+  .secure-value { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; height: 42px; }
+  .secure-value i { display: block; width: 7px; height: 7px; background: var(--text); }
+  .secure-value.revealed { display: block; line-height: 42px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .field-btn {
+    width: 34px; height: 34px; flex: none; display: grid; place-items: center; padding: 0; border: 0;
+    background: none; color: var(--dim); line-height: 0; cursor: pointer;
+  }
+  .field-btn:hover, .field-btn:focus-visible { color: var(--accent); outline: none; }
+  .field-btn.danger, .field-btn.danger:hover { color: var(--accent2); }
+  .field-btn:disabled, .field-btn.disabled { opacity: .35; cursor: default; }
+  .form-actions { padding: 8px 12px 12px; }
+  .form-actions .primary-btn { margin-top: 0; }
+  .form-error { padding: 0 12px 12px; }
+  .form-error .err { margin-top: 0; }
+  .err { display: flex; align-items: flex-start; gap: 6px; margin: 6px 2px 0; color: var(--accent2); font-size: calc(var(--label-size) * .85); line-height: 1.3; }
+  .err svg { flex: none; margin-top: 1px; }
+  .foot.error { color: var(--accent2); }
+  .hint { margin: 6px 2px 0; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.3; word-break: break-word; }
+  .result-row { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px 12px; font-size: calc(var(--label-size) * .88); line-height: 1.3; }
+  .result-row svg { flex: none; margin-top: 1px; }
+  .result-row.ok { color: var(--accent); }
+  .result-row.bad { color: var(--accent2); }
+
+  /* rows & panels */
+  .row.solo, .row.kv, .row.prov { grid-template-columns: 1fr auto; }
+  .row.act { color: var(--accent); }
+  .row.act .ic { color: var(--accent); }
+  .row.solo.danger { color: var(--accent2); }
+  .row.muted { color: var(--dim); font-size: var(--label-size); }
+  .row.danger:disabled, .row.danger.disabled { opacity: .35; cursor: default; }
+  .row.danger.working:disabled { opacity: 1; }
+  .row .val .chev, .row .chev { line-height: 0; color: var(--line); }
+  .val-strong { color: var(--text); }
+  .status-badge { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: var(--label-size); line-height: 1; }
+  .status-badge .status-dot { margin: 0; background: currentColor; vertical-align: 0; }
+  .status-badge.bad { color: var(--accent2); }
+  .status-badge.pending { color: var(--dim); }
+  .panel-msg { padding: 8px 12px 10px; font-size: calc(var(--label-size) * .85); line-height: 1.3; color: var(--accent2); }
+  .group > * + * { border-top: 2px solid var(--grid); }
+  .group + .group { margin-top: 12px; }
+  .info-card { padding: 10px 12px; }
+  .info-card p { margin: 0 0 8px; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.4; }
+  .info-card p:last-of-type { margin-bottom: 6px; }
+  .link-btn { display: inline-flex; align-items: center; gap: 4px; padding: 0; background: none; border: 0; cursor: pointer; color: var(--accent); font-family: var(--font); font-size: calc(var(--label-size) * .88); line-height: 1.2; }
+  .link-btn:hover { color: var(--accent2); }
+  .pbox.danger-line { box-shadow: inset 0 0 0 var(--px) var(--accent2); }
+  .pbox.danger-line { box-shadow: inset 0 0 0 var(--px) var(--accent2); }
+  .conn-error { padding: 12px; }
+  .conn-ic { display: block; margin-bottom: 6px; color: var(--accent2); line-height: 0; }
+  .conn-title { margin: 0 0 2px; font-weight: normal; font-size: var(--body-size); line-height: 1.05; color: var(--accent2); }
+  .conn-desc { margin: 0 0 10px; color: var(--dim); font-size: calc(var(--label-size) * .88); line-height: 1.35; }
+  .code-chip {
+    display: inline-flex; align-items: center; gap: 8px; padding: 5px 8px; border: 0; cursor: pointer;
+    background: var(--bg); color: var(--text); font-family: var(--font); font-size: calc(var(--label-size) * .85); line-height: 1;
+    box-shadow: inset 0 0 0 2px var(--line);
+    clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px);
+  }
+  .code-ic { display: grid; place-items: center; line-height: 0; color: var(--dim); }
+  .headers-body > * + * { border-top: 2px solid var(--grid); }
+  .header-item { padding: 8px 12px 12px; }
+  .header-item .field-block { padding: 0; }
+  .header-item .field-block + .field-block { margin-top: 8px; border-top: 0; }
+  .header-item .err { margin-top: 4px; }
+
+  /* nested download rows */
+  .nested-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 40px; gap: 8px; align-items: center; min-height: 62px; padding: 8px 8px 8px 12px; }
+  .nested-cover { width: 40px; height: 40px; display: block; outline: 2px solid var(--line); }
+  .nested-text { min-width: 0; }
+  .nested-title { display: block; font-size: var(--body-size); line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nested-sub { display: block; margin-top: 2px; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.1; }
+  .nested-del { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--accent2); line-height: 0; cursor: pointer; }
+  .nested-del:hover { background: #ff5ac01a; outline: none; }
+  .spinner { display: inline-block; width: 18px; height: 18px; background: conic-gradient(currentColor 0 25%, transparent 25% 50%, currentColor 50% 75%, transparent 75% 100%); animation: spin 1s steps(4) infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  body.still .spinner { animation: none; }
+
+  /* pixel confirmation dialogs */
+  .dialog-layer { position: absolute; inset: 0; z-index: 12; display: flex; background: #05060dd9; }
+  .dialog-layer.alert { align-items: center; justify-content: center; padding: 24px; }
+  .dialog-layer.action { align-items: flex-end; padding: 8px; }
+  .dialog-box { width: 100%; }
+  .alert-box { max-width: 322px; }
+  .dialog-head { padding: 16px 16px 12px; text-align: center; }
+  .dialog-icon { display: flex; justify-content: center; margin-bottom: 8px; color: var(--accent2); line-height: 0; }
+  .dialog-title { margin: 0; font-family: var(--font); font-weight: normal; font-size: calc(var(--title-size) * .68); line-height: 1.08; color: var(--text); }
+  .dialog-msg { margin: 8px 0 0; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.3; }
+  .dialog-actions { display: flex; border-top: 2px solid var(--grid); }
+  .dialog-btn { flex: 1; height: 46px; padding: 0 10px; border: 0; background: none; cursor: pointer; color: var(--accent); font-family: var(--font); font-size: var(--body-size); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dialog-btn + .dialog-btn { border-left: 2px solid var(--grid); }
+  .dialog-btn.danger { color: var(--accent2); }
+  .dialog-btn:hover, .action-btn:hover { background: #3fd9ff12; }
+  .dialog-btn.danger:hover, .action-btn.danger:hover { background: #ff5ac012; }
+  .action-box { padding-bottom: 0; }
+  .action-head { padding: 14px 14px 12px; text-align: center; }
+  .action-btn { width: 100%; height: 48px; display: block; padding: 0 12px; border: 0; border-top: 2px solid var(--grid); background: none; cursor: pointer; color: var(--accent); font-family: var(--font); font-size: var(--body-size); line-height: 1; }
+  .action-btn.danger { color: var(--accent2); }
+
+  /* provider sheet, context menu, swipe, empty state */
+  .sheet-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+  .sheet-nav .nav-title { text-align: center; font-size: var(--body-size); line-height: 1; white-space: nowrap; }
+  .nav-text-btn { justify-self: start; height: 40px; padding: 0 4px; border: 0; background: none; cursor: pointer; color: var(--accent); font-family: var(--font); font-size: var(--body-size); line-height: 1; }
+  .nav-text-btn:last-child { justify-self: end; }
+  .nav-text-btn[disabled], .nav-text-btn.disabled { opacity: .35; cursor: default; }
+  .ctx-menu { position: absolute; top: 248px; right: 16px; z-index: 8; min-width: 212px; padding: 2px 0; }
+  .menu-item { width: 100%; height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: none; border: 0; color: var(--text); font-family: var(--font); font-size: var(--body-size); line-height: 1; text-align: left; white-space: nowrap; cursor: pointer; }
+  .menu-item + .menu-item { border-top: 2px solid var(--grid); }
+  .menu-item:hover, .menu-item:focus-visible { background: var(--bg2); outline: none; }
+  .menu-item.danger { color: var(--accent2); }
+  .ctx-row { background: #3fd9ff12; }
+  .swipe-wrap { display: flex; align-items: stretch; overflow: hidden; }
+  .swipe-content { flex: 1 1 auto; min-width: 0; background-color: var(--bg); }
+  .swipe-del { flex: none; width: 106px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; padding: 0; background: #ff5ac014; color: var(--accent2); font-family: var(--font); font-size: var(--label-size); line-height: 1; text-transform: uppercase; cursor: pointer; }
+  .empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 58px 16px 0; text-align: center; }
+  .empty-ic { color: var(--accent); line-height: 0; }
+  .empty h3 { margin: 0; font-weight: normal; font-size: calc(var(--title-size) * .62); line-height: 1.1; }
+  .empty p { margin: 0 0 4px; color: var(--dim); font-size: calc(var(--label-size) * .88); line-height: 1.35; }
+  .empty .primary-btn { margin-top: 6px; }
+
+  .notes { width: 100%; max-width: 1100px; margin: 28px auto 0; color: #b9c1e0; font-size: 14px; }
+  .notes h2 { font-size: 17px; margin: 0 0 6px; color: #d8def5; }
+  .notes ul { margin: 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<header class="page-head">
+  <h1>Lo-Bit · Prototype 11 · Settings pages</h1>
+  <p>Style <strong>C · Hybrid</strong>, theme <strong>Holographic Night</strong>. Sub-pages reached from Settings: Server Configuration, ListenBrainz, AudioMuse, Open Releases In (with provider forms), plus the expanded Downloads section. New shared pieces: pixel text fields (focus, placeholder, secure dots), destructive outline buttons and pixel confirmation dialogs replacing system alerts.</p>
+  <p>Try: focus a field, toggle the eye buttons, copy a value or technical code, add/remove custom headers, cycle the Download format, tap Clear all downloads, or close a confirmation dialog.</p>
+  <div class="toolbar">
+    <label><input type="checkbox" id="readable"> Readable font</label>
+    <label><input type="checkbox" id="still"> Reduce motion</label>
+  </div>
+</header>
+
+<main class="layout" id="layout">
+  <div class="slot"><div class="caption">Server Configuration · Edit server</div><div class="phone" id="pServerEdit"></div></div>
+  <div class="slot"><div class="caption">Server Configuration · Focused URL field + invalid URL hint</div><div class="phone" id="pServerFocus"></div></div>
+  <div class="slot"><div class="caption">Server Configuration · Custom headers expanded + header validation errors</div><div class="phone" id="pServerHeaders"></div></div>
+  <div class="slot"><div class="caption">Server Configuration · Connection error + unencrypted HTTP warning</div><div class="phone" id="pServerError"></div></div>
+  <div class="slot"><div class="caption">Server Configuration · Discard changes confirmation (pixel alert)</div><div class="phone" id="pServerDiscard"></div></div>
+
+  <div class="slot"><div class="caption">ListenBrainz · Connected (recommendations + scrobbling active)</div><div class="phone" id="pListenBrainz"></div></div>
+  <div class="slot"><div class="caption">ListenBrainz · Not connected, focused username + validation error</div><div class="phone" id="pListenBrainzConnect"></div></div>
+  <div class="slot"><div class="caption">ListenBrainz · Connection issue, Retry connection</div><div class="phone" id="pListenBrainzIssue"></div></div>
+  <div class="slot"><div class="caption">ListenBrainz · Previously connected (Reconnect / Forget username)</div><div class="phone" id="pListenBrainzPrev"></div></div>
+  <div class="slot"><div class="caption">ListenBrainz · Scrobbling token form + invalid token error</div><div class="phone" id="pListenBrainzToken"></div></div>
+  <div class="slot"><div class="caption">ListenBrainz · Forget account confirmation</div><div class="phone" id="pListenBrainzForget"></div></div>
+  <div class="slot"><div class="caption">ListenBrainz · Forget scrobbling credentials confirmation</div><div class="phone" id="pListenBrainzForgetToken"></div></div>
+
+  <div class="slot"><div class="caption">AudioMuse · Connected (test passed, sonic status)</div><div class="phone" id="pAudioMuse"></div></div>
+  <div class="slot"><div class="caption">AudioMuse · Test failure (invalid token)</div><div class="phone" id="pAudioMuseError"></div></div>
+  <div class="slot"><div class="caption">AudioMuse · No server configured</div><div class="phone" id="pAudioMuseNoServer"></div></div>
+  <div class="slot"><div class="caption">AudioMuse · Disconnect confirmation</div><div class="phone" id="pAudioMuseDisconnect"></div></div>
+
+  <div class="slot"><div class="caption">Open Releases In · Provider list</div><div class="phone" id="pProviders"></div></div>
+  <div class="slot"><div class="caption">Open Releases In · Empty state</div><div class="phone" id="pProvidersEmpty"></div></div>
+  <div class="slot"><div class="caption">Open Releases In · Long-press context menu (Edit / Delete)</div><div class="phone" id="pProvidersMenu"></div></div>
+  <div class="slot"><div class="caption">Open Releases In · Swipe to delete</div><div class="phone" id="pProvidersSwipe"></div></div>
+  <div class="slot"><div class="caption">New Provider · Empty form with placeholders, Name focused (Save disabled)</div><div class="phone" id="pProviderNew"></div></div>
+  <div class="slot"><div class="caption">Edit Provider · Valid provider, focused URL + example preview</div><div class="phone" id="pProviderEdit"></div></div>
+  <div class="slot"><div class="caption">Edit Provider · URL template validation error</div><div class="phone" id="pProviderError"></div></div>
+  <div class="slot"><div class="caption">Edit Provider · Delete confirmation (destructive dialog)</div><div class="phone" id="pProviderDelete"></div></div>
+
+  <div class="slot"><div class="caption">Settings · Downloads section with expanded Albums and Playlists groups</div><div class="phone" id="pDownloads"></div></div>
+  <div class="slot"><div class="caption">Settings · Downloads collapsed, clearing in progress</div><div class="phone" id="pDownloadsClearing"></div></div>
+  <div class="slot"><div class="caption">Settings · Downloads empty state</div><div class="phone" id="pDownloadsEmpty"></div></div>
+</main>
+
+<section class="notes">
+  <h2>Notes</h2>
+  <ul>
+    <li>All names, servers, usernames, providers, albums and playlists are invented placeholder data.</li>
+    <li>Edit Server in the current SwiftUI has no Name field, no standalone Test Connection button (Save runs the connection test first) and no Remove Server action (multi-server management is a TODO in SettingsView); they are not drawn. The destructive confirmation shown for this page is the real "Discard Changes?" alert.</li>
+    <li>The pixel confirmation dialog replaces the system alerts: Discard Changes?, Forget ListenBrainz Account?, Forget Scrobbling Credentials?, Disconnect AudioMuse? and the Delete "name" confirmationDialog (shown as a bottom action-style dialog).</li>
+    <li>Edit Server / ListenBrainz / AudioMuse loading and processing states show a system spinner in SwiftUI; not drawn as separate phones. Save errors on Edit Server and the other URL/name validation messages in Edit Provider (scheme, multiple placeholders, malformed URL, name 1–50 characters) reuse the same accent2 hint style shown here.</li>
+    <li>Status colours are mapped to the theme: connected/valid and success use <code>--accent</code>; errors, warnings and failures use <code>--accent2</code>. ListenBrainz "Validating…" and "Validation pending" status labels use the same dot badge.</li>
+  </ul>
+</section>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- palette (style C UI)
+const SWATCHES = ["#080b20", "#1a2463", "#3348b8", "#3fd9ff", "#ff5ac0", "#e6fbff", "#f0c4ad", "#b9788a"];
+
+// ---------------------------------------------------------------- icons (16x16, original; existing ones copied from prototype 06)
+function grid() { return Array.from({ length: 16 }, () => Array(16).fill(0)); }
+function fromRows(rows) { const full = rows.concat(Array(Math.max(0, 16 - rows.length)).fill("")).slice(0, 16); return full.map((r) => [...r.padEnd(16, ".").slice(0, 16)].map((c) => (c === "x" ? 1 : 0))); }
+function mirrorX(g) { return g.map((r) => r.slice().reverse()); }
+function plot(g, x, y) { if (x >= 0 && x < 16 && y >= 0 && y < 16) g[y][x] = 1; }
+const ICONS = {};
+ICONS.signal = fromRows(["", "", "", "", "", "", "", "", "............xx..", "............xx..", ".........xx.xx..", ".........xx.xx..", "......xx.xx.xx..", "......xx.xx.xx..", "...xx.xx.xx.xx..", "...xx.xx.xx.xx.."]);
+ICONS.battery = fromRows(["", "", "", "", "", "xxxxxxxxxxxxx...", "x...........x...", "x.xxxxxxxx..xx..", "x.xxxxxxxx..xx..", "x.xxxxxxxx..xx..", "x...........x...", "xxxxxxxxxxxxx..."]);
+ICONS.chevronDown = (() => { const g = grid(); for (let i = 0; i < 6; i++) { plot(g, 2 + i, 5 + i); plot(g, 3 + i, 5 + i); plot(g, 13 - i, 5 + i); plot(g, 12 - i, 5 + i); } return g; })();
+ICONS.chevronRight = (() => { const g = grid(); for (let i = 0; i < 6; i++) { plot(g, 5 + i, 2 + i); plot(g, 5 + i, 3 + i); plot(g, 5 + i, 13 - i); plot(g, 5 + i, 12 - i); } return g; })();
+ICONS.chevronLeft = mirrorX(ICONS.chevronRight);
+ICONS.album = fromRows([
+  "................",
+  ".xxxxxxxxxx.....",
+  ".xx......xx.....",
+  ".xx......xx.....",
+  ".xx......xx.....",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xx..xx..xx.",
+  ".xx..xx..xx..xx.",
+  ".xx..xx..xx..xx.",
+  ".xx..xx..xx..xx.",
+  ".xxxxxxxxxx..xx.",
+  ".....xx......xx.",
+  ".....xx......xx.",
+  ".....xx......xx.",
+  ".....xxxxxxxxxx.",
+  "................"
+]);
+ICONS.playlist = fromRows([
+  "................",
+  "................",
+  "................",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "............xx..",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "............xx..",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "..........xxxx..",
+  "..........xxxx..",
+  "..........xxx...",
+  "................",
+  "................"
+]);
+ICONS.download = fromRows([
+  "................",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  "....xxxxxxxx....",
+  ".....xxxxxx.....",
+  "......xxxx......",
+  ".......xx.......",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xxxxxxxxxxxxxx.",
+  "................",
+  "................"
+]);
+ICONS.speaker = fromRows(["", "", "", "", ".......x....x...", "......xx.....x..", "..xxxxxx..x...x.", "..xxxxxx...x..x.", "..xxxxxx...x..x.", "..xxxxxx..x...x.", "......xx.....x..", ".......x....x..."]);
+ICONS.minusCircle = fromRows(["", ".....xxxxxx.....", "...xx......xx...", "..x..........x..", ".x............x.", ".x............x.", "x..............x", "x..xxxxxxxxxx..x", "x..xxxxxxxxxx..x", "x..............x", ".x............x.", ".x............x.", "..x..........x..", "...xx......xx...", ".....xxxxxx....."]);
+ICONS.check = fromRows(["", "", "", "", "............xx..", "...........xx...", "..........xx....", "..xx.....xx.....", "...xx...xx......", "....xx.xx.......", ".....xxx........", "......x........."]);
+// prototype 11 additions
+ICONS.eye = fromRows([
+  "................",
+  "................",
+  ".....xxxxxx.....",
+  "...xx......xx...",
+  "..x...xxxx...x..",
+  ".x...xx..xx...x.",
+  "x...xx.xx.xx...x",
+  "x...xx.xx.xx...x",
+  ".x...xx..xx...x.",
+  "..x...xxxx...x..",
+  "...xx......xx...",
+  ".....xxxxxx.....",
+  "................",
+  "................",
+  "................",
+  "................"
+]);
+ICONS.eyeOff = (() => {
+  const g = ICONS.eye.map((r) => r.slice());
+  for (let i = 0; i < 14; i++) { plot(g, 1 + i, 1 + i); plot(g, 2 + i, 1 + i); }
+  return g;
+})();
+ICONS.copy = fromRows([
+  "................",
+  "................",
+  ".....xxxxxxxxx..",
+  ".....x.......x..",
+  ".....x.......x..",
+  "..xxxxxxxxx..x..",
+  "..x.......x..x..",
+  "..x.......x..x..",
+  "..x.......x..x..",
+  "..x.......x..x..",
+  "..x.......xxxx..",
+  "..x.......x.....",
+  "..x.......x.....",
+  "..x.......x.....",
+  "..xxxxxxxxx.....",
+  "................"
+]);
+ICONS.plus = fromRows([
+  "................",
+  "................",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  "...xxxxxxxxxx...",
+  "...xxxxxxxxxx...",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  "................",
+  "................"
+]);
+ICONS.trash = fromRows([
+  "................",
+  "......xxxx......",
+  ".....x....x.....",
+  "..xxxxxxxxxxxx..",
+  "...x........x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x........x...",
+  "....xxxxxxxx....",
+  "................",
+  "................",
+  "................"
+]);
+ICONS.warning = fromRows([
+  "................",
+  ".......xx.......",
+  "......xxxx......",
+  "......x..x......",
+  ".....xx..xx.....",
+  ".....x....x.....",
+  "....xx.xx.xx....",
+  "....x..xx..x....",
+  "...xx..xx..xx...",
+  "...x...xx...x...",
+  "..xx...xx...xx..",
+  "..x....xx....x..",
+  ".xx...xxxx...xx.",
+  ".x............x.",
+  "xxxxxxxxxxxxxxxx",
+  "................"
+]);
+ICONS.lock = fromRows([
+  "................",
+  "................",
+  ".....xxxxxx.....",
+  "....xx....xx....",
+  "...xx......xx...",
+  "...xx......xx...",
+  "...xx......xx...",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "..xxx......xxx..",
+  "..xxx..xx..xxx..",
+  "..xxx..xx..xxx..",
+  "..xxx......xxx..",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "................"
+]);
+ICONS.external = fromRows([
+  "................",
+  ".xxxxxxxxxxxxx..",
+  ".x...........x..",
+  ".x...........x..",
+  ".x.....xxxxx.x..",
+  ".x........xx.x..",
+  ".x.......x.x.x..",
+  ".x......x..x.x..",
+  ".x.....x...x.x..",
+  ".x....x......x..",
+  ".x...x.......x..",
+  ".x..x........x..",
+  ".x.x.........x..",
+  ".x...........x..",
+  ".xxxxxxxxxxxxx..",
+  "................"
+]);
+function iconSVG(g, size) {
+  let rects = "";
+  for (let y = 0; y < 16; y++) { let x = 0; while (x < 16) { if (!g[y][x]) { x++; continue; } let run = 1; while (x + run < 16 && g[y][x + run]) run++; rects += `<rect x="${x}" y="${y}" width="${run}" height="1"/>`; x += run; } }
+  return `<svg class="icon" viewBox="0 0 16 16" width="${size}" height="${size}" fill="currentColor" aria-hidden="true">${rects}</svg>`;
+}
+const ic = (name, size = 32) => iconSVG(ICONS[name], size);
+
+// ---------------------------------------------------------------- generated covers (original art from code, copied from prototype 06)
+const COVER_COLORS = {
+  navy: "#0b1240", indigo: "#3b2fc4", purple: "#7b3fe4", magenta: "#ff3fb4",
+  cyan: "#35e6ff", teal: "#1fd6b0", orange: "#ff8a3d", yellow: "#ffd84a", lime: "#b8f24b"
+};
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeCover(seed) {
+  const rnd = mulberry32(seed);
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 64;
+  const ctx = cv.getContext("2d");
+  const C = COVER_COLORS;
+  const motif = Math.floor(rnd() * 6);
+
+  if (motif === 0) {
+    const sky = ctx.createLinearGradient(0, 0, 0, 46);
+    sky.addColorStop(0, C.navy);
+    sky.addColorStop(0.55, pick([C.purple, C.indigo, C.magenta]));
+    sky.addColorStop(1, pick([C.orange, C.magenta, C.yellow]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 64, 64);
+    const sunX = 16 + Math.floor(rnd() * 32), sunY = 15 + Math.floor(rnd() * 13), sunR = 8 + Math.floor(rnd() * 6);
+    ctx.fillStyle = pick([C.yellow, C.orange, C.cyan, C.lime]);
+    ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2); ctx.fill();
+    const winCols = [C.yellow, C.cyan, C.orange, C.magenta, C.lime, C.teal];
+    let bx = -Math.floor(rnd() * 5);
+    while (bx < 64) {
+      const bw = 6 + Math.floor(rnd() * 7), bh = 10 + Math.floor(rnd() * 28), by = 64 - bh;
+      ctx.fillStyle = pick(["#070a22", C.navy, "#0e1340"]);
+      ctx.fillRect(bx, by, bw, bh);
+      for (let wy = by + 3; wy < 60; wy += 6) for (let wx = bx + 2; wx < bx + bw - 2; wx += 4) if (rnd() < 0.5) { ctx.fillStyle = pick(winCols); ctx.fillRect(wx, wy, 2, 2); }
+      if (rnd() < 0.35) { ctx.fillStyle = "#070a22"; ctx.fillRect(bx + Math.floor(bw / 2), by - 5, 2, 5); }
+      bx += bw + (rnd() < 0.35 ? 1 : 0);
+    }
+  } else if (motif === 1) {
+    ctx.fillStyle = pick([C.navy, "#0a0f38", "#120a3a"]);
+    ctx.fillRect(0, 0, 64, 64);
+    const cx = 32 + Math.floor((rnd() - 0.5) * 10), cy = 32 + Math.floor((rnd() - 0.5) * 10);
+    const ringCols = [C.cyan, C.magenta, C.yellow, C.purple, C.teal, C.orange, C.lime, C.indigo];
+    let r = 30;
+    while (r > 7) {
+      ctx.strokeStyle = pick(ringCols);
+      ctx.lineWidth = 2 + Math.floor(rnd() * 2);
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      r -= 4 + Math.floor(rnd() * 3);
+    }
+    const pr = 9 + Math.floor(rnd() * 4);
+    ctx.fillStyle = pick([C.orange, C.magenta, C.cyan, C.teal, C.yellow, C.lime]);
+    ctx.beginPath(); ctx.arc(cx, cy, pr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pick([C.navy, C.indigo, C.purple]);
+    ctx.beginPath(); ctx.arc(cx - 3, cy + 2, Math.max(2, pr - 6), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pick([C.magenta, C.yellow, C.cyan, C.orange]);
+    ctx.beginPath(); ctx.arc(cx - 4, cy - 4, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pick([C.cyan, C.yellow, C.magenta, C.lime]);
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 29, 9 + Math.floor(rnd() * 6), -0.45 + rnd() * 0.9, 0, Math.PI * 2); ctx.stroke();
+  } else if (motif === 2) {
+    const bg = pick([C.navy, "#0a0e36", "#160a3a"]);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 64, 64);
+    ctx.save();
+    ctx.translate(32, 32);
+    ctx.rotate((rnd() < 0.5 ? 1 : -1) * Math.PI / 4);
+    const neon = [C.magenta, C.cyan, C.yellow, C.lime, C.orange, C.teal, C.purple, C.indigo];
+    let pos = -60 - Math.floor(rnd() * 8);
+    while (pos < 60) {
+      const w = 3 + Math.floor(rnd() * 5);
+      ctx.fillStyle = pick(neon);
+      ctx.fillRect(pos, -64, w, 128);
+      pos += w + 3 + Math.floor(rnd() * 5);
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(-50 + Math.floor(rnd() * 80), -64, 3, 128);
+    ctx.restore();
+  } else if (motif === 3) {
+    const sky = ctx.createLinearGradient(0, 0, 0, 64);
+    sky.addColorStop(0, pick(["#050726", C.navy, "#0a0c38"]));
+    sky.addColorStop(1, pick([C.indigo, C.purple, "#1a1f6a"]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 64, 64);
+    const starCols = [C.cyan, "#e6fbff", C.yellow, C.lime, C.magenta];
+    for (let i = 0; i < 42; i++) {
+      ctx.fillStyle = pick(starCols);
+      const big = rnd() < 0.18, sx = Math.floor(rnd() * 62), sy = Math.floor(rnd() * 62);
+      ctx.fillRect(sx, sy, big ? 2 : 1, big ? 2 : 1);
+    }
+    const mx = 26 + Math.floor(rnd() * 10), my = 24 + Math.floor(rnd() * 8), mr = 17 + Math.floor(rnd() * 5);
+    const moon = document.createElement("canvas"); moon.width = moon.height = 64;
+    const mctx = moon.getContext("2d");
+    mctx.fillStyle = pick([C.yellow, "#ffe6a3", C.cyan, C.lime, C.orange]);
+    mctx.beginPath(); mctx.arc(mx, my, mr, 0, Math.PI * 2); mctx.fill();
+    mctx.globalCompositeOperation = "destination-out";
+    mctx.beginPath(); mctx.arc(mx + 7 + Math.floor(rnd() * 5), my - 4 + Math.floor(rnd() * 7), mr * 0.88, 0, Math.PI * 2); mctx.fill();
+    ctx.drawImage(moon, 0, 0);
+    const qx = 44 + Math.floor(rnd() * 10), qy = 10 + Math.floor(rnd() * 10);
+    ctx.fillStyle = pick([C.cyan, "#e6fbff", C.yellow]);
+    ctx.fillRect(qx, qy - 4, 2, 10); ctx.fillRect(qx - 4, qy, 10, 2);
+  } else if (motif === 4) {
+    const hz = 24 + Math.floor(rnd() * 10);
+    const sky = ctx.createLinearGradient(0, 0, 0, hz);
+    sky.addColorStop(0, pick([C.navy, "#090d36"]));
+    sky.addColorStop(0.55, pick([C.indigo, C.purple, C.magenta]));
+    sky.addColorStop(1, pick([C.orange, C.magenta, C.yellow, C.teal]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 64, hz);
+    const vpx = 20 + Math.floor(rnd() * 24);
+    ctx.fillStyle = pick([C.yellow, C.orange, C.cyan, C.magenta]);
+    ctx.beginPath(); ctx.arc(vpx, hz - 3, 6 + Math.floor(rnd() * 5), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pick(["#070a24", C.navy, "#0c1038"]);
+    ctx.fillRect(0, hz, 64, 64 - hz);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, hz, 64, 64 - hz); ctx.clip();
+    ctx.strokeStyle = pick([C.cyan, C.magenta, C.teal, C.lime, C.yellow, C.purple]);
+    ctx.lineWidth = 2;
+    for (let k = -9; k <= 9; k++) { ctx.beginPath(); ctx.moveTo(vpx, hz); ctx.lineTo(vpx + k * 13, 70); ctx.stroke(); }
+    ctx.strokeStyle = pick([C.cyan, C.magenta, C.lime, C.yellow, C.teal]);
+    for (let i = 1; i <= 6; i++) { const yy = hz + Math.round((64 - hz) * (i * i) / 36); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(64, yy); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = pick([C.cyan, C.magenta, C.yellow, C.lime]);
+    ctx.fillRect(0, hz - 1, 64, 2);
+  } else {
+    ctx.fillStyle = pick([C.navy, "#0a0d34", "#150a3c"]);
+    ctx.fillRect(0, 0, 64, 64);
+    const cx = 32, cy = 32;
+    const haloCol = pick([C.cyan, C.magenta, C.yellow, C.purple, C.teal, C.lime]);
+    const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, 30);
+    glow.addColorStop(0, haloCol); glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.55; ctx.fillStyle = glow; ctx.fillRect(0, 0, 64, 64); ctx.globalAlpha = 1;
+    ctx.strokeStyle = haloCol; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, 25, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, 29, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + rnd() * 0.2;
+      ctx.strokeStyle = haloCol; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 22, cy + Math.sin(a) * 22); ctx.lineTo(cx + Math.cos(a) * 27, cy + Math.sin(a) * 27); ctx.stroke();
+    }
+    const kind = rnd() < 0.5 ? "triangle" : "diamond";
+    const s = 17 + Math.floor(rnd() * 5);
+    const shapeCol = pick([C.magenta, C.cyan, C.orange, C.yellow, C.lime, C.teal]);
+    const innerCol = pick([C.navy, C.indigo, C.purple]);
+    const path = (scale) => {
+      ctx.beginPath();
+      if (kind === "triangle") { ctx.moveTo(cx, cy - s * scale); ctx.lineTo(cx + s * scale, cy + s * 0.82 * scale); ctx.lineTo(cx - s * scale, cy + s * 0.82 * scale); }
+      else { ctx.moveTo(cx, cy - s * scale); ctx.lineTo(cx + s * 0.78 * scale, cy); ctx.lineTo(cx, cy + s * scale); ctx.lineTo(cx - s * 0.78 * scale, cy); }
+      ctx.closePath();
+    };
+    ctx.fillStyle = shapeCol; path(1); ctx.fill();
+    ctx.strokeStyle = pick([C.cyan, C.yellow, "#e6fbff"]); ctx.lineWidth = 2; path(1); ctx.stroke();
+    ctx.fillStyle = innerCol; path(0.5); ctx.fill();
+    ctx.fillStyle = pick([C.cyan, C.yellow, C.magenta]); ctx.fillRect(cx - 1, cy - 2, 3, 3);
+  }
+  return cv;
+}
+
+// ---------------------------------------------------------------- pixelation (Bayer dither into the 8-color UI palette)
+const BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+function pixelateInto(canvas, source, n = 48) {
+  canvas.width = canvas.height = n;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  const sw = source.width, sh = source.height, side = Math.min(sw, sh);
+  ctx.drawImage(source, (sw - side) / 2, (sh - side) / 2, side, side, 0, 0, n, n);
+  const img = ctx.getImageData(0, 0, n, n), d = img.data, pal = SWATCHES.map(hexToRgb);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4, t = BAYER4[y % 4][x % 4] / 16 - 0.5;
+    const r = d[i] + t * 56, g = d[i + 1] + t * 56, b = d[i + 2] + t * 56;
+    let best = 0, bd = Infinity; pal.forEach((p, k) => { const dd = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2; if (dd < bd) { bd = dd; best = k; } });
+    [d[i], d[i + 1], d[i + 2]] = pal[best]; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// ---------------------------------------------------------------- HTML helpers
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function statusBar() {
+  return `<div class="statusbar"><span>21:47</span><span class="status-icons">${ic("signal", 20)}${ic("battery", 20)}</span></div>`;
+}
+function navRow(backLabel, right = "") {
+  return `<div class="nav-row"><button class="back-btn" type="button">${ic("chevronLeft", 16)}<span>${backLabel}</span></button><div class="nav-actions">${right}</div></div>`;
+}
+function sheetNav(title, { saveDisabled = false } = {}) {
+  return `<div class="nav-row sheet-nav"><button class="nav-text-btn" type="button">Cancel</button><span class="nav-title">${title}</span><button class="nav-text-btn${saveDisabled ? " disabled" : ""}" type="button"${saveDisabled ? " disabled" : ""}>Save</button></div>`;
+}
+const sectionHead = (title) => `<h3 class="sec">${title}</h3>`;
+const panel = (inner, cls = "") => `<div class="group pbox${cls ? " " + cls : ""}">${inner}</div>`;
+const foot = (text, cls = "") => `<p class="foot${cls ? " " + cls : ""}">${text}</p>`;
+const errText = (text) => `<p class="err">${ic("warning", 16)}<span>${text}</span></p>`;
+
+function fieldBlock(label, fieldHTML, extra = "") {
+  return `<div class="field-block">${label ? `<label class="field-label">${label}</label>` : ""}${fieldHTML}${extra}</div>`;
+}
+function textInput(value, { placeholder = "", focus = false, bad = false, aria = "" } = {}) {
+  const cls = "field" + (focus ? " focus" : "") + (bad ? " bad" : "");
+  if (focus) {
+    return `<div class="${cls}"><span class="field-text${value ? "" : " placeholder"}">${esc(value || placeholder)}</span><span class="caret" aria-hidden="true"></span></div>`;
+  }
+  return `<div class="${cls}"><input type="text" value="${esc(value)}" placeholder="${esc(placeholder)}" aria-label="${esc(aria || placeholder || "Text")}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;
+}
+function secureInput(value, { dots = 8, placeholder = "", eye = false, buttons = "" } = {}) {
+  let content;
+  if (value) {
+    content = `<span class="secure-value" data-secret>${Array.from({ length: dots }, () => "<i></i>").join("")}</span><span class="secure-value revealed" data-plain hidden>${esc(value)}</span>`;
+  } else {
+    content = `<span class="field-text placeholder">${esc(placeholder)}</span>`;
+  }
+  const btns = [];
+  if (buttons) btns.push(buttons);
+  if (eye) btns.push(`<button class="field-btn eye" type="button" aria-label="Show password" data-toggle-secret>${ic("eye", 16)}</button>`);
+  return `<div class="field secure">${content}${btns.join("")}</div>`;
+}
+function headerValueButtons(hasValue = true) {
+  return `<button class="field-btn eye" type="button" aria-label="Show value" data-toggle-secret>${ic("eye", 16)}</button>` +
+    `<button class="field-btn" type="button" aria-label="Copy value" data-copy${hasValue ? "" : " disabled"}>${ic("copy", 16)}</button>` +
+    `<button class="field-btn danger" type="button" aria-label="Remove header" data-remove-header>${ic("minusCircle", 16)}</button>`;
+}
+function headerItem({ key = "", value = "", dots = 10, nameError = "", valueError = "", focus = false } = {}) {
+  const keyField = textInput(key, { placeholder: "e.g. CF-Access-Client-Id", aria: "Header name", focus });
+  const valField = secureInput(value, { dots, placeholder: "Value", buttons: headerValueButtons(!!value) });
+  return `<div class="header-item">
+    ${fieldBlock("Header name", keyField, nameError ? errText(nameError) : "")}
+    ${fieldBlock("Value", valField, valueError ? errText(valueError) : "")}
+  </div>`;
+}
+function primaryBtn(label, { disabled = false, iconName = "" } = {}) {
+  return `<button class="primary-btn${disabled ? " disabled" : ""}" type="button"${disabled ? " disabled" : ""}>${iconName ? ic(iconName, 24) : ""}${label}</button>`;
+}
+function dangerBtn(label, { iconName = "trash", disabled = false } = {}) {
+  return `<button class="danger-btn${disabled ? " disabled" : ""}" type="button"${disabled ? " disabled" : ""}>${iconName ? ic(iconName, 24) : ""}${label}</button>`;
+}
+const rowKV = (label, valHTML) => `<div class="row kv"><span>${label}</span><span class="val">${valHTML}</span></div>`;
+const rowAction = (label, { danger = false } = {}) => `<button class="row solo${danger ? " danger" : " act"}" type="button"><span>${label}</span></button>`;
+function switchRow(label, checked) {
+  return `<div class="row kv"><span>${label}</span><button class="switch" type="button" role="switch" aria-checked="${checked}" aria-label="${esc(label)}"></button></div>`;
+}
+function disclosureRow(label, expanded, iconName = null) {
+  const chev = ic(expanded ? "chevronDown" : "chevronRight", 16);
+  if (iconName) {
+    return `<button class="row disclosure" type="button" aria-expanded="${expanded}"><span class="ic">${ic(iconName, 32)}</span><span>${label}</span><span class="val"><span class="chev">${chev}</span></span></button>`;
+  }
+  return `<button class="row kv" type="button" aria-expanded="${expanded}"><span>${label}</span><span class="val"><span class="chev">${chev}</span></span></button>`;
+}
+function cycleRow(iconName, label, value, cycleKey) {
+  return `<button class="row" type="button" data-cycle="${cycleKey}"><span class="ic">${ic(iconName, 32)}</span><span>${label}</span><span class="val"><span class="v">${value}</span><span class="chev">${ic("chevronRight", 16)}</span></span></button>`;
+}
+function nestedRow(title, sub, seed) {
+  return `<div class="nested-row"><canvas class="nested-cover" width="40" height="40" data-cover="${seed}"></canvas><div class="nested-text"><span class="nested-title">${title}</span><span class="nested-sub">${sub}</span></div><button class="nested-del" type="button" aria-label="Remove ${esc(title)}">${ic("trash", 24)}</button></div>`;
+}
+function providerRow(name, { cls = "" } = {}) {
+  return `<button class="row kv prov${cls ? " " + cls : ""}" type="button"><span>${name}</span><span class="val"><span class="chev">${ic("chevronRight", 16)}</span></span></button>`;
+}
+function connErrorHTML(iconName, title, desc, code) {
+  return `<div class="conn-error"><span class="conn-ic">${ic(iconName, 32)}</span><h3 class="conn-title">${title}</h3><p class="conn-desc">${desc}</p><button class="code-chip" type="button" data-copy-code><span>${esc(code)}</span><span class="code-ic">${ic("copy", 16)}</span></button></div>`;
+}
+function alertDialog({ iconName = "warning", title, message, cancel = "Cancel", confirm }) {
+  return `<div class="dialog-layer alert"><div class="dialog-box alert-box pbox brackets" role="alertdialog" aria-label="${esc(title)}">
+    <div class="dialog-head"><div class="dialog-icon">${ic(iconName, 32)}</div><h2 class="dialog-title">${title}</h2><p class="dialog-msg">${message}</p></div>
+    <div class="dialog-actions"><button class="dialog-btn" type="button" data-dialog-cancel>${cancel}</button><button class="dialog-btn danger" type="button" data-dialog-confirm>${confirm}</button></div>
+  </div></div>`;
+}
+function actionSheetDialog({ title, message, confirm, cancel = "Cancel" }) {
+  return `<div class="dialog-layer action"><div class="dialog-box action-box pbox brackets" role="alertdialog" aria-label="${esc(title)}">
+    <div class="action-head"><h2 class="dialog-title">${title}</h2><p class="dialog-msg">${message}</p></div>
+    <button class="action-btn danger" type="button" data-dialog-confirm>${confirm}</button>
+    <button class="action-btn" type="button" data-dialog-cancel>${cancel}</button>
+  </div></div>`;
+}
+function mountPhone(id, { header = "", content = "", save = "", overlay = "", bar = false, scroll = "" }) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (bar) el.classList.add("has-bar");
+  el.innerHTML = `<div class="bg-grid"></div><div class="screen">${statusBar()}${header}${content}</div>${save ? `<div class="save-bar">${save}</div>` : ""}${overlay}<div class="scanlines"></div><div class="home-ind"></div>`;
+  if (scroll) el.dataset.scroll = scroll;
+}
+
+// ---------------------------------------------------------------- shared page pieces
+const serverHeader = navRow("Settings");
+const serverSave = primaryBtn("Save Changes");
+const serverHeadersFooter = "Optional headers sent with every request — useful for Cloudflare Access or other reverse-proxy authentication.";
+
+function serverContent({
+  url = "https://music.local", username = "demo", password = "demo",
+  urlFocus = false, urlBad = false, urlError = "", warn = "",
+  headersOpen = false, headerItems = "", connError = ""
+} = {}) {
+  let html = `<h2 class="big">Server Configuration</h2>`;
+  const urlField = textInput(url, { placeholder: "https://music.example.com", focus: urlFocus, bad: urlBad, aria: "Server URL" });
+  let urlExtra = "";
+  if (urlError) urlExtra += errText(urlError);
+  if (warn) urlExtra += errText(warn);
+  html += sectionHead("Server") + panel(fieldBlock("Server URL", urlField, urlExtra));
+  const creds = fieldBlock("Username", textInput(username, { placeholder: "Username", aria: "Username" })) +
+    fieldBlock("Password", secureInput(password, { dots: 8, placeholder: "Password", eye: true }));
+  html += sectionHead("Credentials") + panel(creds);
+  if (connError) html += panel(connError, "danger-line");
+  if (headersOpen) {
+    const headers = disclosureRow("Custom Headers", true) +
+      `<div class="headers-body">${headerItems}<button class="row act add-header" type="button" data-add-header><span class="ic">${ic("plus", 32)}</span><span>Add Header</span><span></span></button></div>`;
+    html += sectionHead("Custom Headers") + panel(headers) + foot(serverHeadersFooter);
+  } else {
+    html += sectionHead("Custom Headers") + panel(disclosureRow("Custom Headers", false)) + foot(serverHeadersFooter);
+  }
+  return html;
+}
+
+const lbAbout = `${sectionHead("About ListenBrainz")}<div class="info-card pbox"><p>ListenBrainz is an open-source music scrobbling and recommendation service by the MetaBrainz Foundation. Lo-Bit can submit your listening history and surface personalized fresh releases and similar artists.</p><button class="link-btn" type="button">Visit ListenBrainz →</button></div>`;
+const lbScrobbleToggle = (on) => `${sectionHead("Scrobbling")}${panel(switchRow("Submit listens to ListenBrainz", on))}${foot("If your server already relays listens to ListenBrainz, leave this disabled to avoid duplicate scrobbles.")}`;
+
+function listenBrainzConnectedContent() {
+  let h = `<h2 class="big">ListenBrainz</h2>` + lbAbout;
+  h += sectionHead("Recommendations Account") + panel(
+    rowKV("Connected as", `<span class="val-strong">pixel_drifter</span>`) +
+    rowKV("Status", `<span class="status-badge"><i class="status-dot"></i>Connected</span>`)
+  );
+  h += panel(rowAction("Disconnect") + rowAction("Forget username", { danger: true }));
+  h += lbScrobbleToggle(true);
+  h += sectionHead("Token") + panel(
+    rowKV("Connected as", `<span class="val-strong">pixel_drifter</span>`) +
+    rowKV("Scrobbling", `<span class="val-strong" style="color:var(--accent)">Active</span>`) +
+    rowAction("Replace token")
+  );
+  h += panel(rowAction("Forget credentials", { danger: true }));
+  return h;
+}
+function listenBrainzConnectContent() {
+  let h = `<h2 class="big">ListenBrainz</h2>` + lbAbout;
+  h += sectionHead("Recommendations Account") + panel(
+    fieldBlock("Username", textInput("pixel drifter", { focus: true, aria: "Username" })) +
+    `<div class="form-actions">${primaryBtn("Connect", { disabled: true })}</div>`
+  ) + foot("That doesn't look like a username — check for spaces or a slash.", "error");
+  h += lbScrobbleToggle(false);
+  return h;
+}
+function listenBrainzIssueContent() {
+  let h = `<h2 class="big">ListenBrainz</h2>` + lbAbout;
+  h += sectionHead("Recommendations Account") + panel(
+    rowKV("Connected as", `<span class="val-strong">pixel_drifter</span>`) +
+    rowKV("Status", `<span class="status-badge bad"><i class="status-dot"></i>Connection issue</span>`)
+  ) + foot("Couldn't reach ListenBrainz. Check your connection and try again.", "error");
+  h += panel(rowAction("Retry connection") + rowAction("Disconnect") + rowAction("Forget username", { danger: true }));
+  h += lbScrobbleToggle(false);
+  return h;
+}
+function listenBrainzPrevContent() {
+  let h = `<h2 class="big">ListenBrainz</h2>` + lbAbout;
+  h += sectionHead("Recommendations Account") + panel(
+    rowKV("Previously connected as", `<span class="val-strong">pixel_drifter</span>`) +
+    `<div class="form-actions">${primaryBtn("Reconnect")}</div>` +
+    rowAction("Forget username", { danger: true })
+  );
+  h += lbScrobbleToggle(false);
+  return h;
+}
+function listenBrainzTokenContent() {
+  let h = `<h2 class="big">ListenBrainz</h2>` + lbAbout;
+  h += sectionHead("Recommendations Account") + panel(
+    fieldBlock("Username", textInput("", { placeholder: "Username", aria: "Username" })) +
+    `<div class="form-actions">${primaryBtn("Connect", { disabled: true })}</div>`
+  ) + foot("Enter your ListenBrainz username to enable music recommendations.");
+  h += lbScrobbleToggle(true);
+  h += sectionHead("Token") + panel(
+    fieldBlock("User token", secureInput("token-8f2c1a", { dots: 12, placeholder: "User token" })) +
+    fieldBlock("Server URL", textInput("https://api.listenbrainz.org", { placeholder: "Server URL", aria: "Server URL" })) +
+    `<div class="form-actions">${primaryBtn("Validate")}</div>` +
+    `<div class="form-error">${errText("Token is invalid or has been revoked. Check your ListenBrainz account settings.")}</div>`
+  ) + foot("Find your user token at listenbrainz.org → Profile → Music Services & API.");
+  return h;
+}
+
+const audioMuseAbout = `<div class="info-card pbox"><p>AudioMuse-AI analyses how your music actually sounds, which lets Lo-Bit build a playlist for a mood rather than for a tag.</p><p>Without it, mood playlists still work, built from your library's genre, BPM and mood tags. The match is rougher.</p><p>This connection is only for mood playlists. Instant Mix and similar-song features use your server's own AudioMuse plugin, separately.</p><button class="link-btn" type="button">Learn about AudioMuse-AI →</button></div>`;
+function audioMuseContent({ connected = true, url = "http://muse.local:8000", urlFocus = false, token = "muse-token-7f3a", testResult = null } = {}) {
+  let h = `<h2 class="big">AudioMuse</h2>` + audioMuseAbout;
+  const buttonLabel = connected ? "Test and Update" : "Connect";
+  let resultHTML = "";
+  if (testResult === "ok") resultHTML = `<div class="result-row ok">${ic("check", 24)}<span>Connected — 5 tracks matched a test search.</span></div>`;
+  else if (testResult === "bad") resultHTML = `<div class="result-row bad">${ic("warning", 24)}<span>The API token was rejected.</span></div>`;
+  const serverPanel = fieldBlock("Server URL", textInput(url, { placeholder: "http://nas.local:8000", focus: urlFocus, aria: "AudioMuse URL" })) +
+    fieldBlock("API token (optional)", secureInput(token, { dots: 10, placeholder: "API token (optional)", eye: true })) +
+    `<div class="form-actions">${primaryBtn(buttonLabel, { disabled: url === "" })}</div>` + resultHTML;
+  h += sectionHead("Server") + panel(serverPanel) + foot("Leave the token empty if your AudioMuse instance runs without authentication.");
+  let statusRows = "";
+  if (connected || testResult === "ok") {
+    statusRows += rowKV("Matching", `<span class="val-strong">Sonic analysis</span>`);
+    statusRows += rowKV("Last refresh", `<span class="val-strong">yesterday</span>`);
+    statusRows += rowAction("Disconnect", { danger: true });
+  } else {
+    statusRows += rowKV("Matching", `<span style="opacity:.75">Library tags</span>`);
+    statusRows += rowKV("Last refresh", `<span style="opacity:.75">Not yet</span>`);
+  }
+  h += sectionHead("Status") + panel(statusRows) + foot("Mood playlists refresh once a week, from Wednesday onwards, the next time you open Lo-Bit.");
+  return h;
+}
+
+const providerHeader = navRow("Settings", `<button class="icon-btn accent" type="button" aria-label="Add provider">${ic("plus", 32)}</button>`);
+const providerNames = ["Shelf Search", "SleeveScan", "Cover Atlas"];
+function providersListContent({ highlight = "", swipeSecond = false } = {}) {
+  let rows = "";
+  providerNames.forEach((name, idx) => {
+    if (swipeSecond && idx === 1) {
+      rows += `<div class="swipe-wrap">${providerRow(name, { cls: "swipe-content" })}<button class="swipe-del" type="button">${ic("trash", 24)}Delete</button></div>`;
+    } else {
+      rows += providerRow(name, { cls: name === highlight ? "ctx-row" : "" });
+    }
+  });
+  let h = `<h2 class="big">Open Releases In</h2>`;
+  h += panel(rows) + foot('URL template must contain %s — replaced by "Artist Album" when opening a release.');
+  h += panel(`<button class="row act" type="button"><span class="ic">${ic("plus", 32)}</span><span>Add Provider</span><span></span></button>`);
+  return h;
+}
+function providerBody({ mode = "new", name = "", url = "", nameFocus = false, nameError = "", urlError = "", preview = "", urlFocus = false, urlBad = false } = {}) {
+  let h = sectionHead("Provider Name") + panel(fieldBlock("", textInput(name, { placeholder: "Name", aria: "Name", focus: nameFocus, bad: !!nameError }), nameError ? errText(nameError) : ""));
+  let urlExtra = "";
+  if (urlError) urlExtra += errText(urlError);
+  if (preview) urlExtra += `<p class="hint">Example: ${esc(preview)}</p>`;
+  h += sectionHead("URL Template") + panel(fieldBlock("", textInput(url, { placeholder: "https://example.com/search?q=%s", focus: urlFocus, bad: urlBad, aria: "URL Template" }), urlExtra)) +
+    foot('Use %s as a placeholder — replaced by "Artist Album" when opening a release.');
+  if (mode === "edit") h += `<div class="group pbox panel-pad">${dangerBtn("Delete Provider")}</div>`;
+  return h;
+}
+
+function downloadsContent({ expanded = true, clearing = false, empty = false } = {}) {
+  let h = `<h2 class="big">Settings</h2>`;
+  let rows = `<div class="row"><span class="ic">${ic("download", 32)}</span><span>Used</span><span class="val">${empty ? "0 bytes" : "1.2 GB"}</span></div>`;
+  rows += cycleRow("speaker", "Format", "MP3 320 kbps", "downloadFormat");
+  if (empty) {
+    rows += `<div class="row solo muted"><span>No downloaded content.</span></div>`;
+    rows += `<button class="row danger" type="button" disabled><span class="ic">${ic("minusCircle", 32)}</span><span>Clear all downloads</span><span></span></button>`;
+  } else {
+    rows += disclosureRow("Albums (2)", expanded, "album");
+    if (expanded) {
+      rows += nestedRow("Night Shift Protocol", "10/10 tracks", 8);
+      rows += nestedRow("Glass Harbor", "3 tracks", 14);
+    }
+    rows += disclosureRow("Playlists (1)", expanded, "playlist");
+    if (expanded) {
+      rows += nestedRow("Late Shift Favorites", "12/12 tracks", 21);
+    }
+    if (clearing) {
+      rows += `<button class="row danger working" type="button" disabled><span class="ic"><span class="spinner"></span></span><span>Clearing…</span><span></span></button>`;
+    } else {
+      rows += `<button class="row danger" type="button" data-clear-downloads><span class="ic">${ic("minusCircle", 32)}</span><span>Clear all downloads</span><span></span></button>`;
+    }
+  }
+  h += sectionHead("Downloads") + panel(rows) + foot("Downloaded tracks are stored permanently and available offline. Format sets the quality new downloads are fetched at.");
+  return h;
+}
+
+// ---------------------------------------------------------------- mount every phone
+mountPhone("pServerEdit", { header: serverHeader, content: serverContent(), save: serverSave, bar: true });
+mountPhone("pServerFocus", { header: serverHeader, content: serverContent({ url: "music.local", urlFocus: true, urlError: "Enter a valid URL, including http:// or https://" }), save: serverSave, bar: true });
+mountPhone("pServerHeaders", {
+  header: serverHeader,
+  content: serverContent({
+    headersOpen: true,
+    headerItems: headerItem({ key: "CF-Access-Client-Id", value: "proxy-secret-9f2a", dots: 10 }) +
+      headerItem({
+        key: "X Bad Header", value: "line1", dots: 6,
+        nameError: "Name 'X Bad Header' contains characters not allowed by RFC 7230.",
+        valueError: "Value contains CR, LF, or NUL — not allowed in HTTP headers."
+      })
+  }),
+  save: serverSave, bar: true, scroll: "bottom"
+});
+mountPhone("pServerError", {
+  header: serverHeader,
+  content: serverContent({
+    url: "http://music.local",
+    warn: "Unencrypted connection — make sure you are on a trusted network.",
+    connError: connErrorHTML("lock", "Authentication Failed", "Incorrect username or password.", "unauthorized")
+  }),
+  save: serverSave, bar: true
+});
+mountPhone("pServerDiscard", {
+  header: serverHeader,
+  content: serverContent({ username: "demo-2" }),
+  save: serverSave, bar: true,
+  overlay: alertDialog({ title: "Discard Changes?", message: "Your unsaved changes will be lost.", cancel: "Keep Editing", confirm: "Discard" })
+});
+
+const lbHeader = navRow("Settings");
+mountPhone("pListenBrainz", { header: lbHeader, content: listenBrainzConnectedContent() });
+mountPhone("pListenBrainzConnect", { header: lbHeader, content: listenBrainzConnectContent() });
+mountPhone("pListenBrainzIssue", { header: lbHeader, content: listenBrainzIssueContent() });
+mountPhone("pListenBrainzPrev", { header: lbHeader, content: listenBrainzPrevContent() });
+mountPhone("pListenBrainzToken", { header: lbHeader, content: listenBrainzTokenContent(), scroll: "bottom" });
+mountPhone("pListenBrainzForget", {
+  header: lbHeader,
+  content: listenBrainzConnectedContent(),
+  overlay: alertDialog({ title: "Forget ListenBrainz Account?", message: "Your username will be removed. You can reconnect anytime.", cancel: "Cancel", confirm: "Forget" })
+});
+mountPhone("pListenBrainzForgetToken", {
+  header: lbHeader,
+  content: listenBrainzConnectedContent(),
+  overlay: alertDialog({ title: "Forget Scrobbling Credentials?", message: "Your token will be removed and scrobbling disabled. You can reconnect anytime.", cancel: "Cancel", confirm: "Forget" })
+});
+
+const amHeader = navRow("Settings");
+mountPhone("pAudioMuse", { header: amHeader, content: audioMuseContent({ connected: true, testResult: "ok" }), scroll: "bottom" });
+mountPhone("pAudioMuseError", { header: amHeader, content: audioMuseContent({ connected: false, urlFocus: true, testResult: "bad" }), scroll: "bottom" });
+mountPhone("pAudioMuseNoServer", {
+  header: amHeader,
+  content: `<h2 class="big">AudioMuse</h2>${audioMuseAbout}${panel(`<div class="row solo muted"><span>No server configured.</span></div>`)}`
+});
+mountPhone("pAudioMuseDisconnect", {
+  header: amHeader,
+  content: audioMuseContent({ connected: true, testResult: "ok" }),
+  overlay: alertDialog({
+    title: "Disconnect AudioMuse?",
+    message: "The mood playlists already on your server are left untouched. They will keep updating from your library tags instead.",
+    cancel: "Cancel", confirm: "Disconnect"
+  })
+});
+
+mountPhone("pProviders", { header: providerHeader, content: providersListContent() });
+mountPhone("pProvidersEmpty", {
+  header: providerHeader,
+  content: `<h2 class="big">Open Releases In</h2><div class="empty"><div class="empty-ic">${ic("external", 48)}</div><h3>No Providers Configured</h3><p>Add a custom search provider to open releases in your service of choice. Without a provider, releases fall back to ListenBrainz.</p>${primaryBtn("Add Provider")}</div>`
+});
+mountPhone("pProvidersMenu", {
+  header: providerHeader,
+  content: providersListContent({ highlight: "SleeveScan" }),
+  overlay: `<div class="ctx-menu pbox brackets" role="menu" aria-label="Provider actions"><button class="menu-item" type="button">Edit</button><button class="menu-item danger" type="button">Delete</button></div>`
+});
+mountPhone("pProvidersSwipe", { header: providerHeader, content: providersListContent({ swipeSecond: true }) });
+mountPhone("pProviderNew", {
+  header: sheetNav("New Provider", { saveDisabled: true }),
+  content: providerBody({ mode: "new", nameFocus: true })
+});
+mountPhone("pProviderEdit", {
+  header: sheetNav("Edit Provider", { saveDisabled: false }),
+  content: providerBody({ mode: "edit", name: "SleeveScan", url: "https://shelf.example/?q=%s", urlFocus: true, preview: "https://shelf.example/?q=Orbit%20Static%20Neon%20Hangar" })
+});
+mountPhone("pProviderError", {
+  header: sheetNav("Edit Provider", { saveDisabled: true }),
+  content: providerBody({ mode: "edit", name: "SleeveScan", url: "https://shelf.example/?q=", urlBad: true, urlError: "URL must contain a %s placeholder" })
+});
+mountPhone("pProviderDelete", {
+  header: sheetNav("Edit Provider", { saveDisabled: false }),
+  content: providerBody({ mode: "edit", name: "SleeveScan", url: "https://shelf.example/?q=%s", preview: "https://shelf.example/?q=Orbit%20Static%20Neon%20Hangar" }),
+  overlay: actionSheetDialog({ title: 'Delete &quot;SleeveScan&quot;?', message: "This action cannot be undone.", confirm: "Delete", cancel: "Cancel" })
+});
+
+const downloadsHeader = navRow("Home");
+mountPhone("pDownloads", { header: downloadsHeader, content: downloadsContent({ expanded: true }) });
+mountPhone("pDownloadsClearing", { header: downloadsHeader, content: downloadsContent({ expanded: false, clearing: true }) });
+mountPhone("pDownloadsEmpty", { header: downloadsHeader, content: downloadsContent({ empty: true }) });
+
+// ---------------------------------------------------------------- paint covers inside nested download rows
+document.querySelectorAll("canvas[data-cover]").forEach((cv) => {
+  const seed = Number(cv.dataset.cover) || 1;
+  pixelateInto(cv, makeCover(seed), 40);
+});
+
+// ---------------------------------------------------------------- interactions
+const CYCLES = {
+  downloadFormat: ["Original", "MP3 320 kbps", "MP3 192 kbps", "Opus 128 kbps", "Opus 192 kbps", "Opus 256 kbps"],
+};
+
+document.addEventListener("click", (e) => {
+  const sw = e.target.closest(".switch");
+  if (sw) {
+    sw.setAttribute("aria-checked", sw.getAttribute("aria-checked") === "true" ? "false" : "true");
+    return;
+  }
+  const eye = e.target.closest("[data-toggle-secret]");
+  if (eye) {
+    const field = eye.closest(".field");
+    if (field) {
+      const secret = field.querySelector("[data-secret]");
+      const plain = field.querySelector("[data-plain]");
+      if (secret && plain) {
+        const reveal = plain.hidden;
+        plain.hidden = !reveal;
+        secret.hidden = reveal;
+        eye.innerHTML = ic(reveal ? "eyeOff" : "eye", 16);
+        if (eye.classList.contains("eye")) eye.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
+      }
+    }
+    return;
+  }
+  const copy = e.target.closest("[data-copy]");
+  if (copy) {
+    if (copy.disabled) return;
+    copy.innerHTML = ic("check", 16);
+    clearTimeout(copy._copyTimer);
+    copy._copyTimer = setTimeout(() => { copy.innerHTML = ic("copy", 16); }, 1500);
+    return;
+  }
+  const copyCode = e.target.closest("[data-copy-code]");
+  if (copyCode) {
+    const holder = copyCode.querySelector(".code-ic");
+    if (holder) {
+      holder.innerHTML = ic("check", 16);
+      clearTimeout(copyCode._copyTimer);
+      copyCode._copyTimer = setTimeout(() => { holder.innerHTML = ic("copy", 16); }, 1500);
+    }
+    return;
+  }
+  const addHeader = e.target.closest("[data-add-header]");
+  if (addHeader) {
+    const body = addHeader.closest(".headers-body");
+    if (body) {
+      const temp = document.createElement("div");
+      temp.innerHTML = headerItem({});
+      body.insertBefore(temp.firstElementChild, addHeader);
+    }
+    return;
+  }
+  const removeHeader = e.target.closest("[data-remove-header]");
+  if (removeHeader) {
+    const item = removeHeader.closest(".header-item");
+    if (item) item.remove();
+    return;
+  }
+  const clearDl = e.target.closest("[data-clear-downloads]");
+  if (clearDl) {
+    clearDl.disabled = true;
+    clearDl.innerHTML = `<span class="ic"><span class="spinner"></span></span><span>Clearing…</span><span></span>`;
+    return;
+  }
+  const cycle = e.target.closest("[data-cycle]");
+  if (cycle) {
+    const opts = CYCLES[cycle.dataset.cycle];
+    if (opts) {
+      const v = cycle.querySelector(".v");
+      if (v) v.textContent = opts[(opts.indexOf(v.textContent) + 1) % opts.length];
+    }
+    return;
+  }
+  const dialogBtn = e.target.closest("[data-dialog-cancel], [data-dialog-confirm]");
+  if (dialogBtn) {
+    const layer = dialogBtn.closest(".dialog-layer");
+    if (layer) layer.remove();
+  }
+});
+
+document.getElementById("readable").addEventListener("change", (e) => {
+  document.body.classList.toggle("readable", e.target.checked);
+  setTimeout(applyScrolls, 0);
+});
+document.getElementById("still").addEventListener("change", (e) => {
+  document.body.classList.toggle("still", e.target.checked);
+});
+
+// ---------------------------------------------------------------- scroll states into view
+function applyScrolls() {
+  document.querySelectorAll('.phone[data-scroll="bottom"]').forEach((p) => {
+    const screen = p.querySelector(".screen");
+    if (screen) screen.scrollTop = screen.scrollHeight;
+  });
+}
+applyScrolls();
+setTimeout(applyScrolls, 60);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(applyScrolls);
+</script>
+</body>
+</html>

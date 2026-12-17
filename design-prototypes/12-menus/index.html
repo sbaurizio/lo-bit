@@ -1,0 +1,2611 @@
+<!DOCTYPE html>
+<!--
+  Lo-Bit design prototype 12 — Pixel menus, context menus and dialogs.
+  Static HTML/CSS + vanilla JS, opens directly from the file system.
+  Anna in the mini player, covers and icons are original and drawn from code.
+  License: MPL-2.0 (see LICENSE in the repository root).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lo-Bit · Prototype 12 · Menus, Context Menus &amp; Dialogs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #05060d; color: #d8def5; }
+  body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; padding: 24px 24px 64px; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+  .page-head { max-width: 1290px; margin: 0 auto 20px; }
+  .page-head h1 { font-size: 22px; margin: 0 0 4px; }
+  .page-head p { margin: 4px 0; color: #8a93b8; max-width: 960px; }
+  .page-head code { color: #9be8ff; font-size: 13px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .toolbar label {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #2a3157;
+    border-radius: 8px; background: #0d1124; color: #d8def5; font: inherit; cursor: pointer;
+  }
+  .layout { display: flex; flex-wrap: wrap; gap: 54px 48px; justify-content: center; max-width: 1290px; margin: 0 auto; align-items: flex-start; }
+  .phone-wrap { width: 390px; display: flex; flex-direction: column; align-items: center; gap: 16px; flex: none; }
+  .phone-cap { width: 390px; text-align: center; font-size: 13px; line-height: 1.4; color: #9fa8cc; letter-spacing: .01em; }
+  .phone-cap b { color: #d8def5; font-weight: 600; }
+  .phone-cap code { color: #9be8ff; font-size: 12px; }
+
+  /* ---------- device + style C tokens ---------- */
+  .phone {
+    position: relative; width: 390px; height: 844px; overflow: hidden; border-radius: 46px; flex: none;
+    box-shadow: 0 0 0 10px #15161c, 0 0 0 11px #2b2d36, 0 30px 60px #0008;
+    --px: 2px;
+    --bg: #080b20; --bg2: #1a2463; --panel: #1a2463; --line: #3348b8; --hi: #e6fbff;
+    --accent: #3fd9ff; --accent2: #ff5ac0; --text: #e6fbff; --dim: #3fd9ff; --grid: #121a4a;
+    --font: "VT323", monospace;
+    --title-size: 36px; --body-size: 24px; --label-size: 20px;
+    background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    -webkit-font-smoothing: none;
+  }
+  body.readable .phone { --font: system-ui, "Segoe UI", sans-serif; --title-size: 22px; --body-size: 16px; --label-size: 13px; }
+
+  .bg-grid {
+    position: absolute; inset: 0; pointer-events: none; opacity: .55;
+    background-image: linear-gradient(to right, var(--grid) var(--px), transparent var(--px)),
+      linear-gradient(to bottom, var(--grid) var(--px), transparent var(--px));
+    background-size: 32px 32px;
+  }
+  .screen {
+    position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: none; padding: 0 16px 150px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 44px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 44px));
+  }
+  .screen > * { flex: none; }
+  .screen::-webkit-scrollbar { display: none; }
+  .screen.plain { padding-bottom: 48px; -webkit-mask-image: none; mask-image: none; }
+  .statusbar { height: 48px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 14px 6px; font-size: var(--label-size); }
+  .status-icons { display: flex; gap: 8px; align-items: center; }
+  .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; flex: none; }
+  .icon-btn.accent { color: var(--accent); }
+  .icon-btn.danger { color: var(--accent2); }
+  .icon-btn:focus-visible, .back-btn:focus-visible, .text-btn:focus-visible, .act-btn:focus-visible,
+  .play-btn:focus-visible, .q-item:focus-visible, .song-row:focus-visible, .menu-item:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+  .icon { display: block; shape-rendering: crispEdges; }
+
+  .pbox {
+    position: relative; background-color: var(--bg);
+    background-image: conic-gradient(var(--panel) 25%, transparent 0 50%, var(--panel) 0 75%, transparent 0);
+    background-size: 4px 4px;
+    box-shadow: inset 0 0 0 var(--px) var(--line);
+    clip-path: polygon(var(--px) 0, calc(100% - var(--px)) 0, 100% var(--px), 100% calc(100% - var(--px)),
+      calc(100% - var(--px)) 100%, var(--px) 100%, 0 calc(100% - var(--px)), 0 var(--px));
+  }
+  .brackets::before, .brackets::after { content: ""; position: absolute; width: 14px; height: 14px; pointer-events: none; z-index: 3; border: var(--px) solid var(--accent); }
+  .brackets::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
+  .brackets::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+
+  .home-ind { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--text); opacity: .7; }
+  .scanlines { position: absolute; inset: 0; pointer-events: none; z-index: 10; background: repeating-linear-gradient(to bottom, transparent 0 2px, #00000038 2px 4px); }
+  .scanlines::after { content: ""; position: absolute; left: 0; right: 0; height: 40px; top: -40px; background: #3fd9ff10; animation: sweep 6s steps(40) infinite; }
+  @keyframes sweep { to { top: 844px; } }
+  body.still .scanlines::after { animation: none; display: none; }
+  .phone > .screen { z-index: 1; }
+  .phone > .home-ind { z-index: 11; }
+  [hidden] { display: none !important; }
+
+  /* ---------- motion: simple stepped transitions, disabled by "Reduce motion" ---------- */
+  body.still *, body.still *::before, body.still *::after { transition: none !important; animation: none !important; }
+
+  /* ---------- shared overlays: mini player + tab bar ---------- */
+  .mini {
+    position: absolute; left: 12px; right: 12px; bottom: 92px; height: 60px; z-index: 6;
+    display: flex; align-items: center; gap: 10px; padding: 6px 8px;
+  }
+  .anna-mini {
+    width: 48px; height: 48px; flex: none; display: block;
+    image-rendering: pixelated; box-shadow: 0 0 0 2px var(--line);
+  }
+  .mini-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.05; }
+  .mini-title { color: var(--text); font-size: var(--body-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-artist { color: var(--dim); font-size: calc(var(--body-size) * .8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini .icon-btn { width: 36px; height: 36px; flex: none; }
+  .mini-progress {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 2px; pointer-events: none;
+    background: linear-gradient(to right, var(--accent) 38%, var(--bg2) 38%);
+  }
+  .tabbar {
+    position: absolute; left: 12px; right: 12px; bottom: 22px; height: 62px; z-index: 5;
+    display: grid; grid-template-columns: repeat(3, 1fr);
+  }
+  .tab {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    background: none; border: 0; padding: 0; cursor: pointer; color: var(--dim);
+    font-family: var(--font); font-size: var(--label-size); line-height: 1; text-transform: uppercase;
+  }
+  .tab.on { color: var(--accent2); }
+
+  /* ---------- shared headers, fields, rows ---------- */
+  .title-row { display: flex; align-items: center; justify-content: space-between; }
+  .big {
+    font-size: var(--title-size); text-shadow: 2px 2px 0 var(--accent2);
+    font-weight: normal; margin: 6px 0 10px; line-height: 1.05;
+  }
+  .sec {
+    display: flex; align-items: center; gap: 10px; margin: 16px 0 10px;
+    font-size: var(--label-size); font-weight: normal; color: var(--accent);
+    letter-spacing: .08em; text-transform: uppercase; line-height: 1.1;
+  }
+  .sec::after { content: ""; flex: 1; border-top: 2px dashed var(--line); }
+  .nav-row { position: relative; height: 44px; display: flex; align-items: center; justify-content: space-between; }
+  .back-btn {
+    display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 6px 0 0;
+    background: none; border: 0; color: var(--accent); font-family: var(--font); font-size: var(--body-size);
+    line-height: 1; cursor: pointer;
+  }
+  .nav-actions { display: flex; align-items: center; gap: 2px; }
+  .subline {
+    margin: -4px 0 10px; color: var(--dim); font-size: var(--label-size); line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .search { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 10px; margin: 0 0 10px; }
+  .search-ic { display: block; line-height: 0; flex: none; color: var(--dim); }
+  .search input {
+    flex: 1; min-width: 0; height: 100%; padding: 0; background: transparent; border: 0; outline: none;
+    font: inherit; color: var(--text);
+  }
+  .search input::placeholder { color: var(--dim); opacity: 1; }
+  .search:focus-within { box-shadow: inset 0 0 0 var(--px) var(--accent2); }
+
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .card { min-width: 0; }
+  .cover-box { position: relative; aspect-ratio: 1; overflow: hidden; }
+  .cover-box canvas { display: block; width: 100%; height: 100%; }
+  .card-title {
+    margin-top: 5px; color: var(--text); font-size: var(--body-size); line-height: 1.1;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .card-artist {
+    margin-top: 1px; color: var(--dim); font-size: calc(var(--body-size) * .8); line-height: 1.15;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .card-year {
+    margin-top: 1px; color: var(--dim); font-size: calc(var(--body-size) * .68); line-height: 1.1;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .album-grid { margin-top: 2px; }
+
+  /* playlist rows (Phone 2 + Phone 6) */
+  .list-box { padding: 2px 0; }
+  .pl-row {
+    width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 10px; margin: 0;
+    background: none; border: 0; color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    line-height: 1.05; text-align: left;
+  }
+  .pl-row + .pl-row { border-top: 2px solid var(--grid); }
+  .pl-thumb { width: 44px; height: 44px; flex: none; overflow: hidden; line-height: 0; }
+  .pl-thumb canvas { display: block; width: 100%; height: 100%; }
+  .pl-meta { flex: 1; min-width: 0; }
+  .pl-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl-sub { display: block; margin-top: 2px; color: var(--dim); font-size: calc(var(--body-size) * .78); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ---------- dropdown menus (04 / 08) ---------- */
+  .menu {
+    position: absolute; top: 42px; right: 0; z-index: 8; min-width: 224px; padding: 2px 0;
+    opacity: 0; visibility: hidden; transform: translateY(-6px); transform-origin: top right;
+    transition: opacity .14s steps(4, end), transform .14s steps(4, end), visibility 0s linear .14s;
+  }
+  .menu.open {
+    opacity: 1; visibility: visible; transform: none;
+    transition: opacity .14s steps(4, end), transform .14s steps(4, end);
+  }
+  .menu-item {
+    width: 100%; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
+    background: none; border: 0; color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    line-height: 1; text-align: left; white-space: nowrap; cursor: pointer;
+  }
+  .menu-item + .menu-item { border-top: 2px solid var(--grid); }
+  .menu-item:hover, .menu-item:focus-visible { background: var(--bg2); outline: none; }
+  .menu-ic { display: block; flex: none; line-height: 0; color: var(--accent); }
+  .menu-sep { height: 2px; background: var(--grid); }
+  .menu-item.danger, .menu-item.danger .menu-ic { color: var(--accent2); }
+  .menu-item:disabled, .menu-item.disabled { color: var(--line); cursor: default; }
+  .menu-item:disabled .menu-ic, .menu-item.disabled .menu-ic { color: var(--line); }
+  .menu-item .spacer { flex: 1; }
+  .menu-item .tick { display: none; flex: none; line-height: 0; color: var(--accent); }
+  .menu-item[aria-checked="true"] .tick { display: block; }
+  .menu-item[aria-checked="true"] .mi-label { color: var(--accent); }
+  .menu-item:disabled .mi-label { color: var(--line); }
+  .menu-head { padding: 8px 12px 5px; color: var(--dim); font-family: var(--font); font-size: calc(var(--label-size) * .85); line-height: 1; }
+  .menu-sort { min-width: 238px; }
+
+  /* ---------- context menu (08 + lifted row) ---------- */
+  .ctx-dim {
+    position: absolute; inset: 0; z-index: 8; background: #05060ddd;
+    opacity: 0; visibility: hidden;
+    transition: opacity .16s steps(4, end), visibility 0s linear .16s;
+  }
+  .ctx-dim.on { opacity: 1; visibility: visible; transition: opacity .16s steps(4, end); }
+  .ctx-menu {
+    position: absolute; right: 14px; top: 348px; z-index: 9; min-width: 262px; padding: 2px 0;
+    opacity: 0; visibility: hidden; transform: translateY(-6px); transform-origin: top right;
+    transition: opacity .14s steps(4, end), transform .14s steps(4, end), visibility 0s linear .14s;
+  }
+  .ctx-menu.on { opacity: 1; visibility: visible; transform: none; transition: opacity .14s steps(4, end), transform .14s steps(4, end); }
+  .ctx-menu .menu-item { height: 38px; }
+  .ctx-lift-wrap {
+    position: absolute; left: 12px; right: 12px; z-index: 9; pointer-events: none;
+    opacity: 0; visibility: hidden; transform: scale(.94);
+    filter: drop-shadow(5px 5px 0 #02030b);
+    transition: opacity .16s steps(4, end), transform .16s steps(4, end), visibility 0s linear .16s;
+  }
+  .ctx-lift-wrap.on {
+    opacity: 1; visibility: visible; transform: scale(1.03);
+    transition: opacity .16s steps(4, end), transform .16s steps(4, end);
+  }
+  .ctx-lift.song-row { width: auto; padding: 8px 10px; }
+
+  /* ---------- playlist detail song rows ---------- */
+  .songs { margin-top: 2px; }
+  .songs > * + * { border-top: 2px solid var(--grid); }
+  .song-row {
+    width: 100%; display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center;
+    padding: 7px 8px; margin: 0; border: 0; color: var(--text);
+    font-family: var(--font); font-size: var(--body-size); line-height: 1.05; text-align: left; cursor: pointer;
+  }
+  .song-row:focus-visible { outline: none; }
+  .s-cover { position: relative; width: 44px; height: 44px; overflow: hidden; line-height: 0; }
+  .s-cover canvas { display: block; width: 100%; height: 100%; }
+  .s-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .s-title { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .s-artist { color: var(--dim); font-size: calc(var(--body-size) * .75); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .s-tail { display: flex; align-items: center; gap: 8px; color: var(--dim); }
+  .s-dl { display: block; line-height: 0; color: var(--dim); opacity: .8; }
+  .s-dur { font-size: calc(var(--label-size) * .9); white-space: nowrap; }
+
+  /* ---------- album detail (04) ---------- */
+  .cover-hero { width: 240px; height: 240px; margin: 8px auto 0; }
+  .holo-band { position: relative; display: block; width: 240px; height: 240px; overflow: hidden; line-height: 0; }
+  .album-cover { display: block; width: 240px; height: 240px; }
+  .holo-band::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+    background: linear-gradient(110deg, transparent 0 36%, #3fd9ff55 43%, #e6fbff99 50%, #ff5ac077 57%, transparent 64% 100%);
+    background-size: 260% 100%; background-repeat: no-repeat;
+    animation: holo-band 3.6s linear infinite;
+  }
+  @keyframes holo-band { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+  body.still .holo-band::after { animation: none; display: none; }
+  .album-title { text-align: center; margin: 14px 0 6px; }
+  .artist-link {
+    display: block; width: fit-content; max-width: 100%; margin: 0 auto 4px; padding: 0 4px; background: none; border: 0;
+    color: var(--accent); font-family: var(--font); font-size: var(--body-size); line-height: 1.1;
+    text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; cursor: pointer;
+  }
+  .artist-link:hover, .artist-link:focus-visible { color: var(--accent2); outline: none; }
+  .album-meta { text-align: center; color: var(--dim); font-size: var(--label-size); line-height: 1.3; margin: 6px 0 0; }
+  .badge {
+    display: inline-block; padding: 0 6px; color: var(--accent2); line-height: 1.2; vertical-align: baseline;
+    background-color: var(--bg);
+    background-image: conic-gradient(var(--panel) 25%, transparent 0 50%, var(--panel) 0 75%, transparent 0);
+    background-size: 4px 4px;
+    box-shadow: inset 0 0 0 2px var(--accent2);
+    clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px),
+      calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px);
+  }
+  .act-row { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 12px 0 4px; }
+  .act-btn {
+    width: 48px; height: 48px; flex: none; display: grid; place-items: center; padding: 0; border: 0;
+    color: var(--text); font: inherit; line-height: 0; cursor: pointer;
+  }
+  .act-btn.on { color: var(--accent2); box-shadow: inset 0 0 0 var(--px) var(--accent2); }
+  .play-btn {
+    width: 72px; height: 72px; flex: none; display: grid; place-items: center; padding: 0; border: 0; cursor: pointer;
+    background: var(--accent); color: var(--bg); line-height: 0;
+    clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px),
+      calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+    box-shadow: inset 0 0 0 3px var(--hi);
+  }
+  .play-btn:active { transform: translateY(2px); }
+  .track-row {
+    width: 100%; height: 48px; display: grid; grid-template-columns: 28px 1fr auto auto; gap: 8px; align-items: center;
+    padding: 0 8px; margin: 0; background: none; border: 0; color: var(--text);
+    font-family: var(--font); font-size: var(--body-size); line-height: 1; text-align: left; cursor: pointer;
+  }
+  .track-row + .track-row { border-top: 2px solid var(--grid); }
+  .track-row:focus-visible { outline: none; }
+  .track-row.current .t-title { color: var(--accent2); }
+  .t-num { display: grid; place-items: center; color: var(--dim); }
+  .t-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+  .t-fav { display: grid; place-items: center; line-height: 0; color: var(--accent2); }
+  .t-dur { color: var(--dim); white-space: nowrap; }
+  .album-foot { color: var(--dim); font-size: var(--label-size); line-height: 1.3; text-align: center; padding: 18px 0 4px; }
+  .eq { display: inline-flex; align-items: flex-end; justify-content: center; gap: 2px; width: 28px; height: 18px; }
+  .eq i { display: block; width: 4px; height: 8px; background: var(--accent2); }
+  .eq i:nth-child(2) { height: 14px; }
+  .eq i:nth-child(3) { height: 10px; }
+
+  /* ---------- queue (05) ---------- */
+  .q-head { height: 48px; display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; }
+  .q-kicker { text-align: center; font-size: var(--label-size); color: var(--dim); letter-spacing: .08em; text-transform: uppercase; }
+  .text-btn {
+    background: none; border: 0; padding: 4px 6px; cursor: pointer;
+    font-family: var(--font); font-size: var(--body-size); line-height: 1; color: var(--accent); white-space: nowrap;
+  }
+  .text-btn:disabled { color: var(--line); cursor: default; }
+  .now { display: grid; grid-template-columns: 80px 1fr; gap: 12px; align-items: center; padding: 8px; }
+  .now-cover { width: 80px; height: 80px; display: block; }
+  .now-text { min-width: 0; line-height: 1.1; }
+  .now-track-kicker { display: flex; align-items: center; gap: 8px; font-size: var(--label-size); color: var(--accent); text-transform: uppercase; letter-spacing: .08em; }
+  .now-title { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now-artist { color: var(--dim); font-size: calc(var(--body-size) * .85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .segbar { display: flex; gap: 2px; height: 6px; margin-top: 8px; }
+  .segbar i { flex: 1; background: var(--bg2); }
+  .segbar i.on { background: var(--accent); }
+  .segbar i.head { background: var(--accent2); }
+  .now-time { display: flex; justify-content: space-between; margin-top: 3px; font-size: var(--label-size); color: var(--dim); }
+  .q-ctrls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .ctrl {
+    height: 74px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    border: 0; cursor: pointer; color: var(--dim); font-family: var(--font); font-size: var(--label-size);
+    text-transform: uppercase; line-height: 1;
+  }
+  .ctrl .ic { position: relative; line-height: 0; }
+  .ctrl .val { font-size: 16px; color: var(--dim); }
+  body.readable .ctrl .val { font-size: 11px; }
+  .q-list { margin-top: 2px; }
+  .q-item {
+    width: 100%; display: grid; grid-template-columns: 44px 1fr auto 22px; gap: 10px; align-items: center;
+    padding: 8px 10px; margin: 0; background: none; border: 0; color: var(--text);
+    font-family: var(--font); font-size: var(--body-size); line-height: 1.05; text-align: left; cursor: pointer;
+  }
+  .q-item + .q-item { border-top: 2px solid var(--grid); }
+  .q-item:focus-visible { outline: none; }
+  .q-cov { width: 44px; height: 44px; overflow: hidden; line-height: 0; }
+  .q-cov canvas { display: block; width: 100%; height: 100%; }
+  .q-text { min-width: 0; }
+  .q-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q-artist { display: block; color: var(--dim); font-size: calc(var(--body-size) * .78); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q-dur { color: var(--dim); font-size: var(--label-size); }
+  .q-grip { display: grid; place-items: center; color: var(--line); line-height: 0; }
+
+  /* ---------- dialogs, action sheets (08) ---------- */
+  .dialog-layer {
+    position: absolute; inset: 0; z-index: 12; display: flex; background: #05060dd9;
+    opacity: 0; visibility: hidden;
+    transition: opacity .16s steps(4, end), visibility 0s linear .16s;
+  }
+  .dialog-layer.open { opacity: 1; visibility: visible; transition: opacity .16s steps(4, end); }
+  .dialog-layer.alert { align-items: center; justify-content: center; padding: 24px; }
+  .alert-box { width: 100%; max-width: 318px; padding-bottom: 0; transform: scale(.94); transition: transform .16s steps(4, end); }
+  .dialog-layer.open .alert-box { transform: none; }
+  .alert-title { margin: 0; padding: 14px 14px 4px; text-align: center; font-weight: normal; font-size: calc(var(--title-size) * .7); line-height: 1.05; color: var(--text); }
+  .alert-msg { padding: 0 16px 12px; text-align: center; color: var(--dim); font-size: calc(var(--label-size) * .9); line-height: 1.25; }
+  .alert-btn, .action-btn {
+    width: 100%; height: 46px; display: block; padding: 0 10px; background: none; border: 0; border-top: 2px solid var(--grid);
+    color: var(--accent); font-family: var(--font); font-size: var(--body-size); line-height: 1; text-align: center;
+    cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .alert-btn.danger, .action-btn.danger { color: var(--accent2); }
+  .alert-btn.cancel, .action-btn.cancel { color: var(--text); }
+  .alert-btn:hover, .action-btn:hover, .alert-btn:focus-visible, .action-btn:focus-visible { background: var(--bg2); outline: none; }
+  .dialog-layer.action { align-items: flex-end; padding: 8px; }
+  .action-box { width: 100%; padding-bottom: 0; transform: translateY(26px); transition: transform .18s steps(4, end); }
+  .dialog-layer.open .action-box { transform: none; }
+  .action-head { padding: 12px 14px 10px; text-align: center; }
+  .action-title { margin: 0; font-family: var(--font); font-weight: normal; font-size: calc(var(--title-size) * .68); line-height: 1.05; color: var(--text); }
+  .action-msg { margin-top: 5px; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.25; }
+
+  /* ---------- full sheets + create playlist (08) ---------- */
+  .dim {
+    position: absolute; inset: 0; background: #080b20cc; z-index: 7;
+    opacity: 0; visibility: hidden;
+    transition: opacity .18s steps(4, end), visibility 0s linear .18s;
+  }
+  .dim.open { opacity: 1; visibility: visible; transition: opacity .18s steps(4, end); }
+  .dim.sheet-dim { top: 48px; }
+  .sheet {
+    position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 8; border-radius: 0; padding: 14px 16px 28px;
+  }
+  .sheet.full {
+    top: 50px; bottom: 8px; padding: 0; display: flex; flex-direction: column; overflow: hidden;
+    opacity: 0; visibility: hidden; transform: translateY(14px);
+    transition: opacity .18s steps(4, end), transform .18s steps(4, end), visibility 0s linear .18s;
+  }
+  .sheet.full.open { opacity: 1; visibility: visible; transform: none; transition: opacity .18s steps(4, end), transform .18s steps(4, end); }
+  .grab { width: 48px; height: 4px; margin: 0 auto 10px; background: var(--line); flex: none; }
+  .sheet.full > .grab { margin: 12px auto 4px; }
+  .sheet-nav { height: 46px; flex: none; display: grid; grid-template-columns: 88px 1fr 88px; align-items: center; padding: 0 12px; }
+  .sheet-title { margin: 0; color: var(--text); font-family: var(--font); font-weight: normal; font-size: calc(var(--title-size) * .8); line-height: 1.05; }
+  .sheet-nav .sheet-title { padding: 0; text-align: center; font-size: calc(var(--title-size) * .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sheet-nav .left { justify-self: start; }
+  .sheet-nav .right { justify-self: end; }
+  .sheet-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 14px 20px; scrollbar-width: none; }
+  .sheet-scroll::-webkit-scrollbar { display: none; }
+
+  .carousel { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 2px calc((100% - 74%) / 2) 8px; scroll-snap-type: x mandatory; touch-action: pan-x; }
+  .carousel::-webkit-scrollbar { display: none; }
+  .c-card { position: relative; flex: 0 0 74%; aspect-ratio: 1; overflow: hidden; scroll-snap-align: center; padding: 0; border: 0; cursor: pointer; font-family: var(--font); background: none; color: var(--text); line-height: 0; }
+  .c-card:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+  .c-card .grad { width: 100%; height: 100%; }
+  .grad { position: relative; overflow: hidden; line-height: 0; }
+  .grad-title {
+    position: absolute; top: 8%; left: 8%; right: 6%; color: #fff; font-family: var(--font);
+    font-size: 22px; line-height: 1.02; text-align: left; text-shadow: 1px 1px 0 #0009;
+    overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word;
+  }
+  .grad-title.empty { opacity: .6; }
+  .c-card .grad-title { font-size: 26px; }
+  body.readable .c-card .grad-title { font-size: 20px; }
+  .c-none, .c-photo {
+    width: 100%; height: 100%; display: grid; place-items: center; line-height: 0;
+    background-color: var(--bg);
+    background-image: conic-gradient(var(--panel) 25%, transparent 0 50%, var(--panel) 0 75%, transparent 0);
+    background-size: 4px 4px;
+  }
+  .c-none { color: var(--dim); }
+  .c-photo-badge {
+    width: 64px; height: 64px; display: grid; place-items: center; background: var(--accent); color: var(--bg);
+    clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+  }
+  .dot-row { position: relative; height: 26px; flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; margin: 2px 0 8px; }
+  .dot { width: 7px; height: 7px; background: var(--line); display: block; }
+  .dot.on { background: var(--text); }
+  .cam-btn { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); width: 30px; height: 24px; display: grid; place-items: center; background: none; border: 0; padding: 0; color: var(--dim); cursor: pointer; }
+
+  .edit-fields { display: flex; flex-direction: column; gap: 6px; padding: 2px 4px 10px; }
+  .edit-field {
+    width: 100%; background: none; border: 0; border-bottom: 2px dashed var(--line); outline: none; color: var(--text);
+    font-family: var(--font); text-align: center; padding: 4px 4px 6px; line-height: 1.1; caret-color: var(--accent2);
+  }
+  .edit-field::placeholder { color: var(--dim); opacity: .85; }
+  .edit-field:focus { border-bottom-color: var(--accent2); }
+  .edit-title { font-size: calc(var(--title-size) * .78); }
+  .edit-desc { font-size: var(--label-size); }
+
+  /* ---------- toast ---------- */
+  .toast {
+    position: absolute; left: 16px; right: 16px; bottom: 30px; z-index: 14; height: 48px; display: flex; align-items: center;
+    justify-content: center; padding: 0 14px; font-family: var(--font); font-size: calc(var(--label-size) * .95);
+    color: var(--text); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    opacity: 0; transform: translateY(8px);
+    transition: opacity .18s steps(4, end), transform .18s steps(4, end);
+  }
+  .toast.on { opacity: 1; transform: none; }
+
+  /* ---------- notes ---------- */
+  .notes { max-width: 1290px; margin: 34px auto 0; color: #b9c1e0; font-size: 14px; }
+  .notes h2 { font-size: 18px; margin: 0 0 8px; color: #d8def5; }
+  .notes h3 { font-size: 15px; margin: 0 0 8px; color: #d8def5; }
+  .notes p { margin: 6px 0; }
+  .notes ul { margin: 0; padding-left: 20px; }
+  .notes li { margin: 4px 0; }
+  .notes code { color: #9be8ff; font-size: 12.5px; }
+  .notes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; margin-top: 16px; }
+  .note-card { border: 1px solid #2a3157; border-radius: 10px; padding: 14px 16px; background: #0d1124; }
+  .note-card + .note-card { margin-top: 18px; }
+  .notes-grid .note-card + .note-card { margin-top: 0; }
+  .note-card table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .note-card th, .note-card td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-top: 1px solid #1d2344; }
+  .note-card th { color: #d8def5; font-weight: 600; border-top: 0; }
+  .tag-keep { color: #ffd84a; }
+  .tag-replace { color: #3fd9ff; }
+</style>
+</head>
+<body>
+<header class="page-head">
+  <h1>Lo-Bit · Prototype 12 · Menus, Context Menus &amp; Dialogs</h1>
+  <p>Style <strong>C · Hybrid</strong>, theme <strong>Holographic Night</strong>. Pixel replacements for the iOS system menus and dialogs still used on device: toolbar dropdowns (sort, type filter, “…” more), long-press song context menu with the row lifted over a dimmed screen, queue action sheet, delete-playlist confirmation with downloads, centered confirmation alert and the create-playlist text fields. Components are copied from prototypes 03, 04, 08 and 09.</p>
+  <p>Try: tap a toolbar icon to open / close its dropdown; tap a sort option (mark moves, albums reorder), tick the playlist kinds (the menu stays open, the last visible kind locks), pick an album “…” item. Long-press (or right-click) a playlist track for its context menu, tap outside to close. Tap an Up Next row in the Queue for the action sheet. Cancel the album alert and tap its downloaded button again. Type in the New Playlist title field (Create enables live) and tap the Photo card or the camera for the Add Cover Art action sheet.</p>
+  <div class="toolbar">
+    <label><input type="checkbox" id="readable"> Readable font</label>
+    <label><input type="checkbox" id="still"> Reduce motion</label>
+  </div>
+</header>
+
+<main class="layout" id="layout">
+
+  <!-- 1 · Album sort dropdown -->
+  <div class="phone-wrap">
+    <div class="phone-cap"><b>Toolbar dropdown · Albums sort</b> — <code>AlbumSortMenu</code>: 9 orderings with pixel icons and a checkmark on the active one; tap the sort button to toggle, pick one to apply &amp; close.</div>
+    <div class="phone" id="pAlbumsSort">
+      <div class="bg-grid"></div>
+      <div class="screen">
+        <div class="statusbar"><span>21:47</span><span class="status-icons"><span data-icon="signal"></span><span data-icon="battery"></span></span></div>
+        <div class="nav-row">
+          <button class="back-btn" type="button"><span data-icon="chevronLeft" data-size="24"></span><span>Home</span></button>
+          <div class="nav-actions">
+            <button class="icon-btn accent" type="button" data-menu-toggle="albumSortMenu" aria-label="Sort albums: Recently Added" aria-expanded="true"><span data-icon="sort" data-size="24"></span></button>
+            <button class="icon-btn" type="button" aria-label="List view"><span data-icon="listView" data-size="24"></span></button>
+          </div>
+          <div class="menu menu-sort pbox brackets open" id="albumSortMenu" role="menu" aria-label="Sort By">
+            <div class="menu-head">Sort By</div>
+            <button class="menu-item" type="button" role="menuitemradio" aria-checked="true" data-sort="recentlyAdded"><span class="menu-ic" data-icon="clock" data-size="20"></span><span class="mi-label">Recently Added</span><span class="spacer"></span><span class="tick" data-icon="check" data-size="16"></span></button>
+            <button class="menu-item" type="button" role="menuitemradio" aria-checked="false" data-sort="releaseYear"><span class="menu-ic" data-icon="calendar" data-size="20"></span><span class="mi-label">Release Year</span><span class="spacer"></span><span class="tick" data-icon="check" data-size="16"></span></button>
+            <button class="menu-item" type="button" role="menuitemradio" aria-checked="false" data-sort="name"><span class="menu-ic" data-icon="textformat" data-size="20"></span><span class="mi-label">Name</span><span class="spacer"></span><span class="tick" data-icon="check" data-size="16"></span></button>
+            <button class="menu-item" type="button" role="menuitemradio" aria-checked="false" data-sort="artist"><span class="menu-ic" data-icon="mic" data-size="20"></span><span class="mi-label">Artist</span><span class="spacer"></span><span class="tick" data-icon="check" data-size="16"></span></button>
+            <button class="menu-item" type="button" role="menuitemradio" aria-checked="false" data-sort="mostPlayed"><span class="menu-ic" data-icon="chartBar" data-size="20"></span><span class="mi-label">Most Played</span><span class="spacer"></span><span class="tick" data-icon="check" data-size="16"></span></button>
+            <button class="menu-item" type="button" role="menuitemradio" aria-checked="false" data-sort="recentlyPlayed"><span class="menu-ic" data-icon="playCircle" data-size="20"></span><span class="mi-label">Recently Played</span><span class="spacer"></span><span class="tick" data-icon="check" data-size="16"></span></button>
+            <button class="menu-item" type="button" role="menuitemradio" aria-checked="false" data-sort="genre"><span class="menu-ic" data-icon="tag" data-size="20"></span><span class="mi-label">Genre</span><span class="spacer"></span><span class="tick" data-icon="check" data-size="16"></span></button>
+            <button class="menu-item" type="button" role="menuitemradio" aria-checked="false" data-sort="starred"><span class="menu-ic" data-icon="star" data-size="20"></span><span class="mi-label">Starred</span><span class="spacer"></span><span class="tick" data-icon="check" data-size="16"></span></button>
+            <button class="menu-item" type="button" role="menuitemradio" aria-checked="false" data-sort="rating"><span class="menu-ic" data-icon="starHalf" data-size="20"></span><span class="mi-label">Rating</span><span class="spacer"></span><span class="tick" data-icon="check" data-size="16"></span></button>
+          </div>
+        </div>
+        <h2 class="big">Albums</h2>
+        <div class="subline" id="albumsSubline">248 albums · sorted by Recently Added</div>
+        <label class="search pbox">
+          <span class="search-ic" data-icon="search" data-size="24"></span>
+          <input type="text" placeholder="Filter albums" aria-label="Filter albums" autocomplete="off">
+        </label>
+        <div class="grid2 album-grid" id="albumsGrid"></div>
+      </div>
+      <div class="mini pbox brackets">
+        <canvas class="anna-mini" width="40" height="40"></canvas>
+        <div class="mini-text"><div class="mini-title">Neon Hangar</div><div class="mini-artist">Orbit Static</div></div>
+        <button class="icon-btn mini-play" type="button" aria-label="Play"><span data-icon="play" data-size="32"></span></button>
+        <button class="icon-btn mini-next" type="button" aria-label="Next"><span data-icon="next" data-size="32"></span></button>
+        <div class="mini-progress"></div>
+      </div>
+      <nav class="tabbar pbox" aria-label="Tabs">
+        <button class="tab on" type="button"><span data-icon="house" data-size="32"></span><span class="tab-label">Home</span></button>
+        <button class="tab" type="button"><span data-icon="sparkles" data-size="32"></span><span class="tab-label">Discover</span></button>
+        <button class="tab" type="button"><span data-icon="search" data-size="32"></span><span class="tab-label">Search</span></button>
+      </nav>
+      <div class="scanlines"></div>
+      <div class="home-ind"></div>
+    </div>
+  </div>
+
+  <!-- 2 · Playlists type filter dropdown -->
+  <div class="phone-wrap">
+    <div class="phone-cap"><b>Toolbar dropdown · Playlists filter</b> — <code>PlaylistKindFilterMenu</code>: <code>Section("Show")</code> with checkboxes, stays open across taps; the last visible kind is locked (disabled) so the list can never be emptied.</div>
+    <div class="phone" id="pPlaylistsFilter">
+      <div class="bg-grid"></div>
+      <div class="screen">
+        <div class="statusbar"><span>21:47</span><span class="status-icons"><span data-icon="signal"></span><span data-icon="battery"></span></span></div>
+        <div class="nav-row">
+          <button class="back-btn" type="button"><span data-icon="chevronLeft" data-size="24"></span><span>Home</span></button>
+          <div class="nav-actions">
+            <button class="icon-btn" type="button" data-menu-toggle="playlistFilterMenu" aria-label="Filter playlists" aria-expanded="true"><span data-icon="filterOn" data-size="32"></span></button>
+            <button class="icon-btn" type="button" aria-label="Grid view"><span data-icon="gridView" data-size="24"></span></button>
+            <button class="icon-btn accent" type="button" aria-label="New playlist"><span data-icon="plus" data-size="32"></span></button>
+          </div>
+          <div class="menu menu-keep-open pbox brackets open" id="playlistFilterMenu" role="menu" aria-label="Show">
+            <div class="menu-head">Show</div>
+            <div id="filterRows"></div>
+          </div>
+        </div>
+        <h2 class="big">Playlists</h2>
+        <h3 class="sec">Playlists</h3>
+        <div class="pbox list-box" id="plFilterBody"></div>
+      </div>
+      <div class="mini pbox brackets">
+        <canvas class="anna-mini" width="40" height="40"></canvas>
+        <div class="mini-text"><div class="mini-title">Neon Hangar</div><div class="mini-artist">Orbit Static</div></div>
+        <button class="icon-btn mini-play" type="button" aria-label="Play"><span data-icon="play" data-size="32"></span></button>
+        <button class="icon-btn mini-next" type="button" aria-label="Next"><span data-icon="next" data-size="32"></span></button>
+        <div class="mini-progress"></div>
+      </div>
+      <nav class="tabbar pbox" aria-label="Tabs">
+        <button class="tab on" type="button"><span data-icon="house" data-size="32"></span><span class="tab-label">Home</span></button>
+        <button class="tab" type="button"><span data-icon="sparkles" data-size="32"></span><span class="tab-label">Discover</span></button>
+        <button class="tab" type="button"><span data-icon="search" data-size="32"></span><span class="tab-label">Search</span></button>
+      </nav>
+      <div class="scanlines"></div>
+      <div class="home-ind"></div>
+    </div>
+  </div>
+
+  <!-- 3 · Album detail "…" more dropdown -->
+  <div class="phone-wrap">
+    <div class="phone-cap"><b>Toolbar dropdown · Album “…” more</b> — <code>AlbumDetailView</code> more menu: Instant Mix, divider, Theme colour, Reset to cover colour (shown only while a cover-colour override exists). Theme colour launches the system colour picker.</div>
+    <div class="phone" id="pAlbumMore">
+      <div class="bg-grid"></div>
+      <div class="screen">
+        <div class="statusbar"><span>21:47</span><span class="status-icons"><span data-icon="signal"></span><span data-icon="battery"></span></span></div>
+        <div class="album-body"></div>
+      </div>
+      <div class="mini pbox brackets">
+        <canvas class="anna-mini" width="40" height="40"></canvas>
+        <div class="mini-text"><div class="mini-title">Neon Hangar</div><div class="mini-artist">Orbit Static</div></div>
+        <button class="icon-btn mini-play" type="button" aria-label="Play"><span data-icon="play" data-size="32"></span></button>
+        <button class="icon-btn mini-next" type="button" aria-label="Next"><span data-icon="next" data-size="32"></span></button>
+        <div class="mini-progress"></div>
+      </div>
+      <nav class="tabbar pbox" aria-label="Tabs">
+        <button class="tab on" type="button"><span data-icon="house" data-size="32"></span><span class="tab-label">Home</span></button>
+        <button class="tab" type="button"><span data-icon="sparkles" data-size="32"></span><span class="tab-label">Discover</span></button>
+        <button class="tab" type="button"><span data-icon="search" data-size="32"></span><span class="tab-label">Search</span></button>
+      </nav>
+      <div class="scanlines"></div>
+      <div class="home-ind"></div>
+    </div>
+  </div>
+
+  <!-- 4 · Song long-press context menu -->
+  <div class="phone-wrap">
+    <div class="phone-cap"><b>Long-press song context menu</b> — Playlist detail (<code>PixelPlaylistDetail</code> track row): the screen dims, the pressed row lifts with the panel brackets and the menu drops below it with dividers and destructive rows. Long-press / right-click any row; tap outside or an item to close.</div>
+    <div class="phone" id="pSongMenu">
+      <div class="bg-grid"></div>
+      <div class="screen">
+        <div class="statusbar"><span>21:47</span><span class="status-icons"><span data-icon="signal"></span><span data-icon="battery"></span></span></div>
+        <div class="nav-row">
+          <button class="back-btn" type="button"><span data-icon="chevronLeft" data-size="24"></span><span>Playlists</span></button>
+          <div class="nav-actions">
+            <button class="icon-btn" type="button" aria-label="Sort"><span data-icon="sort" data-size="24"></span></button>
+            <button class="icon-btn" type="button" aria-label="Edit playlist"><span data-icon="pencil" data-size="24"></span></button>
+            <button class="icon-btn danger" type="button" aria-label="Delete playlist"><span data-icon="trash" data-size="24"></span></button>
+          </div>
+        </div>
+        <h2 class="big">Night Drive Mix</h2>
+        <div class="subline">12 tracks · 48 min · by you</div>
+        <h3 class="sec">Tracks</h3>
+        <div class="songs pbox list-box" id="playlistTracks"></div>
+      </div>
+      <div class="ctx-dim on" id="songCtxDim"></div>
+      <div class="ctx-lift-wrap" id="songCtxLift"></div>
+      <div class="ctx-menu pbox brackets on" id="songCtxMenu" role="menu" aria-label="Track actions">
+        <button class="menu-item" type="button" role="menuitem"><span class="menu-ic" data-icon="play" data-size="18"></span><span>Play</span></button>
+        <button class="menu-item" type="button" role="menuitem"><span class="menu-ic" data-icon="playNext" data-size="18"></span><span>Play Next</span></button>
+        <button class="menu-item" type="button" role="menuitem"><span class="menu-ic" data-icon="queue" data-size="18"></span><span>Add to Queue</span></button>
+        <button class="menu-item" type="button" role="menuitem"><span class="menu-ic" data-icon="sparkles" data-size="18"></span><span>Instant Mix</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" type="button" role="menuitem"><span class="menu-ic" data-icon="share" data-size="18"></span><span>Share</span></button>
+        <button class="menu-item" type="button" role="menuitem"><span class="menu-ic" data-icon="link" data-size="18"></span><span>Copy Public Link</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" type="button" role="menuitem"><span class="menu-ic" data-icon="playlist" data-size="18"></span><span>Add to Playlist...</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item danger" type="button" role="menuitem"><span class="menu-ic" data-icon="minusCircle" data-size="18"></span><span>Remove from Playlist</span></button>
+        <button class="menu-item danger" type="button" role="menuitem"><span class="menu-ic" data-icon="trash" data-size="18"></span><span>Remove Download</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" type="button" role="menuitem"><span class="menu-ic" data-icon="star" data-size="18"></span><span>Add to Favorites</span></button>
+      </div>
+      <div class="mini pbox brackets">
+        <canvas class="anna-mini" width="40" height="40"></canvas>
+        <div class="mini-text"><div class="mini-title">Neon Hangar</div><div class="mini-artist">Orbit Static</div></div>
+        <button class="icon-btn mini-play" type="button" aria-label="Play"><span data-icon="play" data-size="32"></span></button>
+        <button class="icon-btn mini-next" type="button" aria-label="Next"><span data-icon="next" data-size="32"></span></button>
+        <div class="mini-progress"></div>
+      </div>
+      <nav class="tabbar pbox" aria-label="Tabs">
+        <button class="tab on" type="button"><span data-icon="house" data-size="32"></span><span class="tab-label">Home</span></button>
+        <button class="tab" type="button"><span data-icon="sparkles" data-size="32"></span><span class="tab-label">Discover</span></button>
+        <button class="tab" type="button"><span data-icon="search" data-size="32"></span><span class="tab-label">Search</span></button>
+      </nav>
+      <div class="scanlines"></div>
+      <div class="home-ind"></div>
+    </div>
+  </div>
+
+  <!-- 5 · Queue Track options action sheet -->
+  <div class="phone-wrap">
+    <div class="phone-cap"><b>Bottom action sheet · Queue “Track options”</b> — the real <code>confirmationDialog("Track options")</code> shown when an Up Next row is tapped: Play, Play Next (hidden on the first Up Next row), Remove from Queue (destructive), Cancel. Tap a row to open, Cancel / outside to close.</div>
+    <div class="phone" id="pQueueSheet">
+      <div class="bg-grid"></div>
+      <div class="screen plain">
+        <div class="statusbar"><span>21:47</span><span class="status-icons"><span data-icon="signal"></span><span data-icon="battery"></span></span></div>
+        <div class="q-head">
+          <button class="icon-btn" type="button" aria-label="Close queue"><span data-icon="chevronDown" data-size="32"></span></button>
+          <span></span><span></span>
+        </div>
+        <div class="title-row">
+          <h2 class="big">Queue</h2>
+          <button class="text-btn" type="button">Clear</button>
+        </div>
+        <section class="now pbox brackets" aria-label="Now playing">
+          <canvas class="now-cover" data-seed="8"></canvas>
+          <div class="now-text">
+            <div class="now-track-kicker">Now playing <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <div class="now-title">Neon Hangar</div>
+            <div class="now-artist">Orbit Static</div>
+            <div class="segbar" id="qSegbar" aria-hidden="true"></div>
+            <div class="now-time"><span>1:27</span><span>3:48</span></div>
+          </div>
+        </section>
+        <div class="q-ctrls">
+          <button class="ctrl pbox" type="button"><span class="ic" data-icon="shuffle" data-size="24"></span><span>Shuffle</span><span class="val">Off</span></button>
+          <button class="ctrl pbox" type="button"><span class="ic" data-icon="repeat" data-size="24"></span><span>Repeat</span><span class="val">Off</span></button>
+          <button class="ctrl pbox" type="button"><span class="ic" data-icon="infinity" data-size="24"></span><span>Endless</span><span class="val">Off</span></button>
+        </div>
+        <h3 class="sec">Up Next</h3>
+        <div class="q-list pbox" id="queueRows">
+          <button class="q-item" type="button" data-first="true" data-title="Signal Over Water">
+            <span class="q-cov pbox"><canvas data-seed="20"></canvas></span>
+            <span class="q-text"><span class="q-title">Signal Over Water</span><span class="q-artist">Orbit Static</span></span>
+            <span class="q-dur">5:20</span><span class="q-grip" data-icon="grip" data-size="18"></span>
+          </button>
+          <button class="q-item" type="button" data-first="false" data-title="Glass Satellites">
+            <span class="q-cov pbox"><canvas data-seed="9"></canvas></span>
+            <span class="q-text"><span class="q-title">Glass Satellites</span><span class="q-artist">Kilo Bloom</span></span>
+            <span class="q-dur">4:02</span><span class="q-grip" data-icon="grip" data-size="18"></span>
+          </button>
+          <button class="q-item" type="button" data-first="false" data-title="Paper Comets">
+            <span class="q-cov pbox"><canvas data-seed="1"></canvas></span>
+            <span class="q-text"><span class="q-title">Paper Comets</span><span class="q-artist">Mira Vale</span></span>
+            <span class="q-dur">3:21</span><span class="q-grip" data-icon="grip" data-size="18"></span>
+          </button>
+          <button class="q-item" type="button" data-first="false" data-title="Low Tide Engines">
+            <span class="q-cov pbox"><canvas data-seed="2"></canvas></span>
+            <span class="q-text"><span class="q-title">Low Tide Engines</span><span class="q-artist">The Quiet Arcade</span></span>
+            <span class="q-dur">5:10</span><span class="q-grip" data-icon="grip" data-size="18"></span>
+          </button>
+        </div>
+      </div>
+      <div class="dialog-layer action open" id="queueSheet" role="presentation">
+        <div class="action-box pbox brackets" role="dialog" aria-modal="true" aria-label="Track options">
+          <div class="action-head"><h3 class="action-title">Track options</h3></div>
+          <button class="action-btn" type="button" data-sheet-act="play">Play</button>
+          <button class="action-btn" type="button" data-sheet-act="next">Play Next</button>
+          <button class="action-btn danger" type="button" data-sheet-act="remove">Remove from Queue</button>
+          <button class="action-btn cancel" type="button" data-sheet-act="cancel">Cancel</button>
+        </div>
+      </div>
+      <div class="scanlines"></div>
+      <div class="home-ind"></div>
+    </div>
+  </div>
+
+  <!-- 6 · Delete playlist with downloads action sheet -->
+  <div class="phone-wrap">
+    <div class="phone-cap"><b>Bottom action sheet · Delete playlist with downloads</b> — <code>DeletePlaylistConfirmation</code>: title, warning message, two destructive choices (keep the downloaded files or purge them too) and Cancel. Long-press the Night Drive Mix row to reopen after closing.</div>
+    <div class="phone" id="pDeleteSheet">
+      <div class="bg-grid"></div>
+      <div class="screen">
+        <div class="statusbar"><span>21:47</span><span class="status-icons"><span data-icon="signal"></span><span data-icon="battery"></span></span></div>
+        <div class="nav-row">
+          <button class="back-btn" type="button"><span data-icon="chevronLeft" data-size="24"></span><span>Home</span></button>
+          <div class="nav-actions">
+            <button class="icon-btn accent" type="button" aria-label="Filter playlists"><span data-icon="filter" data-size="32"></span></button>
+            <button class="icon-btn" type="button" aria-label="Grid view"><span data-icon="gridView" data-size="24"></span></button>
+            <button class="icon-btn accent" type="button" aria-label="New playlist"><span data-icon="plus" data-size="32"></span></button>
+          </div>
+        </div>
+        <h2 class="big">Playlists</h2>
+        <h3 class="sec">Playlists</h3>
+        <div class="pbox list-box" id="plDeleteBody"></div>
+      </div>
+      <div class="dialog-layer action open" id="deletePlaylistSheet" role="presentation">
+        <div class="action-box pbox brackets" role="alertdialog" aria-modal="true" aria-labelledby="delSheetTitle">
+          <div class="action-head">
+            <h3 class="action-title" id="delSheetTitle">Delete "Night Drive Mix"?</h3>
+            <div class="action-msg">This removes the playlist from your server. You can keep the files downloaded on this device, or remove them too. This cannot be undone.</div>
+          </div>
+          <button class="action-btn danger" type="button" data-del-act="only">Delete Playlist Only</button>
+          <button class="action-btn danger" type="button" data-del-act="purge">Delete Playlist &amp; Downloads</button>
+          <button class="action-btn cancel" type="button" data-del-act="cancel">Cancel</button>
+        </div>
+      </div>
+      <div class="mini pbox brackets">
+        <canvas class="anna-mini" width="40" height="40"></canvas>
+        <div class="mini-text"><div class="mini-title">Neon Hangar</div><div class="mini-artist">Orbit Static</div></div>
+        <button class="icon-btn mini-play" type="button" aria-label="Play"><span data-icon="play" data-size="32"></span></button>
+        <button class="icon-btn mini-next" type="button" aria-label="Next"><span data-icon="next" data-size="32"></span></button>
+        <div class="mini-progress"></div>
+      </div>
+      <nav class="tabbar pbox" aria-label="Tabs">
+        <button class="tab on" type="button"><span data-icon="house" data-size="32"></span><span class="tab-label">Home</span></button>
+        <button class="tab" type="button"><span data-icon="sparkles" data-size="32"></span><span class="tab-label">Discover</span></button>
+        <button class="tab" type="button"><span data-icon="search" data-size="32"></span><span class="tab-label">Search</span></button>
+      </nav>
+      <div class="scanlines"></div>
+      <div class="home-ind"></div>
+    </div>
+  </div>
+
+  <!-- 7 · Confirmation alert -->
+  <div class="phone-wrap">
+    <div class="phone-cap"><b>Confirmation dialog · centered alert</b> — “Remove downloaded album?” (<code>AlbumDetailView</code>): title, message, destructive Remove + Cancel in the stacked pixel alert box. Cancel closes; tap the downloaded button in the action row to open it again.</div>
+    <div class="phone" id="pAlbumAlert">
+      <div class="bg-grid"></div>
+      <div class="screen">
+        <div class="statusbar"><span>21:47</span><span class="status-icons"><span data-icon="signal"></span><span data-icon="battery"></span></span></div>
+        <div class="album-body"></div>
+      </div>
+      <div class="dialog-layer alert open" id="removeAlbumAlert" role="presentation">
+        <div class="alert-box pbox brackets" role="alertdialog" aria-modal="true" aria-labelledby="remAlbumTitle" aria-describedby="remAlbumMsg">
+          <h3 class="alert-title" id="remAlbumTitle">Remove downloaded album?</h3>
+          <div class="alert-msg" id="remAlbumMsg">The audio files will be deleted from this device.</div>
+          <button class="alert-btn danger" type="button" data-alert-act="remove">Remove</button>
+          <button class="alert-btn cancel" type="button" data-alert-act="cancel">Cancel</button>
+        </div>
+      </div>
+      <div class="mini pbox brackets">
+        <canvas class="anna-mini" width="40" height="40"></canvas>
+        <div class="mini-text"><div class="mini-title">Neon Hangar</div><div class="mini-artist">Orbit Static</div></div>
+        <button class="icon-btn mini-play" type="button" aria-label="Play"><span data-icon="play" data-size="32"></span></button>
+        <button class="icon-btn mini-next" type="button" aria-label="Next"><span data-icon="next" data-size="32"></span></button>
+        <div class="mini-progress"></div>
+      </div>
+      <nav class="tabbar pbox" aria-label="Tabs">
+        <button class="tab on" type="button"><span data-icon="house" data-size="32"></span><span class="tab-label">Home</span></button>
+        <button class="tab" type="button"><span data-icon="sparkles" data-size="32"></span><span class="tab-label">Discover</span></button>
+        <button class="tab" type="button"><span data-icon="search" data-size="32"></span><span class="tab-label">Search</span></button>
+      </nav>
+      <div class="scanlines"></div>
+      <div class="home-ind"></div>
+    </div>
+  </div>
+
+  <!-- 8 · Text input: Create Playlist sheet -->
+  <div class="phone-wrap">
+    <div class="phone-cap"><b>Text input · Create Playlist sheet</b> — the app has <em>no</em> text-input alert: playlist names are typed in this full sheet (prototype 08). Title field focused (accent2 underline + caret), live gradient cover title, Create disabled until the title has text, camera / Photo opens the pixel “Add Cover Art” action sheet.</div>
+    <div class="phone" id="pCreate">
+      <div class="bg-grid"></div>
+      <div class="screen plain" aria-hidden="true">
+        <div class="statusbar"><span>21:47</span><span class="status-icons"><span data-icon="signal"></span><span data-icon="battery"></span></span></div>
+        <div class="nav-row"><button class="back-btn" type="button" tabindex="-1"><span data-icon="chevronLeft" data-size="24"></span><span>Home</span></button></div>
+        <h2 class="big">Playlists</h2>
+      </div>
+      <div class="dim sheet-dim open" aria-hidden="true"></div>
+      <section class="sheet full pbox brackets open" id="createSheet" aria-label="New Playlist">
+        <div class="grab"></div>
+        <div class="sheet-nav">
+          <button class="text-btn left" id="csCancel" type="button">Cancel</button>
+          <h2 class="sheet-title">New Playlist</h2>
+          <button class="text-btn right" id="csCreate" type="button">Create</button>
+        </div>
+        <div class="sheet-scroll">
+          <div class="carousel" id="csCarousel"></div>
+          <div class="dot-row" id="csDots"></div>
+          <div class="edit-fields">
+            <input class="edit-field edit-title" id="csTitle" value="Night Drive" placeholder="Playlist Title" aria-label="Playlist Title" autocomplete="off" spellcheck="false">
+            <input class="edit-field edit-desc" id="csDesc" placeholder="Description" aria-label="Description" autocomplete="off">
+          </div>
+        </div>
+      </section>
+      <div class="scanlines"></div>
+      <div class="home-ind"></div>
+    </div>
+  </div>
+
+</main>
+
+<section class="notes">
+  <h2>Notes</h2>
+  <p>Every menu item, alert and dialog below exists in the SwiftUI code under <code>LoBit/Views</code> and <code>LoBit/DesignSystem/Components</code>; placeholder artists, albums, playlists and songs are invented. The long-press menu on playlists/albums (preview card + Pin / Edit / Delete) and the swipe actions are already shown in prototype 08, the clear-history alert in prototype 09, the album download sheet in prototype 04.</p>
+
+  <div class="notes-grid">
+    <div class="note-card">
+      <h3><span class="tag-replace">Replaced</span> with pixel UI</h3>
+      <table>
+        <tr><th>System menu / dialog</th><th>Shown on</th><th>Pixel pattern</th></tr>
+        <tr>
+          <td><b>Toolbar dropdown Menus</b><br><code>AlbumSortMenu</code>, <code>SongSortMenu</code>, <code>ArtistSortMenu</code> (Picker + checkmark), <code>PlaylistKindFilterMenu</code> (Section + checkboxes, stays open, last visible locked), playlist-detail sort menu, album “…” more (<code>AlbumDetailView</code>), player “…” more (<code>FullPlayerView</code>/<code>PixelPlayerView</code>), Home gear (<code>HomeView</code>), settings option pickers (<code>PixelSettingsComponents</code>), lyrics language menu (<code>LyricsView</code>/<code>PixelLyrics</code>), <code>MusicFolderScopePicker</code></td>
+          <td>Phones 1–3</td>
+          <td><code>.menu.pbox.brackets</code> anchored under the toolbar button: <code>menu-head</code>, 40&nbsp;px rows, <code>menu-sep</code>, <code>tick</code> checkmark, <code>.danger</code> rows</td>
+        </tr>
+        <tr>
+          <td><b>Long-press context menus</b> <code>.contextMenu</code><br>songs (<code>SongContextMenuModifier</code>, <code>SongRow</code>, <code>PixelAlbumTrackRow</code>, <code>PixelPlaylistDetail</code>, <code>PixelSongsFavorites</code>, <code>PixelArtistList</code>, <code>PixelArtistDetail</code>, <code>PixelSearch</code>, <code>QueueView</code>); albums/playlists (<code>CollectionContextMenuModifier</code>, <code>LazyCollectionContextMenuModifier</code>) with <code>SongContextPreview</code> / <code>CollectionContextPreview</code></td>
+          <td>Phone 4</td>
+          <td>Dim <code>.ctx-dim</code>, lifted row (<code>.ctx-lift</code> with brackets + drop shadow, or preview card) and <code>.ctx-menu.pbox.brackets</code> with dividers, destructive accent2 rows, disabled rows</td>
+        </tr>
+        <tr>
+          <td><b>Bottom action sheets</b> <code>.confirmationDialog</code><br>Queue “Track options” (<code>PixelQueueView</code>), <code>DeletePlaylistConfirmation</code> (keep / purge downloads), <code>BulkDownloadConfirmation</code>, Create/Edit/Detail “Cover Art” / “Add Cover Art”, EditPlaylist “Delete …?”, External provider delete</td>
+          <td>Phones 5, 6, 8 (Cover Art)</td>
+          <td><code>.dialog-layer.action</code> + <code>.action-box.pbox.brackets</code>: centered title (+ message), full-width buttons, destructive in accent2, Cancel in text colour</td>
+        </tr>
+        <tr>
+          <td><b>Alerts</b> <code>.alert</code><br>Remove downloaded album?/playlist?, Pin Limit Reached, Remove N Songs?, Clear search history?, Discard Changes?, Forget ListenBrainz Account?, Forget Scrobbling Credentials?, Disconnect AudioMuse?, Disconnect from ListenBrainz?, Already in Playlist</td>
+          <td>Phone 7</td>
+          <td><code>.dialog-layer.alert</code> + <code>.alert-box.pbox.brackets</code>: title, message, stacked buttons (destructive accent2, Cancel text)</td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="note-card">
+      <h3><span class="tag-keep">Stays system</span> — and why</h3>
+      <table>
+        <tr><th>System UI</th><th>Why it stays</th></tr>
+        <tr>
+          <td><b>Share sheet</b> (<code>ShareLink</code> in <code>SongShareButton</code>; macOS <code>NSSharingServicePicker</code>)</td>
+          <td>OS-owned list of share targets and extensions; the pixel menu only supplies the “Share” / “Copy Public Link” rows that launch it.</td>
+        </tr>
+        <tr>
+          <td><b>Photo / camera / file pickers</b> (<code>ImagePickerController</code>, camera, <code>.fileImporter</code>, <code>SquareCropView</code>)</td>
+          <td>Privacy permissions and OS pickers cannot be recreated safely; the pixel “Cover Art” / “Add Cover Art” action sheet replaces the <code>confirmationDialog</code> that launches them.</td>
+        </tr>
+        <tr>
+          <td><b>Colour picker &amp; eyedropper</b> (<code>ColorPicker</code> behind “Theme colour”)</td>
+          <td>Needs live screen sampling for the eyedropper and cannot live inside a <code>Menu</code>; the Swift comment notes it opens over an undimmed screen so it samples the real cover colours. Only the menu row is pixel.</td>
+        </tr>
+        <tr>
+          <td><b>Keyboard, text selection, autofill</b> (<code>TextField</code>s in create/edit sheets and settings)</td>
+          <td>Input methods, dictation, password autofill and VoiceOver need the system keyboard. The app has no text-input alert; fields get pixel chrome only (dashed line → accent2 focus, accent2 caret).</td>
+        </tr>
+        <tr>
+          <td><b>Dark-blur / lift context-menu preview on rows that also drag to reorder</b> (<code>InlineQueueList</code> <code>onMove</code> + <code>.contextMenu</code>, Queue edit-mode reorder)</td>
+          <td>Replace with care: the system long-press already owns drag-to-reorder on those <code>List</code> rows, so a custom long-press would break reordering. Keep the system context menu there (the pixel Queue instead opens “Track options” on row tap). System context menus also provide the lift/blur, haptic and VoiceOver “Actions” rotor — if pixel menus replace them elsewhere, mirror every item as an accessibility action.</td>
+        </tr>
+        <tr>
+          <td><b>Mac menu bar / popover menus</b> (<code>BottomPlayerBar</code>, <code>FullPlayerExpandedView</code>, <code>PlaylistDetailMacOS</code>, <code>RootViewMacOS</code>)</td>
+          <td>macOS-native menu conventions outside this 390×844 iPhone prototype; can follow the same pixel dropdowns later if wanted.</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="notes-grid">
+    <div class="note-card">
+      <h3>Real menus found (inventory)</h3>
+      <ul>
+        <li><b>Sort &amp; filter Menus:</b> AlbumSort (Recently Added, Release Year, Name, Artist, Most Played, Recently Played, Genre, Starred, Rating), SongSort (Title, Artist, Recently Added, Release Date — last two only with server metadata), ArtistSort (Name, Album Count, Starred, Rating), playlist-detail sort (Playlist Order + Title, Artist, Recently Added, Release Date), Playlist kinds (Mood Playlists, Lo-Bit Wrapped, Best Of Artists, My Playlists), library folder scope (<code>MusicFolderScopePicker</code>), lyrics language.</li>
+        <li><b>“…” / picker Menus:</b> album more (Instant Mix, Theme colour, Reset to cover colour), player more (Go to Album, Go to Artist, Add to Playlist..., Share, Copy Public Link, Instant Mix, Smart Shuffle / Exit Smart Shuffle; first group hidden on live streams), Home gear (New Playlist, Settings), settings option pickers.</li>
+        <li><b>Song context menu:</b> Play, Play Next, Add to Queue, Instant Mix · Share, Copy Public Link (online) · Add to Playlist... · Download / Remove Download* · Remove from Playlist* · Add to Favorites / Remove from Favorites (disabled offline) — optional rows depend on the surface.</li>
+        <li><b>Collection context menu (albums / playlists):</b> Play, Shuffle, Play Next, Add to Queue (pre-loaded tracks) · Instant Mix (albums) · Pin to Home / Unpin from Home · Add/Remove Favorites (albums) · Edit Playlist · Delete Playlist*.</li>
+        <li><b>Queue row context menu:</b> Play, Play Next, Add to Queue · Share / Copy Public Link · Add to Playlist... · Add/Remove Favorites · Remove from Queue*.</li>
+        <li><b>Other context menus:</b> external release providers (<code>ExternalProvidersSettingsView</code>, <code>OnboardingExternalProvidersStepView</code>), macOS sidebar (<code>RootViewMacOS</code>).</li>
+        <li><b>Confirmation dialogs:</b> Track options (Play, Play Next, Remove from Queue*, Cancel); Delete playlist (Delete Playlist Only / Delete Playlist &amp; Downloads, or Delete, + Cancel); Cover Art / Add Cover Art (Choose from Library, Take a Photo, Browse Files, Remove Image*, Cancel); Bulk download “Download N tracks?” (Continue, Cancel); Delete “name”? in edit playlist / external provider (Delete*, Cancel).</li>
+        <li><b>Alerts:</b> Remove downloaded album? / Remove downloaded playlist? (Remove*, Cancel); Pin Limit Reached (OK); Remove N Songs? (Remove*, Cancel); Clear search history? (Clear*, Cancel); Discard Changes? (Discard*, Keep Editing); Forget ListenBrainz Account? (Forget*, Cancel); Forget Scrobbling Credentials? (Forget*, Cancel); Disconnect AudioMuse? (Disconnect*, Cancel); Disconnect from ListenBrainz? (Disconnect*, Cancel); Already in Playlist (Cancel, Add Anyway). <code>*</code> = destructive.</li>
+      </ul>
+    </div>
+
+    <div class="note-card">
+      <h3>Open / close motion</h3>
+      <ul>
+        <li><b>Toolbar dropdown:</b> 140&nbsp;ms, <code>steps(4, end)</code> — opacity 0→1 and <code>translateY(-6px)</code>→0 from the top-right anchor; closes in reverse; <code>visibility</code> is delayed until the end so closed panels leave the tab order and cannot be tapped.</li>
+        <li><b>Context menu:</b> dim fades in 160&nbsp;ms; lifted row scales 0.94→1.03 with a hard 5&nbsp;px drop shadow (160&nbsp;ms); menu drops in 140&nbsp;ms. Reverse on outside tap, item tap or Esc.</li>
+        <li><b>Action sheet:</b> backdrop fades and the box slides up 26&nbsp;px in 180&nbsp;ms; centered alert scales 0.94→1 in 160&nbsp;ms; full sheet slides 14&nbsp;px in 180&nbsp;ms. Closing reverses.</li>
+        <li><b>Behaviour:</b> toolbar button toggles its menu; picking a menu option closes it (the Playlists filter menu stays open while ticking, matching <code>.menuActionDismissBehavior(.disabled)</code>); tapping outside closes menus/dialogs; destructive actions close the dialog and show a pixel toast.</li>
+        <li><b>Reduce motion:</b> the toolbar “Reduce motion” checkbox (mirroring the app’s Reduce Motion setting, prototype 06) adds <code>body.still</code> which removes every transition/animation and toggles overlays instantly. In SwiftUI gate the same durations with <code>@Environment(\.accessibilityReduceMotion)</code> / <code>.animation(reduceMotion ? nil : …, value:)</code>.</li>
+        <li><b>Left out:</b> the full Create/Edit Playlist tracklist and cover carousel details are prototyped in 08 (only the focused text fields + Add Cover Art flow are repeated here); the macOS-only menus and system permission prompts are not recreated.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- palette (style C UI)
+const SWATCHES = ["#080b20", "#1a2463", "#3348b8", "#3fd9ff", "#ff5ac0", "#e6fbff", "#f0c4ad", "#b9788a"];
+
+// ---------------------------------------------------------------- Anna, 95x127 (original character, data injected later)
+const ANNA_PAL = ["080d22", "15204b", "471b39", "1c2f72", "5f2d6d", "9a2739", "244483", "334a53", "2a559b", "a23a85", "5c627c", "626a4d", "3470a8", "d4499d", "46914a", "f85969", "ac7071", "538dc6", "279dc5", "65a04d", "ba998f", "a2b344", "53cd47", "e3aca4", "5bd2e3", "89e041", "bddd3a", "b3d4d2", "bcec7b", "f1ee3d", "fdeadd", "fcf679"];
+const ANNA_CHARS = "0123456789abcdefghijklmnopqrstuv";
+const ANNA = [
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000100000000000000000000000000000000000000000000000000000002200000000000000000000",
+  "00000000000001100100100000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000100000100001100000200000000000000000000000000000000000000000000000000000000000000000",
+  "00000000010000000100000010000200000000017emmmmme77000000000000000000000000000000000000000000000",
+  "0000000070000110000011000000000000001lsmmmmmmmmmmmmmmme7700000000000000000000000000000000000000",
+  "0000000100010000010000100000000000jpsmememmmeemmmeeeemmmmm7000000000000000000000000000000000000",
+  "00000010000000000000000000010000jspmmmmmmmeemeeeeeemmmmmmmme70000000000000000000000000000000000",
+  "0000000001000000000000000000007smmmmmmmmmmmmeeemmmmmmmmmmmmmme000000000000000000000000000000000",
+  "00000600700000000000000001000lsmmmmmeeeeeemmmmmmmmmemmmmmmmmmmm10000000000000000000000000000000",
+  "0000000000000000000000000001spmmmmmeemmmmmmmmmmmmmmmmmmmmmmmmmms7000000000000000000000000000000",
+  "00001001000000000000000000esmmmmmjemmmmeemmmmmmmmmmmmmmmmmmmmmmms100000000000000000000000000000",
+  "0000100100000000000000000ssmmmmmemmmmmemmmmmmmmeeemmmmmemmmmemmmms10000000000000000000000000000",
+  "0000000000000000000000007ssmmmmemmmmmemmmmmmmmmmeeemmmmmemmmmmmmmps0000000000000000000000000000",
+  "000000000000000000000007ssmmmmmmmmmmmmmmmmmmmmmmmmemmmmmmmmmmmmmmmss000000000002000000000000000",
+  "00016111000000000000000ssmmmmmmmmmmmmmmmmmmmmmmmmmmemmmmmsmmmmmmsmss700000000004000000000000000",
+  "0000000000000000000000sssmmsmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmsmssss00000000009200000000000000",
+  "000000000000000000000ssssssmmmmmmmmmmmmmmmmmmmmmmmmmemmmmmsmmmmpssssss0000000000000000001000101",
+  "00001000000000000000bsssssppmsmmmmmmmmmmmmmmmmmmmmmmmepmmpsjmpmsspsmss0000000000000001011110000",
+  "00001001000000000007ssspsmsmsssspmeppmmmmmmmmmemmmmsmesmmsssmmpppssmmse000000000000000000000010",
+  "0000000000000000000sspmppsmssssppmmmsmmmmmsmmmemmpmmsmmsssssmmpmmsmpmps000000000000000101101001",
+  "000003001000000000jsmsmsmsmspsssmjppssssssmmsm7emmspspjssssssmmsmmmmmms700000001001001001010010",
+  "000000000100000001smmmmmmmsmmsmpmmpsssssssmmsmbemmspssmpsmmssjmmmmmmmmmj00000000010111111111111",
+  "00000010000000000smjmmmmppmmmppmemmspspmpsmmpmgemmmmmmmmsmmmsemmmmmmmmms11010010010111111111101",
+  "0000000100010000epmmmmmmmmmmmmmmemmpmmmmmmmmmenemmmmmmmepmmmpemmmmmmmmmp70010101101011111111111",
+  "0000000010001100smemmmmmmmmmmmmeemmmmmmmmmemmbngmmmmmmmmmmmmmmmmjmmmpppp71111011111111111111111",
+  "000000000100000apemmmmmmmmmmmmmemmmmmmmmmmemmgunemmmmmmmmmmmmpemjmmmppppp1111111111111111111111",
+  "000000000011000sm1mmmmmmmmmmmme7mmmmmmmmmmemmnunemmmpmmempmmmmempjppppppp1111111111111111111111",
+  "000002200000117p71ppmmmmpemmmpekmmpmmmpjpjmpjnuunmpemmmeeppmppeepepppppjp7111111111111111313313",
+  "00000000000000kp0jppmppppepmppbkpjppppmjpeppnuuunbpejppeepppppeepeppppppm7111111113113131131111",
+  "00000000000000se1sppmppppjpepjnkpeppppjppkpjnuuuunppbjpmeppppppeejppppppje131111111111311131111",
+  "00000000000001p01sppmpppejmepbnrpeppppepjjpbnuuuuujpjejpepppppp7ejepppppje131111131311331313333",
+  "00000000000007p07pppmpppejejpknrpeppppppkppnuuuuuunepkjjepppppp6eeeppppppj311313113113331333333",
+  "0000000100000je07pppjpppeeejpnurjeppp7pklpkuuuuukkkajjgeemppppp8oc7ppppppj131131133333333313333",
+  "0011000000100j717pmpjpppeegjknukjeppjbpupjnurjjeejuunpjbejppppp8io8ppppppp711113313333333333333",
+  "0000101101001j117pjpjpppeeb7ekuu7eppbpkulnreebruuuuuunjnbjppppp38iopppppppe33333333333333333333",
+  "1010111011111b117pjpjpppebnabeejgepjlnukknjuuuuuuuuuuunkneppppp38cieppppppp13333333333333333333",
+  "1011011010111b117pjpjpppeknknuuneepnkuunuuunngknnkkkguunneppppp37uubppppppp73333333333333333333",
+  "01011111111111111pjpjppp7nuunnnnnjnbuuruuuungu20000000guneppppp1unnupppppppj3333333333333333333",
+  "10110661111111111pjpjmpp7n2b000annuuuuuuuunnk002b2221000gjpppppannnubpqpqqqq7333333333333333333",
+  "10110111111111711pjjjjpp2n201k000nuuuuuuuuuukar2u2252r0nujpppppagnnulqqpqqlqj333333333333333333",
+  "111118611111111317j7qjqqe207rau220uuuuuuuuuunru252252r2uuqppqqq6cknulqqqqqqqq733333333333333333",
+  "111113211111111111e1qjeqe22aua5222uuuuuuuuuuuuu5f52fgnuuuqjqqqq8ohnulqqqqqq7qj33333333333334333",
+  "111111113113131133731qeqqbnguk5225uuuuuuuuuuuuuu5ffuuuuukqpqqqqchonujqqqqqqjbt33333333333333333",
+  "111111111311113313371jjeqenuuu5ffkuuuuuuuuuuuuuuk55bkuuulqpqqqjihonujqqqqqql7tb3333333333333333",
+  "111111113133133131373sjjeqlunuu55nuuuuuuuuuuuuuuuuuuuuuuqbqqqeocccubjqqqqqqt3jt3333333333333333",
+  "111131331313313331333qjejbluuuuuuuuuuuuuuuuuuuuuuuuuuuurteqqeoic6uujjqtqqttt77t7333333333333333",
+  "111311131313333333333tpjjj7auuuuuuuuuuuuuuuuuuuuuuuuuuulleqeoiikuubjjtttqvqtb3vb333333333333333",
+  "113131333333333333337qqjeeenuuuuuuuuuuuuuuuuuuuuuuuuuuujnbcoi8lnubejjtttltttt3bl333333333333333",
+  "33131113333333333333bqqjeeeguuuuuuukuuuuuuuuuuuuuuuuuuanncoi6ltgbeejjtttlqtqt37l333333333333333",
+  "33333333333333333333tqtleeeguuuuuunguuuuuuuuuuuuuuuuururriicltqejjeljttvlqtlt33l333333333333333",
+  "33333333333333333337tltqeee2uuuuuuuguuuuuuuuuuuuuuuurrrrr8jlttteejjljttvlqtlq33l333333333333333",
+  "3333333333333333333ltlttjjebuuuuuuuukuuuuuuuuuuuurrrrrrrkllttqteeljljvtvlltlq33l333333333333333",
+  "3333333333333433333vtqttjjjeuuuuuuuuuuuuuuuuuuuuuorrornnnqtttqtjelllltttlltbl337333333333333333",
+  "3333333333333333337vbvttjljebuuuuuuuuuuuuuuuuuuuuuunnnunnttttttjjltlqqttqltbb3b3333333333333333",
+  "333333333333333443bt7uttjlljeuuuuuuuuuuuuuuuuuuuuuuuuuungtvvtttjlltlqqttqqtb3373333333333333333",
+  "333333333333333363bq3uttlllljbuuuuuunnnnnnknuuuuuuuuuungbtvuqtejlltlqqtqlqtb3733333333333333333",
+  "333333333333333333vl3vtvtqlleebuuuuuunnnnnnuuuuuuuuuunkkkvvvqtellqllqqtqblt33333333333333333333",
+  "333333333333333333tb3vtvtqlleeebuuuuuunnnuuuuuuuuuuuugkntvttqtjjltlbqqtq7lt33333333333333333333",
+  "333333333386668833t73vlvtqlljeeebuuuuuunnnuuuuuuuuuugknnttttltjjltlbqtql3q733333333333333333333",
+  "333333336333633333t73tqttqllljeee2uuuuuuuuuuuuuuuunggnnkttttjlljlllbqtq73t333333333343333333333",
+  "333333383363333633l73lltttlljjjeeebuuuuuuuuuuuuuugggnnnbtttltbllll7qqqb3773333333334d4333333333",
+  "333333836333333333373blqttll7ljjjeebuuuuuuuuuuungggnnnnlttt7qjlllb3qql3373333333333343333333333",
+  "3333363633333333333b33tbttlj3lj7jjjeeuuuuuuuuubgggnnnnntttt7ljlll37ll33333333333333333333333333",
+  "3333363633333333333733q7tttj3bl3ljejejkuuuuugggggnnnnnqtttbb71lj33lb333333333333333333333333333",
+  "333338333333333333337377lttb33j37l7jeejbgg5gggggnnnnnuqttlnl1b733b73333333333333333333333333333",
+  "33333863333333333333833j3ttj337b3bj3jbe075gggggnnnnnuutttnb011116333333333333333333333333333333",
+  "33336cc6333333333366c3363btt3333337731610bgggnnnnnnuulttnuk011133633333333333333333333333333333",
+  "33333833333333333333833333lt7333333163111bkgnnnnnnuuuttkukng11161613333333333333333333333333333",
+  "333338333333333333833333333tl3333316011112nnnnnnnuuuqtuuuunn01833313333333333333333333333333333",
+  "3333333333333333333833333333b7333881111112nnnnnnuuukquuuuuuk78833133333333333333333333333333331",
+  "33333363333333333633333333333333c811111112nnnnnuuuuuuuuuuua886833381333333333333333333333333313",
+  "3333333336633338336333333333333cc111111114uuuuuuuuuuuuuuu68hc8831381333333333333333333333311111",
+  "3333333383368633363333333333331h81111110bguuuuuuuuuuuuu78hcc88833330111133333333333333331331111",
+  "3333333333838368333333333333300o1111110ggguuuuuuuuuuuukooc8888833311333880133333333333333113113",
+  "33333333333333333333333333318618111110gnnkuuuuuuuuuuuu3cc88888831113333336813333333331313131311",
+  "3333333333333333333331181163331811110knnnnuuuuuuuuuuuu1838c888831166333333331101333311131111111",
+  "333333333333333333318hc13166630h1111gnnnnnuuuuuunuuuuu68c8c888610888866833000668301313111111111",
+  "333333333333333331ch88310c88830h6111knnnuuuuuuunnuuuuu88c8cc8801c88888c330118333388111111111101",
+  "33333333333333331h88h3308888130h811bnnnnuuuuuuunuuuuua868838810cd8888h3301h88883333881111111111",
+  "3333333333333331h88hc300iiio3113810nukknuuuuuunnuunkk2838888013ic8dac33016888888863338111011010",
+  "33333333333333168hhh3113c133101181gnuuuunuuuungnuuuuu18688301013chc833010h8hhc88888631600110000",
+  "33333394333333h3h88830131011111131nnuuuunuuunnuuuuuuu18683011113333h3011c888chhc883663680111000",
+  "33333344333331c3866130107771111117nnnuuuuuuuuuuuunnnn1630111107711333010888888hh6c8883366100000",
+  "3333333333333h816c830110aa7003331nuuuuuuuuuuuuuuuuuu13301111117aa7130111888888c6hh8888338000000",
+  "3333333333331c6h8881111101003i810nuuuuuuuuuuuuuuuuuu3i3311311aaa7710111h3366386hhh8888338300000",
+  "333333333333h6688881111cc136c331kuuuuuuuuuuuuuuuuuu133i3111111aa7a01111838c33638ch8888633800000",
+  "131333333331c688388310h133i33331nuuuuuuuuuuuuuuuuu13333o301ch11a711111388888ch688hc888833800000",
+  "1113313333378386a7860113i3333312nuuuuuuuuuuuuuuuu033333383088chc111111868888888888h888833600000",
+  "31333333331c388371630d3i3333331kuuuuuuuuuuuuuuuuk33333333831888chc111c6886688881888888833330000",
+  "13133133333c338818601dc33333331nuuuuuuuuuuuuuuuu333333333383088c3c111c8867h188838888888333c0000",
+  "11111331331h338881301d333333311uuuuuuuuuuuuuuuu133333333336331888c111368777a888c3888888333c0000",
+  "11111113111833363603393c333333kuuuuuuuuuuuuuuu1333333333333i33388c01108816aa88883888883333c0000",
+  "1111111111163313100c323i333331nuuuuuuuuuuuuuu1333333333333i36d188c11106337718888c688883113c0000",
+  "111111111116313010c8323i333331nuuuuuuuuuuuuu1333333333338639d1688811111686688888838883133160000",
+  "1111011111163101118310di333331uuuuuuuunnuuu033333333333i63d233688801110668888888883881133110000",
+  "00101001111333011611119333333buuuuuuunnuuu73333333333i33990368838801111166688888888c31111360000",
+  "0010011111c311110111314333333auuuuuuukuuu1333333333i8349003188668c110110013666888h8886633380000",
+  "0000010000c3301106633314c3333buuuuuunuuu7333333336c36d001113388861110101100036666c8883333380000",
+  "00000000006330108633331d833334uuuuunuuu333333333i33d21111663036130010101111103666c8883333380000",
+  "000000000033110831333312383331uuuuuuuu73333333i33920113166663033171001011111106666c883311060000",
+  "0000000000011133333333314i3331uuuukuun333333i63940113333636663017aa000110111113668c883199410000",
+  "000000000001108313366331933331uuunnuu333338839911133333339666311aaa0001011111106688883333310000",
+  "0000000000811c663336833303c331nunkuu13336i39d0113333333333666631aaa7000011111101688883633360000",
+  "000000000081083133333333193333nungu0333c6491113333333883366666311a77000111111110383881333360000",
+  "000000000181c13333333333313c334nnng336i39011333333338833386666130777000111111112016830333110000",
+  "000000000611cc13333333333143331ggk13i3420133333333333333366661333171100111111141110361110100000",
+  "000000000c108863333333333304i30gg03i34011333333333333333333386333011100111111113333111111110000",
+  "00000000081066c13333333333123c1g03c320133333333333333333838683333111110011111213333c11111110000",
+  "000000003310368833333333333148101i4011333333333333333366c88863333111110011111043333o33311130000",
+  "000000006110333333333333333101c0840113333333333333331c38888633333101111011117193333i33311110000",
+  "0000000031103331111333333333126020113333333333333333c68888633333313011110177a7d1333833311110000",
+  "000000033110333311111133313310460113333333333333333336886333333331331111117aaa243333i1311111000",
+  "000000081110333111111111331111210111111333333333333c66333333333331333010117aaa193333c3631113000",
+  "000000061101033111111111113111021111333333111111111333333333313313333333011aaa7d3333i3331113000",
+  "0000000311110633111111111111110411111111111111111111333333331436131333330117a104133336331113000",
+  "0000006111111133101111111111110411111111111111111131333333314360311133600110111144333i331111000",
+  "0000003111111033311111111111100401111111111111111113333333311331311333600011111112933i331111300",
+  "00000031101111063111111111111112011101111111111111333333333336031131360000111111112138331111300",
+];
+
+function drawAnnaMini(ctx, { blink = false } = {}) {
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  if (!ANNA.length) return;
+  const m = ANNA.map((r) => [...r]);
+  if (blink) {
+    // happy closed eyes: clear both eye boxes with skin, then draw the "^ ^" lids
+    for (let y = 47; y <= 52; y++) for (let x = 26; x <= 33; x++) m[y][x] = "u";
+    for (let y = 46; y <= 52; y++) for (let x = 45; x <= 56; x++) m[y][x] = "u";
+    for (let x = 28; x <= 31; x++) m[49][x] = "0";
+    m[50][27] = "0"; m[50][32] = "0";
+    m[51][26] = "0"; m[51][33] = "0";
+    for (let x = 48; x <= 53; x++) m[48][x] = "0";
+    m[49][46] = "0"; m[49][47] = "0"; m[49][54] = "0"; m[49][55] = "0";
+    m[50][45] = "0"; m[50][56] = "0";
+  }
+  // 40x40 crop of the sheet: x 22..61, y 38..77, one cell per canvas pixel
+  const OX = 22, OY = 38;
+  for (let y = 0; y < 40; y++) {
+    const row = m[OY + y]; if (!row) continue;
+    for (let xx = 0; xx < 40; xx++) {
+      const ch = row[OX + xx]; if (ch === undefined) continue;
+      const idx = ANNA_CHARS.indexOf(ch);
+      const hex = idx >= 0 && ANNA_PAL[idx] ? "#" + ANNA_PAL[idx] : null;
+      if (!hex) continue;
+      ctx.fillStyle = hex; ctx.fillRect(xx, y, 1, 1);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- generated covers (original art from code)
+const COVER_COLORS = {
+  navy: "#0b1240", indigo: "#3b2fc4", purple: "#7b3fe4", magenta: "#ff3fb4",
+  cyan: "#35e6ff", teal: "#1fd6b0", orange: "#ff8a3d", yellow: "#ffd84a", lime: "#b8f24b"
+};
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeCover(seed) {
+  const rnd = mulberry32(seed);
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 64;
+  const ctx = cv.getContext("2d");
+  const C = COVER_COLORS;
+  const motif = Math.floor(rnd() * 6);
+
+  if (motif === 0) {
+    // (a) sunset gradient, sun disc, skyline blocks with lit windows
+    const sky = ctx.createLinearGradient(0, 0, 0, 46);
+    sky.addColorStop(0, C.navy);
+    sky.addColorStop(0.55, pick([C.purple, C.indigo, C.magenta]));
+    sky.addColorStop(1, pick([C.orange, C.magenta, C.yellow]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 64, 64);
+    const sunX = 16 + Math.floor(rnd() * 32), sunY = 15 + Math.floor(rnd() * 13), sunR = 8 + Math.floor(rnd() * 6);
+    ctx.fillStyle = pick([C.yellow, C.orange, C.cyan, C.lime]);
+    ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2); ctx.fill();
+    const winCols = [C.yellow, C.cyan, C.orange, C.magenta, C.lime, C.teal];
+    let bx = -Math.floor(rnd() * 5);
+    while (bx < 64) {
+      const bw = 6 + Math.floor(rnd() * 7), bh = 10 + Math.floor(rnd() * 28), by = 64 - bh;
+      ctx.fillStyle = pick(["#070a22", C.navy, "#0e1340"]);
+      ctx.fillRect(bx, by, bw, bh);
+      for (let wy = by + 3; wy < 60; wy += 6) for (let wx = bx + 2; wx < bx + bw - 2; wx += 4) if (rnd() < 0.5) { ctx.fillStyle = pick(winCols); ctx.fillRect(wx, wy, 2, 2); }
+      if (rnd() < 0.35) { ctx.fillStyle = "#070a22"; ctx.fillRect(bx + Math.floor(bw / 2), by - 5, 2, 5); }
+      bx += bw + (rnd() < 0.35 ? 1 : 0);
+    }
+  } else if (motif === 1) {
+    // (b) concentric rings around a planet with an orbit ellipse
+    ctx.fillStyle = pick([C.navy, "#0a0f38", "#120a3a"]);
+    ctx.fillRect(0, 0, 64, 64);
+    const cx = 32 + Math.floor((rnd() - 0.5) * 10), cy = 32 + Math.floor((rnd() - 0.5) * 10);
+    const ringCols = [C.cyan, C.magenta, C.yellow, C.purple, C.teal, C.orange, C.lime, C.indigo];
+    let r = 30;
+    while (r > 7) {
+      ctx.strokeStyle = pick(ringCols);
+      ctx.lineWidth = 2 + Math.floor(rnd() * 2);
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      r -= 4 + Math.floor(rnd() * 3);
+    }
+    const pr = 9 + Math.floor(rnd() * 4);
+    ctx.fillStyle = pick([C.orange, C.magenta, C.cyan, C.teal, C.yellow, C.lime]);
+    ctx.beginPath(); ctx.arc(cx, cy, pr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pick([C.navy, C.indigo, C.purple]);
+    ctx.beginPath(); ctx.arc(cx - 3, cy + 2, Math.max(2, pr - 6), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pick([C.magenta, C.yellow, C.cyan, C.orange]);
+    ctx.beginPath(); ctx.arc(cx - 4, cy - 4, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pick([C.cyan, C.yellow, C.magenta, C.lime]);
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 29, 9 + Math.floor(rnd() * 6), -0.45 + rnd() * 0.9, 0, Math.PI * 2); ctx.stroke();
+  } else if (motif === 2) {
+    // (c) diagonal neon stripes
+    const bg = pick([C.navy, "#0a0e36", "#160a3a"]);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 64, 64);
+    ctx.save();
+    ctx.translate(32, 32);
+    ctx.rotate((rnd() < 0.5 ? 1 : -1) * Math.PI / 4);
+    const neon = [C.magenta, C.cyan, C.yellow, C.lime, C.orange, C.teal, C.purple, C.indigo];
+    let pos = -60 - Math.floor(rnd() * 8);
+    while (pos < 60) {
+      const w = 3 + Math.floor(rnd() * 5);
+      ctx.fillStyle = pick(neon);
+      ctx.fillRect(pos, -64, w, 128);
+      pos += w + 3 + Math.floor(rnd() * 5);
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(-50 + Math.floor(rnd() * 80), -64, 3, 128);
+    ctx.restore();
+  } else if (motif === 3) {
+    // (d) starfield with a large crescent moon
+    const sky = ctx.createLinearGradient(0, 0, 0, 64);
+    sky.addColorStop(0, pick(["#050726", C.navy, "#0a0c38"]));
+    sky.addColorStop(1, pick([C.indigo, C.purple, "#1a1f6a"]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 64, 64);
+    const starCols = [C.cyan, "#e6fbff", C.yellow, C.lime, C.magenta];
+    for (let i = 0; i < 42; i++) {
+      ctx.fillStyle = pick(starCols);
+      const big = rnd() < 0.18, sx = Math.floor(rnd() * 62), sy = Math.floor(rnd() * 62);
+      ctx.fillRect(sx, sy, big ? 2 : 1, big ? 2 : 1);
+    }
+    const mx = 26 + Math.floor(rnd() * 10), my = 24 + Math.floor(rnd() * 8), mr = 17 + Math.floor(rnd() * 5);
+    const moon = document.createElement("canvas"); moon.width = moon.height = 64;
+    const mctx = moon.getContext("2d");
+    mctx.fillStyle = pick([C.yellow, "#ffe6a3", C.cyan, C.lime, C.orange]);
+    mctx.beginPath(); mctx.arc(mx, my, mr, 0, Math.PI * 2); mctx.fill();
+    mctx.globalCompositeOperation = "destination-out";
+    mctx.beginPath(); mctx.arc(mx + 7 + Math.floor(rnd() * 5), my - 4 + Math.floor(rnd() * 7), mr * 0.88, 0, Math.PI * 2); mctx.fill();
+    ctx.drawImage(moon, 0, 0);
+    const qx = 44 + Math.floor(rnd() * 10), qy = 10 + Math.floor(rnd() * 10);
+    ctx.fillStyle = pick([C.cyan, "#e6fbff", C.yellow]);
+    ctx.fillRect(qx, qy - 4, 2, 10); ctx.fillRect(qx - 4, qy, 10, 2);
+  } else if (motif === 4) {
+    // (e) perspective grid floor converging to the horizon under a gradient sky
+    const hz = 24 + Math.floor(rnd() * 10);
+    const sky = ctx.createLinearGradient(0, 0, 0, hz);
+    sky.addColorStop(0, pick([C.navy, "#090d36"]));
+    sky.addColorStop(0.55, pick([C.indigo, C.purple, C.magenta]));
+    sky.addColorStop(1, pick([C.orange, C.magenta, C.yellow, C.teal]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 64, hz);
+    const vpx = 20 + Math.floor(rnd() * 24);
+    ctx.fillStyle = pick([C.yellow, C.orange, C.cyan, C.magenta]);
+    ctx.beginPath(); ctx.arc(vpx, hz - 3, 6 + Math.floor(rnd() * 5), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pick(["#070a24", C.navy, "#0c1038"]);
+    ctx.fillRect(0, hz, 64, 64 - hz);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, hz, 64, 64 - hz); ctx.clip();
+    ctx.strokeStyle = pick([C.cyan, C.magenta, C.teal, C.lime, C.yellow, C.purple]);
+    ctx.lineWidth = 2;
+    for (let k = -9; k <= 9; k++) { ctx.beginPath(); ctx.moveTo(vpx, hz); ctx.lineTo(vpx + k * 13, 70); ctx.stroke(); }
+    ctx.strokeStyle = pick([C.cyan, C.magenta, C.lime, C.yellow, C.teal]);
+    for (let i = 1; i <= 6; i++) { const yy = hz + Math.round((64 - hz) * (i * i) / 36); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(64, yy); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = pick([C.cyan, C.magenta, C.yellow, C.lime]);
+    ctx.fillRect(0, hz - 1, 64, 2);
+  } else {
+    // (f) big geometric shape (triangle or diamond) with a halo
+    ctx.fillStyle = pick([C.navy, "#0a0d34", "#150a3c"]);
+    ctx.fillRect(0, 0, 64, 64);
+    const cx = 32, cy = 32;
+    const haloCol = pick([C.cyan, C.magenta, C.yellow, C.purple, C.teal, C.lime]);
+    const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, 30);
+    glow.addColorStop(0, haloCol); glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.55; ctx.fillStyle = glow; ctx.fillRect(0, 0, 64, 64); ctx.globalAlpha = 1;
+    ctx.strokeStyle = haloCol; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, 25, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, 29, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + rnd() * 0.2;
+      ctx.strokeStyle = haloCol; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 22, cy + Math.sin(a) * 22); ctx.lineTo(cx + Math.cos(a) * 27, cy + Math.sin(a) * 27); ctx.stroke();
+    }
+    const kind = rnd() < 0.5 ? "triangle" : "diamond";
+    const s = 17 + Math.floor(rnd() * 5);
+    const shapeCol = pick([C.magenta, C.cyan, C.orange, C.yellow, C.lime, C.teal]);
+    const innerCol = pick([C.navy, C.indigo, C.purple]);
+    const path = (scale) => {
+      ctx.beginPath();
+      if (kind === "triangle") { ctx.moveTo(cx, cy - s * scale); ctx.lineTo(cx + s * scale, cy + s * 0.82 * scale); ctx.lineTo(cx - s * scale, cy + s * 0.82 * scale); }
+      else { ctx.moveTo(cx, cy - s * scale); ctx.lineTo(cx + s * 0.78 * scale, cy); ctx.lineTo(cx, cy + s * scale); ctx.lineTo(cx - s * 0.78 * scale, cy); }
+      ctx.closePath();
+    };
+    ctx.fillStyle = shapeCol; path(1); ctx.fill();
+    ctx.strokeStyle = pick([C.cyan, C.yellow, "#e6fbff"]); ctx.lineWidth = 2; path(1); ctx.stroke();
+    ctx.fillStyle = innerCol; path(0.5); ctx.fill();
+    ctx.fillStyle = pick([C.cyan, C.yellow, C.magenta]); ctx.fillRect(cx - 1, cy - 2, 3, 3);
+  }
+  return cv;
+}
+
+// ---------------------------------------------------------------- pixelation (48x48, 8 colours + Bayer dither)
+const BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+function pixelateInto(canvas, source) {
+  const n = 48; canvas.width = canvas.height = n;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  const sw = source.width, sh = source.height, side = Math.min(sw, sh);
+  ctx.drawImage(source, (sw - side) / 2, (sh - side) / 2, side, side, 0, 0, n, n);
+  const img = ctx.getImageData(0, 0, n, n), d = img.data, pal = SWATCHES.map(hexToRgb);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4, t = BAYER4[y % 4][x % 4] / 16 - 0.5;
+    const r = d[i] + t * 56, g = d[i + 1] + t * 56, b = d[i + 2] + t * 56;
+    let best = 0, bd = Infinity; pal.forEach((p, k) => { const dd = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2; if (dd < bd) { bd = dd; best = k; } });
+    [d[i], d[i + 1], d[i + 2]] = pal[best]; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// ---------------------------------------------------------------- icons (16x16, original)
+function grid() { return Array.from({ length: 16 }, () => Array(16).fill(0)); }
+function fromRows(rows) { const full = rows.concat(Array(Math.max(0, 16 - rows.length)).fill("")).slice(0, 16); return full.map((r) => [...r.padEnd(16, ".").slice(0, 16)].map((c) => (c === "x" ? 1 : 0))); }
+function mirrorX(g) { return g.map((r) => r.slice().reverse()); }
+function plot(g, x, y) { if (x >= 0 && x < 16 && y >= 0 && y < 16) g[y][x] = 1; }
+const ICONS = {};
+ICONS.play = (() => { const g = grid(); const w = [1, 3, 4, 6, 7, 9]; for (let i = 0; i < 6; i++) for (let x = 0; x < w[i]; x++) { plot(g, 4 + x, 2 + i); plot(g, 4 + x, 13 - i); } return g; })();
+ICONS.pause = (() => { const g = grid(); for (let y = 3; y <= 12; y++) for (const x of [4, 5, 6, 9, 10, 11]) plot(g, x, y); return g; })();
+ICONS.next = (() => { const g = grid(); const w = [2, 3, 5, 6, 8]; for (let i = 0; i < 5; i++) for (let x = 0; x < w[i]; x++) { plot(g, 3 + x, 3 + i); plot(g, 3 + x, 12 - i); } for (let y = 3; y <= 12; y++) { plot(g, 12, y); plot(g, 13, y); } return g; })();
+ICONS.prev = mirrorX(ICONS.next);
+ICONS.shuffle = fromRows(["", "...........x....", "...........xx...", "xxx.......xxxx..", "...x.....x.xx...", "....x...x..x....", ".....x.x........", "......x.........", ".....x.x........", "....x...x..x....", "...x.....x.xx...", "xxx.......xxxx..", "...........xx...", "...........x...."]);
+ICONS.repeat = (() => { const g = grid(); const half = []; for (let x = 1; x <= 11; x++) half.push([x, 3]); for (let y = 4; y <= 8; y++) half.push([1, y]); half.push([9, 1], [10, 2], [10, 4], [9, 5]); for (const [x, y] of half) { plot(g, x, y); plot(g, 15 - x, 15 - y); } return g; })();
+ICONS.heart = fromRows(["", "", "", "", "....xx...xx.....", "...xxxx.xxxx....", "...xxxxxxxxx....", "...xxxxxxxxx....", "....xxxxxxx.....", ".....xxxxx......", "......xxx.......", ".......x........"]);
+ICONS.chevronDown = (() => { const g = grid(); for (let i = 0; i < 6; i++) { plot(g, 2 + i, 5 + i); plot(g, 3 + i, 5 + i); plot(g, 13 - i, 5 + i); plot(g, 12 - i, 5 + i); } return g; })();
+ICONS.more = (() => { const g = grid(); for (const x0 of [2, 7, 12]) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) plot(g, x0 + dx, 7 + dy); return g; })();
+ICONS.queue = fromRows(["", "", "", "", "..xx.xxxxxxxxx..", "", "", "..xx.xxxxxxxxx..", "", "", "..xx.xxxxxxxxx..", "", "", "..........x.....", ".........xx....."]);
+ICONS.lyrics = fromRows(["", "", "..xxxxxxxxxxxx..", ".x............x.", ".x..xxxxxxxx..x.", ".x............x.", ".x..xxxxxx....x.", ".x............x.", "..xxxxxxxxxxxx..", "....x...........", "...x............"]);
+ICONS.speaker = fromRows(["", "", "", "", ".......x....x...", "......xx.....x..", "..xxxxxx..x...x.", "..xxxxxx...x..x.", "..xxxxxx...x..x.", "..xxxxxx..x...x.", "......xx.....x..", ".......x....x..."]);
+ICONS.output = fromRows(["", "", "..xxxxxxxxxxxx..", "..x..........x..", "..x..........x..", "..x..........x..", "..x..........x..", "..xxxxxxxxxxxx..", "", "......xxxx......", ".....xxxxxx.....", "....xxxxxxxx....", "...xxxxxxxxxx..."]);
+ICONS.signal = fromRows(["", "", "", "", "", "", "", "", "............xx..", "............xx..", ".........xx.xx..", ".........xx.xx..", "......xx.xx.xx..", "......xx.xx.xx..", "...xx.xx.xx.xx..", "...xx.xx.xx.xx.."]);
+ICONS.battery = fromRows(["", "", "", "", "", "xxxxxxxxxxxxx...", "x...........x...", "x.xxxxxxxx..xx..", "x.xxxxxxxx..xx..", "x.xxxxxxxx..xx..", "x...........x...", "xxxxxxxxxxxxx..."]);
+// prototype 03 additions
+ICONS.house = fromRows([
+  "................",
+  ".......xx.......",
+  "......xxxx......",
+  ".....xxxxxx.....",
+  "....xxxxxxxx....",
+  "...xxxxxxxxxx...",
+  "..xxxxxxxxxxxx..",
+  ".xxxxxxxxxxxxxx.",
+  "xxxxxxxxxxxxxxxx",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xx...xxxx...xx.",
+  ".xx...x..x...xx.",
+  ".xx...x..x...xx.",
+  ".xx...xxxx...xx.",
+  "................"
+]);
+ICONS.sparkles = fromRows([
+  ".....xx.........",
+  ".....xx.........",
+  "....xxxx........",
+  "....xxxx........",
+  "...xxxxxx.......",
+  "xxxxxxxxxxxx....",
+  "xxxxxxxxxxxx....",
+  "...xxxxxx.......",
+  "....xxxx........",
+  "....xxxx........",
+  ".....xx....xx...",
+  ".....xx...xxxx..",
+  "..........xxxx..",
+  "...........xx...",
+  "................",
+  "................"
+]);
+ICONS.search = fromRows([
+  "................",
+  "....xxxxxx......",
+  "...xx....xx.....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "..xx......xx....",
+  "...xx....xx.....",
+  "....xxxxxx......",
+  ".........xxx....",
+  "...........xx...",
+  "............xx..",
+  ".............xx.",
+  "................"
+]);
+ICONS.gear = (() => {
+  const g = grid();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const dx = x - 7.5, dy = y - 7.5, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    const tooth = Math.abs(Math.sin(4 * a)) < 0.65;
+    if ((r >= 2.9 && r <= 4.9) || (r > 4.9 && r <= 7.3 && tooth)) plot(g, x, y);
+  }
+  return g;
+})();
+ICONS.playlist = fromRows([
+  "................",
+  "................",
+  "................",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "............xx..",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "............xx..",
+  "............xx..",
+  ".xxxxxxxx...xx..",
+  "..........xxxx..",
+  "..........xxxx..",
+  "..........xxx...",
+  "................",
+  "................"
+]);
+ICONS.album = fromRows([
+  "................",
+  ".xxxxxxxxxx.....",
+  ".xx......xx.....",
+  ".xx......xx.....",
+  ".xx......xx.....",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xx..xx..xx.",
+  ".xx..xx..xx..xx.",
+  ".xx..xx..xx..xx.",
+  ".xx..xx..xx..xx.",
+  ".xxxxxxxxxx..xx.",
+  ".....xx......xx.",
+  ".....xx......xx.",
+  ".....xx......xx.",
+  ".....xxxxxxxxxx.",
+  "................"
+]);
+ICONS.mic = fromRows([
+  "................",
+  ".....xxxxxx.....",
+  "....xxxxxxxx....",
+  "....xxxxxxxx....",
+  "....xxxxxxxx....",
+  "....xxxxxxxx....",
+  "....xxxxxxxx....",
+  "..xx.xxxxxx.xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "...xx......xx...",
+  "....xxxxxxxx....",
+  ".......xx.......",
+  ".......xx.......",
+  "....xxxxxxxx....",
+  "................"
+]);
+ICONS.note = fromRows([
+  "................",
+  ".........xxxxxx.",
+  ".........xxxxxx.",
+  ".........xxxxx..",
+  ".........xx.xx..",
+  ".........xxxx...",
+  ".........xx.....",
+  ".........xx.....",
+  ".........xx.....",
+  ".........xx.....",
+  ".........xx.....",
+  ".....xxxxxx.....",
+  "....xxxxxx......",
+  "....xxxxxx......",
+  ".....xxxx.......",
+  "................"
+]);
+ICONS.star = fromRows([
+  "................",
+  ".......xx.......",
+  ".......xx.......",
+  "......xxxx......",
+  "......xxxx......",
+  "xxxxxxxxxxxxxxxx",
+  ".xxxxxxxxxxxxxx.",
+  "..xxxxxxxxxxxx..",
+  "...xxxxxxxxxx...",
+  "..xxxxxxxxxxxx..",
+  "..xxxxx..xxxxx..",
+  "..xxxx....xxxx..",
+  ".xxxx......xxxx.",
+  ".xx..........xx.",
+  "................",
+  "................"
+]);
+ICONS.download = fromRows([
+  "................",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  "....xxxxxxxx....",
+  ".....xxxxxx.....",
+  "......xxxx......",
+  ".......xx.......",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xxxxxxxxxxxxxx.",
+  "................",
+  "................"
+]);
+ICONS.downloadDone = fromRows([
+  "................",
+  "................",
+  "................",
+  ".............xx.",
+  "............xx..",
+  "...........xx...",
+  "..xx......xx....",
+  "...xx....xx.....",
+  "....xx..xx......",
+  ".xx..xxxx....xx.",
+  ".xx...xx.....xx.",
+  ".xx..........xx.",
+  ".xx..........xx.",
+  ".xxxxxxxxxxxxxx.",
+  "................",
+  "................"
+]);
+ICONS.pin = fromRows([
+  "................",
+  "................",
+  ".....xxxxxx.....",
+  "...xxxxxxxxxx...",
+  "..xxxxxxxxxxxx..",
+  "..xxxx....xxxx..",
+  "..xxxx....xxxx..",
+  "..xxxxxxxxxxxx..",
+  "...xxxxxxxxxx...",
+  "....xxxxxxxx....",
+  ".....xxxxxx.....",
+  "......xxxx......",
+  ".......xx.......",
+  ".......xx.......",
+  "................",
+  "................"
+]);
+ICONS.chevronRight = (() => { const g = grid(); for (let i = 0; i < 6; i++) { plot(g, 5 + i, 2 + i); plot(g, 5 + i, 3 + i); plot(g, 5 + i, 13 - i); plot(g, 5 + i, 12 - i); } return g; })();
+ICONS.chevronLeft = mirrorX(ICONS.chevronRight);
+ICONS.sort = fromRows([
+  "................",
+  "...xx...........",
+  "..xxxx..........",
+  ".xxxxxx.xxxxxxx.",
+  "...xx...........",
+  "...xx...........",
+  "...xx...........",
+  "...xx...xxxxxx..",
+  "................",
+  "...xx...........",
+  "...xx...........",
+  "...xx...xxxx....",
+  "...xx...........",
+  ".xxxxxx.........",
+  "..xxxx..........",
+  "...xx..........."
+]);
+ICONS.gridView = fromRows([
+  "................",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  "................",
+  "................",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  ".xxxxxx..xxxxxx.",
+  "................"
+]);
+ICONS.listView = fromRows([
+  "................",
+  "................",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xxxxxxxxxx.",
+  "................",
+  "................",
+  "................",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xxxxxxxxxx.",
+  "................",
+  "................",
+  "................",
+  ".xx..xxxxxxxxxx.",
+  ".xx..xxxxxxxxxx.",
+  "................",
+  "................"
+]);
+function iconSVG(g, size) {
+  let rects = "";
+  for (let y = 0; y < 16; y++) { let x = 0; while (x < 16) { if (!g[y][x]) { x++; continue; } let run = 1; while (x + run < 16 && g[y][x + run]) run++; rects += `<rect x="${x}" y="${y}" width="${run}" height="1"/>`; x += run; } }
+  return `<svg class="icon" viewBox="0 0 16 16" width="${size}" height="${size}" fill="currentColor" aria-hidden="true">${rects}</svg>`;
+}
+
+// prototype 08 additions
+function stroke(g, x0, y0, x1, y1) {
+  let dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx - dy;
+  for (;;) {
+    plot(g, x0, y0);
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 > -dy) { err -= dy; x0 += sx; }
+    if (e2 < dx) { err += dx; y0 += sy; }
+  }
+}
+ICONS.plus = (() => { const g = grid(); for (let y = 2; y <= 13; y++) { plot(g, 7, y); plot(g, 8, y); } for (let x = 2; x <= 13; x++) { plot(g, x, 7); plot(g, x, 8); } return g; })();
+ICONS.pencil = fromRows([
+  "................",
+  "............xx..",
+  "...........xxxx.",
+  "..........xxxxx.",
+  ".........xxxxx..",
+  "........xxxxx...",
+  ".......xxxxx....",
+  "......xxxxx.....",
+  ".....xxxxx......",
+  "....xxxxx.......",
+  "...xxxxx........",
+  "..xxxxx.........",
+  ".xxxxx..........",
+  ".xxxx...........",
+  "..xx............",
+  "................"
+]);
+ICONS.trash = fromRows([
+  "................",
+  "......xxxx......",
+  "....xxxxxxxx....",
+  "..xxxxxxxxxxxx..",
+  "...x........x...",
+  "...x........x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x........x...",
+  "....xxxxxxxx....",
+  "................",
+  "................"
+]);
+ICONS.check = fromRows([
+  "................",
+  "................",
+  "............xxx.",
+  "...........xxx..",
+  "..........xxx...",
+  ".........xxx....",
+  "........xxx.....",
+  ".......xxx......",
+  "..xx..xxx.......",
+  "..xxxxxx........",
+  "...xxxx.........",
+  "....xx..........",
+  "................",
+  "................",
+  "................",
+  "................"
+]);
+ICONS.listNumber = fromRows([
+  "................",
+  ".xx...xxxxxxxx..",
+  "..x.....xxxxxx..",
+  ".xx...xxxxxxxx..",
+  "................",
+  "................",
+  "xx....xxxxxxxx..",
+  ".x......xxxxxx..",
+  "xx....xxxxxxxx..",
+  "................",
+  "................",
+  ".xx...xxxxxxxx..",
+  "..x.....xxxxxx..",
+  ".xx...xxxxxxxx..",
+  "................",
+  "................"
+]);
+ICONS.textformat = fromRows([
+  "................",
+  "xxxxxxxxxxxxxxxx",
+  "xxxxxxxxxxxxxxxx",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  "......xxxx......",
+  ".....xxxxxx.....",
+  "................",
+  "................"
+]);
+ICONS.clock = (() => {
+  const g = grid();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 7.5, y - 7.5); if (d >= 5.3 && d <= 6.7) plot(g, x, y); }
+  for (let y = 4; y <= 8; y++) plot(g, 7, y);
+  for (let x = 7; x <= 10; x++) plot(g, x, 8);
+  return g;
+})();
+ICONS.calendar = fromRows([
+  "................",
+  "..xx........xx..",
+  "..xx........xx..",
+  "xxxxxxxxxxxxxxxx",
+  "xxxxxxxxxxxxxxxx",
+  "xx............xx",
+  "xx............xx",
+  "xx..xx..xx..xx..",
+  "xx..xx..xx..xx..",
+  "xx............xx",
+  "xx..xx..xx..xx..",
+  "xx..xx..xx..xx..",
+  "xx............xx",
+  "xxxxxxxxxxxxxxxx",
+  "................",
+  "................"
+]);
+function ringIcon(inner) {
+  const g = grid();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 7.5, y - 7.5); if (d >= 5.3 && d <= 6.7) plot(g, x, y); }
+  inner(g);
+  return g;
+}
+ICONS.minusCircle = ringIcon((g) => { for (let x = 4; x <= 11; x++) { plot(g, x, 7); plot(g, x, 8); } });
+ICONS.plusCircle = ringIcon((g) => { for (let y = 4; y <= 11; y++) { plot(g, 7, y); plot(g, 8, y); } for (let x = 4; x <= 11; x++) { plot(g, x, 7); plot(g, x, 8); } });
+ICONS.circleOff = ringIcon(() => {});
+ICONS.circleOn = ringIcon((g) => { stroke(g, 5, 8, 7, 10); stroke(g, 7, 10, 11, 5); stroke(g, 5, 9, 7, 11); stroke(g, 7, 11, 11, 6); });
+ICONS.checkboxOff = fromRows([
+  "................",
+  "................",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "................",
+  "................"
+]);
+ICONS.checkboxOn = fromRows([
+  "................",
+  "................",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "..xx........xx..",
+  "..xx.......xxx..",
+  "..xx......xxx...",
+  "..xx.....xxx....",
+  "..xx.xx.xxx.....",
+  "..xx.xxxxx......",
+  "..xx..xxx.......",
+  "..xx...x........",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "................",
+  "................"
+]);
+ICONS.playNext = fromRows([
+  "................",
+  "................",
+  "..xxxxxxxxxx....",
+  "................",
+  "............xx..",
+  "...........xxx..",
+  "..........xxxx..",
+  ".........xxxxx..",
+  "........xxxxxx..",
+  ".........xxxxx..",
+  "..........xxxx..",
+  "...........xxx..",
+  "............xx..",
+  "................",
+  "..xxxxxxxxxx....",
+  "................"
+]);
+ICONS.share = fromRows([
+  "................",
+  ".......xx.......",
+  "......xxxx......",
+  ".....xxxxxx.....",
+  "....xx.xx.xx....",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  "..xxxxxxxxxxxx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xx........xx..",
+  "..xxxxxxxxxxxx..",
+  "................",
+  "................"
+]);
+function downArrow(g) {
+  for (let y = 4; y <= 8; y++) { plot(g, 7, y); plot(g, 8, y); }
+  for (let i = 0; i <= 3; i++) for (let x = 7 - i; x <= 8 + i; x++) plot(g, x, 8 + i);
+}
+ICONS.downCircle = ringIcon(downArrow);
+ICONS.downCircleDotted = (() => {
+  const g = grid();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const d = Math.hypot(x - 7.5, y - 7.5), a = Math.atan2(y - 7.5, x - 7.5);
+    if (d >= 5.3 && d <= 6.7 && Math.floor(((a + Math.PI) / (Math.PI / 8))) % 2 === 0) plot(g, x, y);
+  }
+  downArrow(g);
+  return g;
+})();
+ICONS.photo = fromRows([
+  "................",
+  "................",
+  "..xxxxxxxxxxxx..",
+  "..x..........x..",
+  "..x...xx.....x..",
+  "..x..xxxx....x..",
+  "..x...xx.....x..",
+  "..x..........x..",
+  "..x....x.....x..",
+  "..x...xxx...xx..",
+  "..x..xxxxx.xxx..",
+  "..xxxxxxxxxxxx..",
+  "................",
+  "................",
+  "................",
+  "................"
+]);
+ICONS.camera = fromRows([
+  "................",
+  "................",
+  "......xxxx......",
+  ".....xxxxxx.....",
+  "..xxxxxxxxxxxx..",
+  "..x..........x..",
+  "..x...xxxx...x..",
+  "..x..xxxxxx..x..",
+  "..x..xxxxxx..x..",
+  "..x...xxxx...x..",
+  "..x..........x..",
+  "..xxxxxxxxxxxx..",
+  "................",
+  "................",
+  "................",
+  "................"
+]);
+ICONS.nosign = (() => {
+  const g = ringIcon(() => {});
+  for (let i = 0; i < 10; i++) { plot(g, 3 + i, 12 - i); plot(g, 4 + i, 12 - i); }
+  return g;
+})();
+ICONS.grip = (() => {
+  const g = grid();
+  for (let x = 3; x <= 12; x++) for (const y of [4, 5, 8, 9, 12, 13]) plot(g, x, y);
+  return g;
+})();
+ICONS.filter = (() => {
+  const g = ringIcon(() => {});
+  for (let x = 4; x <= 11; x++) plot(g, x, 5);
+  for (let x = 5; x <= 10; x++) plot(g, x, 8);
+  for (let x = 6; x <= 9; x++) plot(g, x, 11);
+  return g;
+})();
+ICONS.filterOn = (() => {
+  const g = grid();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 7.5, y - 7.5); if (d <= 6.8) plot(g, x, y); }
+  for (let x = 4; x <= 11; x++) g[5][x] = 0;
+  for (let x = 5; x <= 10; x++) g[8][x] = 0;
+  for (let x = 6; x <= 9; x++) g[11][x] = 0;
+  return g;
+})();
+ICONS.close = fromRows([
+  "................",
+  "................",
+  "..xx........xx..",
+  "..xxx......xxx..",
+  "...xxx....xxx...",
+  "....xxx..xxx....",
+  ".....xxxxxx.....",
+  "......xxxx......",
+  "......xxxx......",
+  ".....xxxxxx.....",
+  "....xxx..xxx....",
+  "...xxx....xxx...",
+  "..xxx......xxx..",
+  "..xx........xx..",
+  "................",
+  "................"
+]);
+
+// prototype 12 additions (16x16, original)
+ICONS.chartBar = fromRows([
+  "................",
+  "................",
+  "...........xx...",
+  "...........xx...",
+  "...........xx...",
+  "......xx...xx...",
+  "......xx...xx...",
+  "......xx...xx...",
+  ".xx...xx...xx...",
+  ".xx...xx...xx...",
+  ".xx...xx...xx...",
+  ".xx...xx...xx...",
+  ".xx...xx...xx...",
+  ".xxxxxxxxxxxxx..",
+  "................",
+  "................"
+]);
+ICONS.playCircle = ringIcon((g) => {
+  for (let y = 5; y <= 10; y++) { const d = Math.min(y - 5, 10 - y); for (let x = 7; x <= 7 + d; x++) plot(g, x, y); }
+});
+ICONS.tag = fromRows([
+  "................",
+  "................",
+  "..xxxxx.........",
+  "..xxxxxx........",
+  "..xx..xxx.......",
+  "..xx...xxx......",
+  "..xx....xxx.....",
+  "..xx.....xxx....",
+  "..xx......xx....",
+  "..xxxxxxxxxx....",
+  "...xxxxxxxx.....",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................"
+]);
+ICONS.starHalf = (() => {
+  const g = grid();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) if (ICONS.star[y][x]) plot(g, x, y);
+  for (let y = 0; y < 16; y++) for (let x = 8; x < 16; x++) {
+    if (!ICONS.star[y][x]) continue;
+    const edge = (y === 0 || !ICONS.star[y - 1][x]) || (y === 15 || !ICONS.star[y + 1][x]) || (x === 15 || !ICONS.star[y][x + 1]) || (x === 0 || !ICONS.star[y][x - 1]);
+    if (edge) plot(g, x, y);
+  }
+  return g;
+})();
+ICONS.link = fromRows([
+  "................",
+  "................",
+  "........xxxxx...",
+  ".......xx...xx..",
+  "......xx.....xx.",
+  ".....xx...xxxx..",
+  "....xx...xx.....",
+  "...xxxx...xx....",
+  "..xx..xxxxx.....",
+  ".xx.....xx......",
+  "..xx...xx.......",
+  "...xxxxx........",
+  "................",
+  "................",
+  "................",
+  "................"
+]);
+ICONS.starSlash = (() => {
+  const g = ICONS.star.map((r) => r.slice());
+  for (let i = 0; i < 12; i++) {
+    const x = 2 + i, y = 13 - i;
+    for (let k = -1; k <= 1; k++) {
+      if (g[y + k]) { g[y + k][x] = 0; if (g[y + k][x + 1] !== undefined) g[y + k][x + 1] = 0; }
+    }
+  }
+  for (let i = 0; i < 12; i++) { plot(g, 2 + i, 13 - i); plot(g, 3 + i, 13 - i); }
+  return g;
+})();
+ICONS.palette = fromRows([
+  "................",
+  "................",
+  "....xxxxxxxx....",
+  "..xxxxxxxxxxxx..",
+  ".xxxxxxxxxxxxxx.",
+  ".xxxx..xxxx..xx.",
+  ".xxx....xxx...x.",
+  ".xxxxxxxxxxxxxx.",
+  ".xxxx..xxxxxxxx.",
+  ".xxx....xxxxxxx.",
+  "..xxxxxxxxxxx...",
+  "...xxxxxx..xx...",
+  "....xxxxx.xxx...",
+  ".....xxxxxxx....",
+  "......xxxxx.....",
+  "................"
+]);
+ICONS.undo = fromRows([
+  "................",
+  "................",
+  "....xx..........",
+  "...xx...........",
+  "..xx............",
+  ".xxxxxxxxxx.....",
+  "..xx......xx....",
+  "...xx......xx...",
+  "....xx.....xx...",
+  "...........xx...",
+  "..........xx....",
+  ".........xx.....",
+  ".......xxx......",
+  "......xx........",
+  "................",
+  "................"
+]);
+ICONS.infinity = fromRows([
+  "................",
+  "................",
+  "................",
+  "................",
+  "..xxxx....xxxx..",
+  ".xx..xx..xx..xx.",
+  "xx....xxxx....xx",
+  "xx....xxxx....xx",
+  "xx....xxxx....xx",
+  ".xx..xx..xx..xx.",
+  "..xxxx....xxxx..",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................"
+]);
+
+// ---------------------------------------------------------------- helpers
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const still = () => document.body.classList.contains("still");
+
+function hydrateIcons(root) {
+  root.querySelectorAll("[data-icon]").forEach((s) => {
+    const g = ICONS[s.dataset.icon];
+    if (!g) return;
+    const size = Number(s.dataset.size) || (s.closest(".statusbar") ? 20 : 32);
+    s.innerHTML = iconSVG(g, size);
+  });
+}
+function paintCovers(root) {
+  root.querySelectorAll("canvas[data-seed]").forEach((cv) => {
+    if (cv.dataset.painted === "1") return;
+    pixelateInto(cv, makeCover(Number(cv.dataset.seed)));
+    cv.dataset.painted = "1";
+  });
+}
+function hydrateAll(root) { hydrateIcons(root); paintCovers(root); }
+
+function showToast(phone, message) {
+  const old = phone.querySelector(":scope > .toast");
+  if (old) old.remove();
+  const el = document.createElement("div");
+  el.className = "toast pbox brackets";
+  el.setAttribute("role", "status");
+  el.textContent = message;
+  phone.appendChild(el);
+  requestAnimationFrame(() => el.classList.add("on"));
+  setTimeout(() => {
+    el.classList.remove("on");
+    setTimeout(() => el.remove(), still() ? 0 : 200);
+  }, 1700);
+}
+
+// ---------------------------------------------------------------- dropdown menus
+function closeMenus(except, root) {
+  const scope = root || document;
+  scope.querySelectorAll(".menu.open").forEach((m) => {
+    if (m === except) return;
+    m.classList.remove("open");
+    const btn = scope.querySelector('[data-menu-toggle="' + m.id + '"]');
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  });
+}
+function syntheticIcon(name, size) { return iconSVG(ICONS[name], size); }
+
+// ---------------------------------------------------------------- albums + sort menu (Phone 1)
+const SORT_LABELS = {
+  recentlyAdded: "Recently Added", releaseYear: "Release Year", name: "Name", artist: "Artist",
+  mostPlayed: "Most Played", recentlyPlayed: "Recently Played", genre: "Genre", starred: "Starred", rating: "Rating"
+};
+const ALBUMS = [
+  { title: "Night Shift Protocol", artist: "Orbit Static", year: 2025, genre: "Synthwave", added: 12, plays: 94, played: 9, starred: 4, rating: 5, seed: 8 },
+  { title: "Glass Satellites", artist: "Kilo Bloom", year: 2024, genre: "Dream Pop", added: 9, plays: 61, played: 7, starred: 3, rating: 4, seed: 9 },
+  { title: "Tidal Arcade", artist: "Marlow Vega", year: 2023, genre: "Vaporwave", added: 7, plays: 120, played: 8, starred: 5, rating: 5, seed: 12 },
+  { title: "Paper Comets", artist: "The Velvet Static", year: 2022, genre: "Indie", added: 5, plays: 33, played: 4, starred: 2, rating: 3, seed: 21 },
+  { title: "Copper Garden", artist: "Indigo Fern", year: 2024, genre: "Ambient", added: 10, plays: 48, played: 6, starred: 1, rating: 4, seed: 5 },
+  { title: "Quiet Machines", artist: "North Signal", year: 2021, genre: "Electronic", added: 3, plays: 87, played: 5, starred: 0, rating: 4, seed: 17 },
+  { title: "Lantern Season", artist: "Paper Harbour", year: 2023, genre: "Folk", added: 8, plays: 22, played: 2, starred: 6, rating: 2, seed: 30 },
+  { title: "Static Bloom", artist: "Juno Fields", year: 2022, genre: "Shoegaze", added: 6, plays: 56, played: 3, starred: 2, rating: 3, seed: 44 }
+];
+let albumSort = "recentlyAdded";
+function sortedAlbums(sort) {
+  const list = ALBUMS.slice();
+  const byName = (a, b) => a.title.localeCompare(b.title);
+  switch (sort) {
+    case "releaseYear": return list.sort((a, b) => b.year - a.year || byName(a, b));
+    case "name": return list.sort(byName);
+    case "artist": return list.sort((a, b) => a.artist.localeCompare(b.artist) || a.year - b.year);
+    case "mostPlayed": return list.sort((a, b) => b.plays - a.plays || byName(a, b));
+    case "recentlyPlayed": return list.sort((a, b) => b.played - a.played || byName(a, b));
+    case "genre": return list.sort((a, b) => a.genre.localeCompare(b.genre) || byName(a, b));
+    case "starred": return list.sort((a, b) => b.starred - a.starred || byName(a, b));
+    case "rating": return list.sort((a, b) => b.rating - a.rating || byName(a, b));
+    default: return list.sort((a, b) => b.added - a.added);
+  }
+}
+function renderAlbumsGrid() {
+  const grid = document.getElementById("albumsGrid");
+  grid.innerHTML = sortedAlbums(albumSort).map((a) => `
+    <div class="card album-card">
+      <div class="cover-box pbox"><canvas data-seed="${a.seed}"></canvas></div>
+      <div class="card-title">${esc(a.title)}</div>
+      <div class="card-artist">${esc(a.artist)}</div>
+      <div class="card-year">${a.year} · ${esc(a.genre)}</div>
+    </div>`).join("");
+  paintCovers(grid);
+}
+function setAlbumSort(sort) {
+  albumSort = sort;
+  document.querySelectorAll("#albumSortMenu .menu-item").forEach((item) => {
+    item.setAttribute("aria-checked", String(item.dataset.sort === sort));
+  });
+  const btn = document.querySelector('[data-menu-toggle="albumSortMenu"]');
+  if (btn) btn.setAttribute("aria-label", "Sort albums: " + SORT_LABELS[sort]);
+  document.getElementById("albumsSubline").textContent = "248 albums · sorted by " + SORT_LABELS[sort];
+  renderAlbumsGrid();
+}
+
+// ---------------------------------------------------------------- playlists + filter (Phone 2, Phone 6)
+const KINDS = [
+  { id: "moods", title: "Mood Playlists" },
+  { id: "wrapped", title: "Lo-Bit Wrapped" },
+  { id: "artistBestOf", title: "Best Of Artists" },
+  { id: "userCreated", title: "My Playlists" }
+];
+const PLAYLIST_ROWS = [
+  { kind: "moods", name: "Mood Playlists", sub: "5 generated playlists", seed: 14 },
+  { kind: "wrapped", name: "Lo-Bit Wrapped 2026", sub: "Yearly recap playlist", seed: 22 },
+  { kind: "artistBestOf", name: "The best of Kilo Bloom", sub: "Best of artist", seed: 9 },
+  { kind: "userCreated", name: "Night Drive Mix", sub: "12 tracks · downloaded", seed: 31 },
+  { kind: "userCreated", name: "Sunday Coffee", sub: "8 tracks", seed: 18 },
+  { kind: "userCreated", name: "Slow Static", sub: "5 tracks", seed: 27 }
+];
+const filterState = { hidden: new Set(["moods", "wrapped", "artistBestOf"]) };
+function isLastVisible(kindId) {
+  return !filterState.hidden.has(kindId) && filterState.hidden.size === KINDS.length - 1;
+}
+function playlistRowsHTML(hiddenSet) {
+  return PLAYLIST_ROWS.filter((r) => !hiddenSet.has(r.kind)).map((r) => `
+    <div class="pl-row" data-kind="${r.kind}" data-name="${esc(r.name)}">
+      <span class="pl-thumb pbox"><canvas data-seed="${r.seed}"></canvas></span>
+      <span class="pl-meta"><span class="pl-name">${esc(r.name)}</span><span class="pl-sub">${esc(r.sub)}</span></span>
+    </div>`).join("");
+}
+function renderFilterBody() {
+  const body = document.getElementById("plFilterBody");
+  body.innerHTML = playlistRowsHTML(filterState.hidden);
+  paintCovers(body);
+  const menu = document.getElementById("playlistFilterMenu");
+  const rows = menu.querySelector("#filterRows");
+  rows.innerHTML = KINDS.map((k) => {
+    const on = !filterState.hidden.has(k.id);
+    const disabled = isLastVisible(k.id);
+    return `<button class="menu-item${disabled ? " disabled" : ""}" type="button" role="menuitemcheckbox" aria-checked="${on}" data-kind="${k.id}"${disabled ? " disabled" : ""}>` +
+      `<span class="menu-ic" data-icon="${on ? "checkboxOn" : "checkboxOff"}" data-size="20"></span><span class="mi-label">${esc(k.title)}</span></button>`;
+  }).join("");
+  hydrateIcons(rows);
+  const btn = document.querySelector('[data-menu-toggle="playlistFilterMenu"]');
+  const active = filterState.hidden.size > 0;
+  btn.innerHTML = syntheticIcon(active ? "filterOn" : "filter", 32);
+  btn.setAttribute("aria-label", active ? "Filter playlists (filter active)" : "Filter playlists");
+}
+function toggleKind(kindId) {
+  if (isLastVisible(kindId)) return;
+  if (filterState.hidden.has(kindId)) filterState.hidden.delete(kindId);
+  else filterState.hidden.add(kindId);
+  renderFilterBody();
+}
+
+// ---------------------------------------------------------------- album detail (Phone 3, Phone 7)
+const ALBUM = {
+  title: "Night Shift Protocol", artist: "Orbit Static", year: 2025, genre: "Synthwave",
+  format: "FLAC", seed: 8, label: "Night Ferry Records", total: "10 tracks · 42 min"
+};
+const TRACKS = [
+  { n: 1, title: "Boot Sequence", dur: "1:42" },
+  { n: 2, title: "Neon Hangar", dur: "3:48" },
+  { n: 3, title: "Graveyard Shift", dur: "4:11" },
+  { n: 4, title: "Coolant", dur: "3:05" },
+  { n: 5, title: "Signal Over Water", dur: "5:20" },
+  { n: 6, title: "Low Orbit Lullaby", dur: "3:57" },
+  { n: 7, title: "Hangar Lights (Reprise)", dur: "2:36" },
+  { n: 8, title: "Telemetry", dur: "4:02" },
+  { n: 9, title: "Afterburn", dur: "3:33" },
+  { n: 10, title: "Last Transmission", dur: "6:14" }
+];
+const FAV_TRACKS = new Set([5]);
+function albumMarkup({ downloaded, withMoreMenu }) {
+  const tracks = TRACKS.map((t) => {
+    const cur = t.n === 2;
+    return `<button class="track-row${cur ? " current" : ""}" type="button" data-n="${t.n}">
+      <span class="t-num">${cur ? '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>' : t.n}</span>
+      <span class="t-title">${esc(t.title)}</span>
+      ${FAV_TRACKS.has(t.n) ? '<span class="t-fav" data-icon="heart" data-size="16"></span>' : ""}
+      <span class="t-dur">${t.dur}</span>
+    </button>`;
+  }).join("");
+  return `
+    <div class="nav-row">
+      <button class="back-btn" type="button"><span data-icon="chevronLeft" data-size="24"></span><span>Albums</span></button>
+      <div class="nav-actions">
+        ${withMoreMenu ? '<button class="icon-btn" type="button" data-menu-toggle="albumMoreMenu" aria-label="More options" aria-expanded="true"><span data-icon="more" data-size="32"></span></button>' : ""}
+      </div>
+      ${withMoreMenu ? `<div class="menu pbox brackets open" id="albumMoreMenu" role="menu" aria-label="Album options">
+        <button class="menu-item" type="button" role="menuitem" data-toast="Instant Mix started"><span class="menu-ic" data-icon="sparkles" data-size="20"></span><span class="mi-label">Instant Mix</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" type="button" role="menuitem" data-toast="Opens system colour picker"><span class="menu-ic" data-icon="palette" data-size="20"></span><span class="mi-label">Theme colour</span></button>
+        <button class="menu-item" type="button" role="menuitem" data-toast="Theme colour reset to cover"><span class="menu-ic" data-icon="undo" data-size="20"></span><span class="mi-label">Reset to cover colour</span></button>
+      </div>` : ""}
+    </div>
+    <div class="cover-hero pbox brackets"><div class="holo-band"><canvas class="album-cover" data-seed="${ALBUM.seed}"></canvas></div></div>
+    <h2 class="big album-title">${esc(ALBUM.title)}</h2>
+    <button class="artist-link" type="button">${esc(ALBUM.artist)}</button>
+    <div class="album-meta">${ALBUM.year} · ${esc(ALBUM.genre)} · <span class="badge">${esc(ALBUM.format)}</span></div>
+    <div class="act-row">
+      <button class="act-btn pbox" type="button" aria-label="Shuffle"><span data-icon="shuffle" data-size="32"></span></button>
+      <button class="act-btn play-btn" type="button" data-act="play" aria-label="Play"><span data-icon="play" data-size="40"></span></button>
+      <button class="act-btn pbox${downloaded ? " on" : ""}" type="button" data-act="download" aria-label="${downloaded ? "Remove download" : "Download"}" aria-pressed="${downloaded}"><span data-icon="${downloaded ? "downloadDone" : "download"}" data-size="32"></span></button>
+      <button class="act-btn pbox" type="button" data-act="fav" aria-label="Favorite" aria-pressed="false"><span data-icon="heart" data-size="32"></span></button>
+    </div>
+    <h3 class="sec">Tracks</h3>
+    <div class="tracks pbox list-box">${tracks}</div>
+    <div class="album-foot"><div>${ALBUM.total}</div><div>Released ${ALBUM.year} · ${esc(ALBUM.label)}</div></div>`;
+}
+function buildAlbumDetail(phone, { downloaded, withMoreMenu }) {
+  const body = phone.querySelector(".album-body");
+  body.innerHTML = albumMarkup({ downloaded, withMoreMenu });
+  hydrateAll(body);
+  const playBtn = body.querySelector('[data-act="play"]');
+  playBtn.addEventListener("click", () => {
+    const playing = playBtn.dataset.playing === "1";
+    playBtn.dataset.playing = playing ? "0" : "1";
+    playBtn.innerHTML = iconSVG(ICONS[playing ? "play" : "pause"], 40);
+    playBtn.setAttribute("aria-label", playing ? "Play" : "Pause");
+  });
+  body.querySelector('[data-act="fav"]').addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    const on = btn.classList.toggle("on");
+    btn.setAttribute("aria-pressed", String(on));
+  });
+  body.querySelector('[data-act="download"]').addEventListener("click", () => {
+    if (downloaded) {
+      const layer = phone.querySelector("#removeAlbumAlert");
+      if (layer) layer.classList.add("open");
+    } else {
+      showToast(phone, "Download sheet opens");
+    }
+  });
+}
+
+// ---------------------------------------------------------------- playlist detail + song context menu (Phone 4)
+const PLAYLIST_SONGS = [
+  { title: "Neon Hangar", artist: "Orbit Static", dur: "3:48", seed: 8, downloaded: true },
+  { title: "Glass Satellites", artist: "Kilo Bloom", dur: "4:02", seed: 9, downloaded: true },
+  { title: "Velvet Circuit", artist: "Kilo Bloom", dur: "3:33", seed: 4, downloaded: false },
+  { title: "Paper Comets", artist: "Mira Vale", dur: "3:21", seed: 1, downloaded: true },
+  { title: "Low Tide Engines", artist: "The Quiet Arcade", dur: "5:10", seed: 2, downloaded: false },
+  { title: "Static Garden", artist: "Juno Park", dur: "4:44", seed: 23, downloaded: true }
+];
+function songRowHTML(s) {
+  return `<button class="song-row" type="button" data-title="${esc(s.title)}">
+    <span class="s-cover pbox"><canvas data-seed="${s.seed}"></canvas></span>
+    <span class="s-meta"><span class="s-title">${esc(s.title)}</span><span class="s-artist">${esc(s.artist)}</span></span>
+    <span class="s-tail">${s.downloaded ? '<span class="s-dl" data-icon="downCircle" data-size="16"></span>' : ""}<span class="s-dur">${s.dur}</span></span>
+  </button>`;
+}
+function initSongMenu() {
+  const phone = document.getElementById("pSongMenu");
+  const tracks = phone.querySelector("#playlistTracks");
+  tracks.innerHTML = PLAYLIST_SONGS.map(songRowHTML).join("");
+  hydrateAll(tracks);
+  const dim = phone.querySelector("#songCtxDim");
+  const menu = phone.querySelector("#songCtxMenu");
+  const liftWrap = phone.querySelector("#songCtxLift");
+  liftWrap.innerHTML = '<div class="ctx-lift song-row pbox brackets"></div>';
+  const lift = liftWrap.querySelector(".ctx-lift");
+
+  function position(row) {
+    const pr = phone.getBoundingClientRect();
+    const rr = row.getBoundingClientRect();
+    const top = rr.top - pr.top;
+    liftWrap.style.top = top + "px";
+    lift.className = "ctx-lift song-row pbox brackets";
+    lift.innerHTML = row.innerHTML;
+    lift.querySelectorAll("canvas").forEach((c) => { delete c.dataset.painted; });
+    paintCovers(lift);
+    const liftH = Math.round(row.offsetHeight * 1.03);
+    const mh = menu.offsetHeight || 400;
+    let mtop = top + liftH + 10;
+    if (mtop + mh > 826) mtop = Math.max(54, top - mh - 10);
+    menu.style.top = mtop + "px";
+  }
+  function open(row) {
+    position(row);
+    dim.classList.add("on");
+    liftWrap.classList.add("on");
+    menu.classList.add("on");
+  }
+  function close() {
+    dim.classList.remove("on");
+    liftWrap.classList.remove("on");
+    menu.classList.remove("on");
+  }
+  tracks.querySelectorAll(".song-row").forEach((row) => {
+    let timer = 0;
+    row.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => open(row), 450);
+    });
+    const cancel = () => clearTimeout(timer);
+    row.addEventListener("pointerup", cancel);
+    row.addEventListener("pointerleave", cancel);
+    row.addEventListener("pointercancel", cancel);
+    row.addEventListener("contextmenu", (e) => { e.preventDefault(); clearTimeout(timer); open(row); });
+  });
+  dim.addEventListener("click", close);
+  menu.querySelectorAll(".menu-item").forEach((item) => item.addEventListener("click", () => {
+    const label = item.querySelector("span:last-child").textContent.trim();
+    close();
+    showToast(phone, label);
+  }));
+  phone.dataset.ctxClose = "1";
+  phone._closeCtx = close;
+  // default state: row "Glass Satellites" lifted with its menu open
+  open(tracks.querySelectorAll(".song-row")[1]);
+}
+
+// ---------------------------------------------------------------- queue action sheet (Phone 5)
+function initQueueSheet() {
+  const phone = document.getElementById("pQueueSheet");
+  const segbar = phone.querySelector("#qSegbar");
+  for (let i = 0; i < 20; i++) {
+    const s = document.createElement("i");
+    if (i < 7) s.className = "on"; else if (i === 7) s.className = "head";
+    segbar.appendChild(s);
+  }
+  hydrateAll(phone);
+  const layer = phone.querySelector("#queueSheet");
+  const nextBtn = layer.querySelector('[data-sheet-act="next"]');
+  let currentTitle = "Glass Satellites";
+  function open(row) {
+    currentTitle = row.dataset.title;
+    nextBtn.hidden = row.dataset.first === "true";
+    layer.classList.add("open");
+  }
+  function close() { layer.classList.remove("open"); }
+  phone.querySelectorAll(".q-item").forEach((row) => row.addEventListener("click", () => open(row)));
+  layer.addEventListener("click", (e) => {
+    if (e.target === layer) { close(); return; }
+    const btn = e.target.closest(".action-btn");
+    if (!btn) return;
+    const act = btn.dataset.sheetAct;
+    close();
+    if (act === "cancel") return;
+    if (act === "play") showToast(phone, "Playing " + currentTitle);
+    else if (act === "next") showToast(phone, "Play Next: " + currentTitle);
+    else if (act === "remove") {
+      showToast(phone, "Removed from Queue");
+      const row = [...phone.querySelectorAll(".q-item")].find((r) => r.dataset.title === currentTitle);
+      if (row) row.remove();
+    }
+  });
+  phone._closeSheet = close;
+}
+
+// ---------------------------------------------------------------- delete playlist sheet (Phone 6)
+function initDeleteSheet() {
+  const phone = document.getElementById("pDeleteSheet");
+  const body = phone.querySelector("#plDeleteBody");
+  body.innerHTML = playlistRowsHTML(new Set());
+  paintCovers(body);
+  const layer = phone.querySelector("#deletePlaylistSheet");
+  function open() { layer.classList.add("open"); }
+  function close() { layer.classList.remove("open"); }
+  layer.addEventListener("click", (e) => {
+    if (e.target === layer) { close(); return; }
+    const btn = e.target.closest(".action-btn");
+    if (!btn) return;
+    const act = btn.dataset.delAct;
+    close();
+    if (act === "cancel") return;
+    showToast(phone, act === "purge" ? "Playlist and downloads deleted" : "Playlist deleted");
+  });
+  // prototype convenience: long-press / right-click Night Drive Mix to reopen the sheet
+  const target = [...body.querySelectorAll(".pl-row")].find((r) => r.dataset.name === "Night Drive Mix");
+  if (target) {
+    let timer = 0;
+    target.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      clearTimeout(timer);
+      timer = setTimeout(open, 450);
+    });
+    const cancel = () => clearTimeout(timer);
+    target.addEventListener("pointerup", cancel);
+    target.addEventListener("pointerleave", cancel);
+    target.addEventListener("pointercancel", cancel);
+    target.addEventListener("contextmenu", (e) => { e.preventDefault(); clearTimeout(timer); open(); });
+  }
+  phone._closeDelete = close;
+}
+
+// ---------------------------------------------------------------- album alert (Phone 7)
+function initAlbumAlert() {
+  const phone = document.getElementById("pAlbumAlert");
+  buildAlbumDetail(phone, { downloaded: true, withMoreMenu: false });
+  const layer = phone.querySelector("#removeAlbumAlert");
+  function close() { layer.classList.remove("open"); }
+  layer.addEventListener("click", (e) => {
+    if (e.target === layer) { close(); return; }
+    const btn = e.target.closest(".alert-btn");
+    if (!btn) return;
+    const act = btn.dataset.alertAct;
+    close();
+    if (act === "remove") showToast(phone, "Download removed");
+  });
+  phone._closeAlert = close;
+}
+
+// ---------------------------------------------------------------- create playlist sheet (Phone 8)
+const GRADIENT_SHAPES = [
+  { id: "fade", label: "Fade" }, { id: "sheen", label: "Sheen" }, { id: "glow", label: "Glow" },
+  { id: "sweep", label: "Sweep" }, { id: "duotone", label: "Duotone" }, { id: "mesh", label: "Mesh" }
+];
+const GRADIENT_PLACEHOLDER = "Playlist Title";
+function gradientCss(shape) {
+  switch (shape) {
+    case "sheen": return "linear-gradient(135deg, #9af3ff, #3fd9ff, #1c5fc9)";
+    case "glow": return "radial-gradient(circle at 50% 50%, #9af3ff 0%, #3fd9ff 46%, #1b5fb8 100%)";
+    case "sweep": return "conic-gradient(from 0deg at 50% 50%, #3fd9ff, #9af3ff, #7b6cff, #2a4fc0, #3fd9ff)";
+    case "duotone": return "linear-gradient(135deg, #3fd9ff, #7b4bd8)";
+    case "mesh": return "radial-gradient(circle at 15% 15%, #9af3ff 0%, transparent 56%), radial-gradient(circle at 85% 20%, #ff5ac0 0%, transparent 52%), radial-gradient(circle at 25% 85%, #3fd9ff 0%, transparent 55%), radial-gradient(circle at 85% 85%, #2a3fa8 0%, transparent 56%), linear-gradient(135deg, #3fd9ff, #1a2463)";
+    default: return "linear-gradient(to bottom, #7be9ff, #3fd9ff, #1b6fd6)";
+  }
+}
+function carouselMarkup({ leadingLabel, title }) {
+  const validTitle = title && title.trim().length > 0;
+  const shown = validTitle ? title : GRADIENT_PLACEHOLDER;
+  const cards = [
+    `<button class="c-card pbox" type="button" data-kind="leading" aria-label="${esc(leadingLabel)}" aria-pressed="true"><div class="c-none"><span data-icon="nosign" data-size="48"></span></div></button>`,
+    `<button class="c-card pbox" type="button" data-kind="photo" aria-label="Photo" aria-pressed="false"><div class="c-photo"><span class="c-photo-badge"><span data-icon="photo" data-size="32"></span></span></div></button>`
+  ];
+  GRADIENT_SHAPES.forEach((s) => {
+    cards.push(`<button class="c-card pbox" type="button" data-kind="gradient" data-grad="${s.id}" aria-label="${s.label}" aria-pressed="false">
+      <div class="grad" style="background:${gradientCss(s.id)}"><span class="grad-title live-title${validTitle ? "" : " empty"}">${esc(shown)}</span></div>
+    </button>`);
+  });
+  const dots = [`<button class="cam-btn" type="button" aria-label="Choose photo"><span data-icon="camera" data-size="20"></span></button>`];
+  for (let i = 0; i < 8; i++) dots.push(`<span class="dot${i === 0 ? " on" : ""}"></span>`);
+  return { cards: cards.join(""), dots: dots.join("") };
+}
+function initCreateSheet() {
+  const phone = document.getElementById("pCreate");
+  const carousel = phone.querySelector("#csCarousel");
+  const dots = phone.querySelector("#csDots");
+  const titleEl = phone.querySelector("#csTitle");
+  const descEl = phone.querySelector("#csDesc");
+  const createBtn = phone.querySelector("#csCreate");
+  const mark = carouselMarkup({ leadingLabel: "None", title: titleEl.value });
+  carousel.innerHTML = mark.cards;
+  dots.innerHTML = mark.dots;
+  hydrateIcons(phone);
+  const cards = [...carousel.querySelectorAll(".c-card")];
+  const dotEls = [...dots.querySelectorAll(".dot")];
+  function select(index) {
+    cards.forEach((c, i) => c.setAttribute("aria-pressed", i === index ? "true" : "false"));
+    dotEls.forEach((d, i) => d.classList.toggle("on", i === index));
+  }
+  cards.forEach((card, i) => card.addEventListener("click", () => {
+    if (card.dataset.kind === "photo") { select(i); openCoverArtSheet(phone); return; }
+    select(i);
+    const left = card.offsetLeft - (carousel.clientWidth - card.offsetWidth) / 2;
+    carousel.scrollTo({ left, behavior: still() ? "auto" : "smooth" });
+  }));
+  dots.querySelector(".cam-btn").addEventListener("click", () => openCoverArtSheet(phone));
+  function sync() {
+    const v = titleEl.value;
+    createBtn.disabled = v.trim().length === 0;
+    carousel.querySelectorAll(".live-title").forEach((el) => {
+      el.textContent = v.trim().length ? v : GRADIENT_PLACEHOLDER;
+      el.classList.toggle("empty", v.trim().length === 0);
+    });
+  }
+  titleEl.addEventListener("input", sync);
+  descEl.addEventListener("input", () => {});
+  sync();
+  phone.querySelector("#csCancel").addEventListener("click", () => showToast(phone, "Discarded"));
+  createBtn.addEventListener("click", () => { if (!createBtn.disabled) showToast(phone, "Playlist created"); });
+  select(0);
+  titleEl.focus({ preventScroll: true });
+}
+function openCoverArtSheet(phone) {
+  const old = phone.querySelector(":scope > .dialog-layer.cover-art");
+  if (old) old.remove();
+  const layer = document.createElement("div");
+  layer.className = "dialog-layer action cover-art";
+  layer.innerHTML = `<div class="action-box pbox brackets" role="dialog" aria-modal="true" aria-label="Add Cover Art">
+    <div class="action-head"><h3 class="action-title">Add Cover Art</h3></div>
+    <button class="action-btn" type="button" data-pick="library">Choose from Library</button>
+    <button class="action-btn" type="button" data-pick="camera">Take a Photo</button>
+    <button class="action-btn" type="button" data-pick="files">Browse Files</button>
+    <button class="action-btn cancel" type="button" data-pick="cancel">Cancel</button>
+  </div>`;
+  phone.appendChild(layer);
+  requestAnimationFrame(() => layer.classList.add("open"));
+  function dismiss() {
+    layer.classList.remove("open");
+    setTimeout(() => layer.remove(), still() ? 0 : 200);
+  }
+  layer.addEventListener("click", (e) => {
+    if (e.target === layer) { dismiss(); return; }
+    const btn = e.target.closest(".action-btn");
+    if (!btn) return;
+    dismiss();
+    const pick = btn.dataset.pick;
+    if (pick === "camera") showToast(phone, "Opens camera");
+    else if (pick === "files") showToast(phone, "Opens file browser");
+    else if (pick === "library") showToast(phone, "Opens photo picker");
+  });
+}
+
+// ---------------------------------------------------------------- global interactions
+document.addEventListener("click", (e) => {
+  const toggle = e.target.closest("[data-menu-toggle]");
+  if (toggle) {
+    const menu = document.getElementById(toggle.dataset.menuToggle);
+    const phone = toggle.closest(".phone");
+    const willOpen = !menu.classList.contains("open");
+    closeMenus(null, phone);
+    if (willOpen) {
+      menu.classList.add("open");
+      toggle.setAttribute("aria-expanded", "true");
+    }
+    return;
+  }
+  const menu = e.target.closest(".menu");
+  if (menu) {
+    const item = e.target.closest(".menu-item");
+    if (!item || item.disabled) return;
+    if (menu.id === "albumSortMenu") setAlbumSort(item.dataset.sort);
+    else if (menu.id === "playlistFilterMenu") { toggleKind(item.dataset.kind); return; }
+    else if (menu.id === "albumMoreMenu") showToast(menu.closest(".phone"), item.dataset.toast || item.textContent.trim());
+    if (!menu.classList.contains("menu-keep-open")) closeMenus(null, menu.closest(".phone"));
+    return;
+  }
+  const phone = e.target.closest(".phone");
+  if (phone) closeMenus(null, phone); else closeMenus();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  closeMenus();
+  document.querySelectorAll(".ctx-dim.on").forEach((el) => el.click());
+  document.querySelectorAll(".dialog-layer.open").forEach((layer) => {
+    const phone = layer.closest(".phone");
+    if (!phone) return;
+    if (phone._closeSheet) phone._closeSheet();
+    if (phone._closeDelete) phone._closeDelete();
+    if (phone._closeAlert) phone._closeAlert();
+    const ca = layer.classList.contains("cover-art") ? layer : null;
+    if (ca) { ca.classList.remove("open"); setTimeout(() => ca.remove(), still() ? 0 : 200); }
+  });
+});
+
+// ---------------------------------------------------------------- mini player (shared)
+const annaCtx = [...document.querySelectorAll("canvas.anna-mini")].map((c) => c.getContext("2d"));
+let annaTick = 0;
+function renderAnna() {
+  const blink = annaTick % 14 === 0;
+  annaCtx.forEach((ctx) => drawAnnaMini(ctx, { blink }));
+}
+document.querySelectorAll(".mini-play").forEach((btn) => btn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const playing = btn.dataset.playing === "1";
+  btn.dataset.playing = playing ? "0" : "1";
+  btn.innerHTML = iconSVG(ICONS[playing ? "play" : "pause"], 32);
+  btn.setAttribute("aria-label", playing ? "Play" : "Pause");
+}));
+setInterval(() => { annaTick++; renderAnna(); }, 250);
+
+// ---------------------------------------------------------------- toolbar toggles + init
+document.getElementById("readable").addEventListener("change", (e) => document.body.classList.toggle("readable", e.target.checked));
+document.getElementById("still").addEventListener("change", (e) => document.body.classList.toggle("still", e.target.checked));
+
+hydrateIcons(document);
+renderAlbumsGrid();
+renderFilterBody();
+buildAlbumDetail(document.getElementById("pAlbumMore"), { downloaded: false, withMoreMenu: true });
+hydrateIcons(document.getElementById("pAlbumMore"));
+initSongMenu();
+initQueueSheet();
+initDeleteSheet();
+initAlbumAlert();
+initCreateSheet();
+renderAnna();
+</script>
+</body>
+</html>
