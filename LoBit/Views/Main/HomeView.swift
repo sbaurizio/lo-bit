@@ -114,6 +114,13 @@ struct HomeView: View {
         ScrollViewReader { proxy in
             scrollContent
                 .onChange(of: scrollToTopToken) { _, _ in
+                    // Settings and All Albums are pushed with isPresented, not through the tab's
+                    // path, so the Home tab re-tap must close them here before scrolling.
+                    if navigateToSettings || navigateToAllAlbums {
+                        navigateToSettings = false
+                        navigateToAllAlbums = false
+                        return
+                    }
                     withAnimation(.easeOut(duration: 0.3)) {
                         proxy.scrollTo(Self.scrollTopID, anchor: .top)
                     }
