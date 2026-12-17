@@ -31,15 +31,44 @@ final class ThemeStore {
             UserDefaults.standard.set(originalCovers, forKey: Self.originalCoversKey)
         }
     }
+    /// Selected pilot portrait id ("anna", "none" for no pilot; pack pilots can add more ids).
+    var pilotId: String {
+        didSet {
+            UserDefaults.standard.set(pilotId, forKey: Self.pilotIdKey)
+        }
+    }
+    /// Player layout: true keeps the pilot on the left and the cover on the right; false swaps them.
+    var pilotOnLeft: Bool {
+        didSet {
+            UserDefaults.standard.set(pilotOnLeft, forKey: Self.pilotOnLeftKey)
+        }
+    }
     private(set) var installed: [PixelTheme]
 
     var palette: PixelPalette { theme.palette }
+
+    /// True when a pilot portrait is shown; "none" hides it everywhere.
+    var showsPilot: Bool { pilotId != Self.noPilotId }
+
+    /// Human-readable name of the current pilot choice.
+    var pilotDisplayName: String {
+        switch pilotId {
+        case "anna": return "Anna"
+        case "none": return "None"
+        default: return pilotId
+        }
+    }
+
+    static let defaultPilotId = "anna"
+    static let noPilotId = "none"
 
     private static let selectedIDKey = "pixelTheme.selectedID"
     private static let readableFontKey = "pixelTheme.readableFont"
     private static let reduceMotionKey = "pixelTheme.reduceMotion"
     private static let miniPlayerShowsPilotKey = "pixelTheme.miniPlayerShowsPilot"
     private static let originalCoversKey = "pixelTheme.originalCovers"
+    private static let pilotIdKey = "pixelTheme.pilotId"
+    private static let pilotOnLeftKey = "pixelTheme.pilotOnLeft"
 
     init() {
         let defaults = UserDefaults.standard
@@ -56,6 +85,8 @@ final class ThemeStore {
         reduceMotion = defaults.bool(forKey: Self.reduceMotionKey)
         miniPlayerShowsPilot = defaults.bool(forKey: Self.miniPlayerShowsPilotKey)
         originalCovers = defaults.bool(forKey: Self.originalCoversKey)
+        pilotId = defaults.string(forKey: Self.pilotIdKey) ?? Self.defaultPilotId
+        pilotOnLeft = (defaults.object(forKey: Self.pilotOnLeftKey) as? Bool) ?? true
     }
 
     func select(_ id: String) {

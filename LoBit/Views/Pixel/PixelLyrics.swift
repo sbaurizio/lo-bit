@@ -23,9 +23,11 @@ struct PixelLyricsView: View {
         PixelPanel(padding: 0) {
             ZStack(alignment: .bottomTrailing) {
                 panelBody
-                annaCorner
-                    .padding(.trailing, 6)
-                    .padding(.bottom, 6)
+                if showsPilot {
+                    annaCorner
+                        .padding(.trailing, 6)
+                        .padding(.bottom, 6)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -54,6 +56,10 @@ struct PixelLyricsView: View {
 
     private var isPlaying: Bool {
         playerState.playbackState == .playing || playerState.playbackState == .loading
+    }
+
+    private var showsPilot: Bool {
+        ThemeStore.shared.showsPilot
     }
 
     // MARK: - Panel body
@@ -116,7 +122,7 @@ struct PixelLyricsView: View {
             .padding(.top, 10)
             .padding(.bottom, 10)
             .padding(.leading, 14)
-            .padding(.trailing, 113)
+            .padding(.trailing, showsPilot ? 113 : 14)
     }
 
     // MARK: - Loaded lyrics
@@ -250,7 +256,7 @@ struct PixelLyricsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 8)
             .padding(.leading, 10)
-            .padding(.trailing, 113)
+            .padding(.trailing, showsPilot ? 113 : 10)
             .padding(.bottom, 16)
             .id(Self.topAnchorID)
         }

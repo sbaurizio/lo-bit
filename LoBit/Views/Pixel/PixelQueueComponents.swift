@@ -311,12 +311,14 @@ struct PixelQueueEmptyState: View {
         let accent2 = Color(pixelHex: palette.accent2)
 
         VStack(spacing: 0) {
-            PixelPanel(padding: 6) {
-                PilotPortrait(isActive: false)
-                    .frame(width: 160, height: 160 * 127.0 / 95.0)
+            if ThemeStore.shared.showsPilot {
+                PixelPanel(padding: 6) {
+                    PilotPortrait(isActive: false)
+                        .frame(width: 160, height: 160 * 127.0 / 95.0)
+                }
+                .pixelBrackets()
+                .padding(.bottom, 18)
             }
-            .pixelBrackets()
-            .padding(.bottom, 18)
 
             Text("Queue is empty")
                 .pixelFont(.title)

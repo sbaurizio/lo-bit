@@ -378,6 +378,26 @@ private struct AppearanceSettingsSection: View {
             .pixelSettingsRow()
             .pixelSettingsRowDivider()
 
+            PixelSettingsNavLink {
+                PixelPilotScreen()
+            } label: {
+                HStack(spacing: 6) {
+                    PixelSettingsRowLabel(
+                        "Pilot",
+                        icon: .face,
+                        systemImage: "person.crop.circle",
+                        legacyColor: .pink
+                    )
+                    Spacer(minLength: 8)
+                    PixelSettingsValue(macStyle: .secondary) {
+                        Text(verbatim: store.pilotDisplayName)
+                    }
+                    .lineLimit(1)
+                }
+            }
+            .pixelSettingsRow()
+            .pixelSettingsRowDivider()
+
             Toggle(isOn: $store.readableFont) {
                 PixelSettingsRowLabel(
                     "Readable font",
@@ -413,6 +433,8 @@ private struct AppearanceSettingsSection: View {
                 )
             }
             .pixelSettingsToggle()
+            .disabled(!store.showsPilot)
+            .opacity(store.showsPilot ? 1 : 0.5)
             .pixelSettingsRow()
             .pixelSettingsRowDivider()
 
@@ -652,6 +674,8 @@ struct CacheSectionView: View {
 struct DownloadsSectionView: View {
     @Environment(\.appContainer) private var container
     let vm: DownloadsViewModel
+    @State private var albumsExpanded = false
+    @State private var playlistsExpanded = false
 
     private var cacheSettings: CacheSettings? { container?.cacheSettings }
 
@@ -662,7 +686,7 @@ struct DownloadsSectionView: View {
                 "Downloads",
                 footer: "Downloaded tracks are stored permanently and available offline. Format sets the quality new downloads are fetched at."
             ) {
-                downloadsRows
+                pixelDownloadsRows
             }
             #else
             Section {
@@ -677,6 +701,191 @@ struct DownloadsSectionView: View {
         }
     }
 
+    #if os(iOS)
+    private var pixelDownloadsRows: some View {
+        let palette = ThemeStore.shared.palette
+        let line = Color(pixelHex: palette.line)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        return VStack(spacing: 0) {
+            LabeledContent {
+                PixelSettingsValue(macStyle: .secondary) {
+                    Text(vm.usedBytesFormatted)
+                }
+            } label: {
+                PixelSettingsRowLabel(
+                    "Used",
+                    icon: .download,
+                    systemImage: "arrow.down.circle.fill",
+                    legacyColor: .green
+                )
+            }
+            .pixelSettingsRow()
+
+            if let cacheSettings {
+                PixelDivider()
+                PixelSettingsPickerRow(
+                    selection: Binding<DownloadFormat>(
+                        get: { cacheSettings.downloadFormat },
+                        set: { newValue in cacheSettings.downloadFormat = newValue }
+                    ),
+                    options: Array(DownloadFormat.allCases),
+                    optionTitle: { format in
+                        LocalizedStringKey(format.displayName)
+                    }
+                ) {
+                    PixelSettingsRowLabel(
+                        "Format",
+                        icon: .speaker,
+                        systemImage: "waveform",
+                        legacyColor: .purple
+                    )
+                }
+                .pixelSettingsRow()
+            }
+
+            if !vm.displayAlbums.isEmpty {
+                PixelDivider()
+                pixelDisclosureButton(
+                    title: "Albums (\(vm.displayAlbums.count))",
+                    icon: .album,
+                    systemImage: "music.note.list",
+                    legacyColor: Color.loBitAccent,
+                    isExpanded: albumsExpanded,
+                    chevronColor: line
+                ) {
+                    albumsExpanded.toggle()
+                }
+                if albumsExpanded {
+                    ForEach(vm.displayAlbums) { album in
+                        PixelDivider()
+                        pixelAlbumRow(album, accent2: accent2)
+                    }
+                }
+            }
+
+            if !vm.downloadedPlaylists.isEmpty {
+                PixelDivider()
+                pixelDisclosureButton(
+                    title: "Playlists (\(vm.downloadedPlaylists.count))",
+                    icon: .playlist,
+                    systemImage: "list.bullet",
+                    legacyColor: .indigo,
+                    isExpanded: playlistsExpanded,
+                    chevronColor: line
+                ) {
+                    playlistsExpanded.toggle()
+                }
+                if playlistsExpanded {
+                    ForEach(vm.downloadedPlaylists) { playlist in
+                        PixelDivider()
+                        pixelPlaylistRow(playlist, accent2: accent2)
+                    }
+                }
+            }
+
+            if vm.displayAlbums.isEmpty && vm.downloadedPlaylists.isEmpty {
+                PixelDivider()
+                PixelSettingsMessageText("No downloaded content.", macFootnote: true)
+                    .pixelSettingsRow()
+            }
+
+            PixelDivider()
+            Button {
+                Task { await vm.clearAll() }
+            } label: {
+                PixelSettingsDestructiveLabel(
+                    title: "Clear all downloads",
+                    systemImage: "trash.fill",
+                    isWorking: vm.isClearingAll
+                )
+            }
+            .disabled(vm.isClearingAll || (vm.displayAlbums.isEmpty && vm.downloadedPlaylists.isEmpty))
+            .pixelSettingsRow()
+        }
+    }
+
+    private func pixelDisclosureButton(
+        title: LocalizedStringKey,
+        icon: PixelIconName,
+        systemImage: String,
+        legacyColor: Color,
+        isExpanded: Bool,
+        chevronColor: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                PixelSettingsRowLabel(
+                    title,
+                    icon: icon,
+                    systemImage: systemImage,
+                    legacyColor: legacyColor
+                )
+                Spacer(minLength: 8)
+                PixelIcon(isExpanded ? .chevronDown : .chevronRight, size: 16, color: chevronColor)
+            }
+            .pixelSettingsRow()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(isExpanded ? Text("Expanded") : Text("Collapsed"))
+    }
+
+    private func pixelAlbumRow(_ album: DownloadedAlbumDisplay, accent2: Color) -> some View {
+        HStack(spacing: 8) {
+            PixelCoverArt(coverArtId: album.coverArtId ?? album.albumId)
+                .frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                PixelSettingsNestedTitle(Text(album.name))
+                if let total = album.totalTracksCount {
+                    PixelSettingsNestedSubtitle(Text("\(album.downloadedTracksCount)/\(total) tracks"))
+                } else {
+                    PixelSettingsNestedSubtitle(Text("\(album.downloadedTracksCount) tracks"))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                Task { await vm.removeAlbum(album) }
+            } label: {
+                PixelFormGlyph(.trash, size: 24, color: accent2)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Remove \(album.name)"))
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 8)
+        .frame(minHeight: 62)
+    }
+
+    private func pixelPlaylistRow(_ playlist: DownloadedPlaylistDTO, accent2: Color) -> some View {
+        HStack(spacing: 8) {
+            PixelCoverArt(coverArtId: playlist.playlistId)
+                .frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                PixelSettingsNestedTitle(Text(playlist.name))
+                PixelSettingsNestedSubtitle(Text("\(playlist.tracksCount)/\(playlist.totalTracksCount) tracks"))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                Task { await vm.removePlaylist(playlist) }
+            } label: {
+                PixelFormGlyph(.trash, size: 24, color: accent2)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Remove \(playlist.name)"))
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 8)
+        .frame(minHeight: 62)
+    }
+    #else
     @ViewBuilder
     private var downloadsRows: some View {
         LabeledContent {
@@ -812,6 +1021,7 @@ struct DownloadsSectionView: View {
             .foregroundStyle(.red)
         #endif
     }
+    #endif
 }
 
 /// Observes the store so the Theme screen updates live after an import or a removal.

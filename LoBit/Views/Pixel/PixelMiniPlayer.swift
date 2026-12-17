@@ -142,11 +142,12 @@ struct PixelMiniPlayer: View {
         .accessibilityHidden(true)
     }
 
-    /// The current track's cover, or Anna's avatar when "Pilot in mini player" is on.
+    /// The current track's cover, or Anna's avatar when a pilot is selected and "Pilot in mini
+    /// player" is on. Without a pilot the cover is always shown.
     @ViewBuilder
     private func miniArtwork(_ playerState: PlayerState) -> some View {
         let line = Color(pixelHex: ThemeStore.shared.palette.line)
-        if ThemeStore.shared.miniPlayerShowsPilot {
+        if ThemeStore.shared.showsPilot && ThemeStore.shared.miniPlayerShowsPilot {
             annaAvatar
         } else {
             PixelCoverArt(coverArtId: playerState.currentTrack?.coverArtId)

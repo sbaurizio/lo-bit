@@ -8,30 +8,51 @@ import SwiftData
 import SwiftSonic
 import SwiftUI
 
-/// Pilot panel on the left and cover, equalizer and telemetry column on the right.
+/// Media row of the player: pilot panel on the left and cover, equalizer and telemetry column on
+/// the right. Without a pilot the cover stands alone, larger and centred; the swap setting mirrors
+/// the pilot and cover columns.
 struct PixelMediaRow: View {
     let playerState: PlayerState
     let coverImage: CGImage?
     let availableWidth: CGFloat
 
     var body: some View {
-        let panelWidth = max(120, min(200, availableWidth - 154))
+        let store = ThemeStore.shared
         let isPlaying = playerState.playbackState == .playing || playerState.playbackState == .loading
-
-        HStack(alignment: .top, spacing: 10) {
-            PixelPilotPanel(isPlaying: isPlaying, width: panelWidth)
-
-            VStack(spacing: 10) {
-                PixelatedImage(cgImage: coverImage, respectsOriginalCovers: true)
-                    .frame(width: 144, height: 144)
-                    .overlay(HoloBand())
-                    .pixelBrackets()
-
-                PixelEqualizerPanel(isPlaying: isPlaying)
-                PixelStatusPanel(isPlaying: isPlaying)
-            }
-            .frame(width: 144)
+        let panelWidth = max(120, min(200, availableWidth - 154))
+        let largeCoverSide = min(availableWidth, 256)
+        let pilotPanel = PixelPilotPanel(isPlaying: isPlaying, width: panelWidth)
+        let coverColumn = VStack(spacing: 10) {
+            coverArtwork(side: 144)
+            PixelEqualizerPanel(isPlaying: isPlaying, width: 144)
+            PixelStatusPanel(isPlaying: isPlaying)
         }
+        .frame(width: 144)
+
+        if !store.showsPilot {
+            VStack(spacing: 10) {
+                coverArtwork(side: largeCoverSide)
+                PixelEqualizerPanel(isPlaying: isPlaying, width: largeCoverSide)
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            HStack(alignment: .top, spacing: 10) {
+                if store.pilotOnLeft {
+                    pilotPanel
+                    coverColumn
+                } else {
+                    coverColumn
+                    pilotPanel
+                }
+            }
+        }
+    }
+
+    private func coverArtwork(side: CGFloat) -> some View {
+        PixelatedImage(cgImage: coverImage, respectsOriginalCovers: true)
+            .frame(width: side, height: side)
+            .overlay(HoloBand())
+            .pixelBrackets()
     }
 }
 
@@ -40,14 +61,15 @@ private struct PixelPilotPanel: View {
     let width: CGFloat
 
     var body: some View {
-        let palette = ThemeStore.shared.palette
+        let store = ThemeStore.shared
+        let palette = store.palette
         let accent = Color(pixelHex: palette.accent)
         let accent2 = Color(pixelHex: palette.accent2)
 
         PixelPanel(padding: 5) {
             VStack(spacing: 4) {
                 HStack(spacing: 0) {
-                    Text(verbatim: "Anna")
+                    Text(verbatim: store.pilotDisplayName)
                         .pixelFont(.label)
                         .foregroundStyle(accent)
                         .textCase(.uppercase)
@@ -72,6 +94,7 @@ private struct PixelPilotPanel: View {
 
 private struct PixelEqualizerPanel: View {
     let isPlaying: Bool
+    let width: CGFloat
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
@@ -98,7 +121,7 @@ private struct PixelEqualizerPanel: View {
                 .frame(height: 20, alignment: .bottom)
             }
         }
-        .frame(width: 144, height: 28)
+        .frame(width: width, height: 28)
     }
 }
 
@@ -124,7 +147,7 @@ private struct PixelStatusPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: "PILOT")
                         .foregroundStyle(dim)
-                    Text(verbatim: "Anna")
+                    Text(verbatim: store.pilotDisplayName)
                         .foregroundStyle(text)
                     HStack(spacing: 4) {
                         Text(verbatim: "SYNC")
