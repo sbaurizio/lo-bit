@@ -20,7 +20,7 @@ struct PixelPlayerView: View {
     @Environment(ArtworkImageCache.self) private var artworkImageCache
 
     @State private var lyricsViewModel: LyricsViewModel?
-    @State private var showLyrics = false
+    @State private var isLyricsShown = false
     @State private var showQueue = false
     @State private var showAlbumSheet = false
     @State private var songToAddToPlaylist: DisplayableSong?
@@ -38,6 +38,7 @@ struct PixelPlayerView: View {
         let coverArtId: String = playerState.isLiveStream
             ? (playerState.currentRadio?.coverArt ?? "")
             : (playerState.currentTrack?.coverArtId ?? playerState.currentTrack?.id ?? "")
+        let isShowingLyrics = isLyricsShown && lyricsViewModel != nil
 
         ZStack {
             PixelGridBackground()
@@ -50,11 +51,25 @@ struct PixelPlayerView: View {
 
                     ScrollView {
                         VStack(spacing: 0) {
+                            // The media row keeps the slot's size; in lyrics mode it is hidden
+                            // under the in-place pixel lyrics panel, so nothing below shifts.
                             PixelMediaRow(
                                 playerState: playerState,
                                 coverImage: coverImage,
                                 availableWidth: contentWidth
                             )
+                            .frame(maxWidth: .infinity)
+                            .opacity(isShowingLyrics ? 0 : 1)
+                            .allowsHitTesting(!isShowingLyrics)
+                            .accessibilityHidden(isShowingLyrics)
+                            .overlay {
+                                if isShowingLyrics, let lyricsViewModel {
+                                    PixelLyricsView(
+                                        viewModel: lyricsViewModel,
+                                        playerState: playerState
+                                    )
+                                }
+                            }
                             .padding(.top, 8)
 
                             PixelTrackBlock(playerState: playerState, container: container)
@@ -102,11 +117,6 @@ struct PixelPlayerView: View {
         }
         .task(id: playerState.currentTrack?.id) {
             await reloadLyrics(for: playerState)
-        }
-        .sheet(isPresented: $showLyrics) {
-            if let lyricsViewModel {
-                LyricsView(viewModel: lyricsViewModel)
-            }
         }
         .sheet(isPresented: $showQueue) {
             PixelQueueView()
@@ -241,12 +251,12 @@ struct PixelPlayerView: View {
 
         return HStack(spacing: 0) {
             Button {
-                showLyrics = true
+                isLyricsShown.toggle()
             } label: {
                 PixelActionColumn(
                     icon: .lyrics,
                     title: "Lyrics",
-                    color: showLyrics ? accent2 : dim
+                    color: isLyricsShown ? accent2 : dim
                 )
             }
             .buttonStyle(.plain)
@@ -303,6 +313,7 @@ struct PixelPlayerView: View {
               let lyricsService = container?.lyricsService,
               let playerService = container?.playerService else {
             lyricsViewModel = nil
+            isLyricsShown = false
             return
         }
         let newVM = LyricsViewModel(
