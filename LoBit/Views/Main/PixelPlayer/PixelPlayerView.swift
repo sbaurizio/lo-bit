@@ -17,6 +17,7 @@ import AppKit
 struct PixelPlayerView: View {
     @Environment(\.appContainer) private var container
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.pixelPlayerNavigation) private var playerNavigation
     @Environment(ArtworkImageCache.self) private var artworkImageCache
 
     @State private var lyricsViewModel: LyricsViewModel?
@@ -124,19 +125,15 @@ struct PixelPlayerView: View {
             PixelQueueView()
                 .presentationDetents([.large])
         }
+        #if os(macOS)
         .sheet(isPresented: $showAlbumSheet) {
             if let track = playerState.currentTrack,
                let albumId = track.albumId,
                let albumName = track.albumName {
-                #if os(macOS)
                 AlbumDetailMacOS(albumId: albumId, albumName: albumName, coverArtId: track.coverArtId)
-                #else
-                NavigationStack {
-                    AlbumDetailView(albumId: albumId, albumName: albumName, coverArtId: track.coverArtId)
-                }
-                #endif
             }
         }
+        #endif
         .sheet(item: $songToAddToPlaylist) { song in
             AddToPlaylistSheet(song: song)
                 .environment(artworkImageCache)
@@ -228,17 +225,16 @@ struct PixelPlayerView: View {
                 PixelMenuRow(
                     "Go to Album",
                     icon: .pixel(.album),
-                    isEnabled: track?.albumId != nil && isOnline
+                    isEnabled: track?.albumId != nil && isOnline && playerNavigation != nil
                 ) {
                     showMoreMenu = false
-                    guard playerState.currentTrack?.albumId != nil else { return }
-                    showAlbumSheet = true
+                    goToAlbum(playerState)
                 }
                 PixelDivider()
                 PixelMenuRow(
                     "Go to Artist",
                     icon: .pixel(.mic),
-                    isEnabled: track?.artist != nil && isOnline
+                    isEnabled: track?.artist != nil && isOnline && playerNavigation != nil
                 ) {
                     showMoreMenu = false
                     goToArtist(playerState)
@@ -320,8 +316,7 @@ struct PixelPlayerView: View {
         let isOnline = container?.serverState.isOnline == true
         if !playerState.isLiveStream {
             Button("Go to Album", systemImage: "square.stack") {
-                guard playerState.currentTrack?.albumId != nil else { return }
-                showAlbumSheet = true
+                goToAlbum(playerState)
             }
             .disabled(playerState.currentTrack?.albumId == nil || !isOnline)
             Button("Go to Artist", systemImage: "music.mic") {
@@ -355,8 +350,38 @@ struct PixelPlayerView: View {
         }
     }
 
+    /// Opens the current track's album on the current tab's navigation stack, closing the
+    /// full player. On macOS the pixel player is not presented (the system macOS player is),
+    /// so the existing macOS sheet stays.
+    private func goToAlbum(_ playerState: PlayerState) {
+        guard let track = playerState.currentTrack, let albumId = track.albumId else { return }
+        #if os(iOS)
+        playerNavigation?.goToAlbum(albumId, track.albumName ?? "", track.coverArtId)
+        #else
+        showAlbumSheet = true
+        #endif
+    }
+
+    /// Opens the current track's artist on the current tab's navigation stack, closing the
+    /// full player. On macOS the pixel player is not presented, so the existing notification
+    /// flow to `RootViewMacOS` stays. Prefers the track's own `artistId`; falls back to a name
+    /// search only when the track has no artistId (incomplete metadata).
     private func goToArtist(_ playerState: PlayerState) {
         guard let track = playerState.currentTrack else { return }
+        #if os(iOS)
+        guard let playerNavigation else { return }
+        if let artistId = track.artistId {
+            playerNavigation.goToArtist(artistId, track.artist ?? "", track.coverArtId)
+            return
+        }
+        guard let name = track.artist else { return }
+        Task {
+            guard let c = container,
+                  let result = try? await c.libraryService.search(name),
+                  let found = result.artist?.first else { return }
+            playerNavigation.goToArtist(found.id, found.name, found.coverArt)
+        }
+        #else
         if track.artistId != nil {
             postNavigateToArtist(track: track)
             return
@@ -368,6 +393,7 @@ struct PixelPlayerView: View {
                   let found = result.artist?.first else { return }
             postNavigateToArtist(artistId: found.id, artistName: found.name, coverArtId: found.coverArt)
         }
+        #endif
     }
 
     // MARK: - Bottom actions

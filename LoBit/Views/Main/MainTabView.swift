@@ -11,7 +11,12 @@ struct MainTabView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var searchText = ""
     @State private var searchPath = NavigationPath()
+    @State private var discoverPath = NavigationPath()
     @State private var homePath = NavigationPath()
+    /// Navigation paths of the iPad sidebar library tabs, keyed by tab. `LibraryNavigationView`
+    /// binds to its entry so the full player can push an album or artist on whichever tab the
+    /// user is on.
+    @State private var libraryPaths: [AppTab: NavigationPath] = [:]
     @State private var homeScrollToTopToken = 0
     @State private var selectedTab: AppTab = .home
     @State private var showingFullPlayer = false
@@ -76,6 +81,7 @@ struct MainTabView: View {
             .fullScreenCover(isPresented: $showingFullPlayer) {
                 PixelPlayerView()
                     .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
+                    .environment(\.pixelPlayerNavigation, playerNavigation)
             }
     }
 
@@ -95,6 +101,7 @@ struct MainTabView: View {
                 .fullScreenCover(isPresented: $showingFullPlayer) {
                     PixelPlayerView()
                         .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
+                        .environment(\.pixelPlayerNavigation, playerNavigation)
                 }
         } else {
             // iOS 18: no tabViewBottomAccessory API. Float the mini player above the
@@ -124,6 +131,7 @@ struct MainTabView: View {
                 .fullScreenCover(isPresented: $showingFullPlayer) {
                     PixelPlayerView()
                         .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
+                        .environment(\.pixelPlayerNavigation, playerNavigation)
                 }
         }
     }
@@ -158,6 +166,56 @@ struct MainTabView: View {
             }
         )
     }
+
+    /// Full-player navigation requests: close the player, then push the album or artist on the
+    /// stack of the tab the user was on — never a modal sheet or a detached stack — so the
+    /// pixel back button and swipe-back lead back to where they were.
+    private var playerNavigation: PixelPlayerNavigation {
+        PixelPlayerNavigation(
+            goToAlbum: { albumId, albumName, coverArtId in
+                showingFullPlayer = false
+                pushOnCurrentTab(
+                    .albumById(
+                        id: albumId,
+                        name: albumName,
+                        subtitle: "",
+                        coverArtId: coverArtId,
+                        hasZoomSource: false
+                    )
+                )
+            },
+            goToArtist: { artistId, artistName, coverArtId in
+                showingFullPlayer = false
+                pushOnCurrentTab(
+                    .artistById(id: artistId, name: artistName, coverArtId: coverArtId)
+                )
+            }
+        )
+    }
+
+    /// Pushes a destination on the navigation stack of the currently selected tab.
+    private func pushOnCurrentTab(_ destination: HomeDestination) {
+        switch selectedTab {
+        case .home:
+            homePath.append(destination)
+        case .discover:
+            discoverPath.append(destination)
+        case .search:
+            searchPath.append(destination)
+        case .playlists, .albums, .artists, .songs, .favorites, .downloads:
+            var path = libraryPaths[selectedTab] ?? NavigationPath()
+            path.append(destination)
+            libraryPaths[selectedTab] = path
+        }
+    }
+
+    /// Binding for one iPad library tab's navigation stack.
+    private func libraryPathBinding(_ tab: AppTab) -> Binding<NavigationPath> {
+        Binding(
+            get: { libraryPaths[tab] ?? NavigationPath() },
+            set: { libraryPaths[tab] = $0 }
+        )
+    }
     #endif
 
     private var tabs: some View {
@@ -165,6 +223,7 @@ struct MainTabView: View {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 NavigationStack(path: $homePath) {
                     HomeView(scrollToTopToken: homeScrollToTopToken)
+                        .enableSwipeBack()
                 }
                 #if os(iOS)
                 .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
@@ -172,8 +231,17 @@ struct MainTabView: View {
             }
 
             Tab("Discover", systemImage: "sparkles", value: AppTab.discover) {
-                NavigationStack {
+                NavigationStack(path: $discoverPath) {
+                    #if os(iOS)
                     DiscoverView()
+                        .navigationDestination(for: HomeDestination.self) { destination in
+                            HomeDestinationView(destination: destination)
+                        }
+                        .enableSwipeBack()
+                    #else
+                    DiscoverView()
+                        .enableSwipeBack()
+                    #endif
                 }
                 #if os(iOS)
                 .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
@@ -187,22 +255,22 @@ struct MainTabView: View {
             if Self.usesSidebarLayout {
                 TabSection("Library") {
                     Tab("Playlists", systemImage: "music.note.list", value: AppTab.playlists) {
-                        LibraryNavigationView(destination: .libraryPlaylists)
+                        LibraryNavigationView(destination: .libraryPlaylists, path: libraryPathBinding(.playlists))
                     }
                     Tab("Albums", systemImage: "square.stack", value: AppTab.albums) {
-                        LibraryNavigationView(destination: .libraryAlbums)
+                        LibraryNavigationView(destination: .libraryAlbums, path: libraryPathBinding(.albums))
                     }
                     Tab("Artists", systemImage: "music.mic", value: AppTab.artists) {
-                        LibraryNavigationView(destination: .libraryArtists)
+                        LibraryNavigationView(destination: .libraryArtists, path: libraryPathBinding(.artists))
                     }
                     Tab("Songs", systemImage: "music.note", value: AppTab.songs) {
-                        LibraryNavigationView(destination: .librarySongs)
+                        LibraryNavigationView(destination: .librarySongs, path: libraryPathBinding(.songs))
                     }
                     Tab("Favorites", systemImage: "star.fill", value: AppTab.favorites) {
-                        LibraryNavigationView(destination: .libraryFavorites)
+                        LibraryNavigationView(destination: .libraryFavorites, path: libraryPathBinding(.favorites))
                     }
                     Tab("Downloads", systemImage: "arrow.down.circle.fill", value: AppTab.downloads) {
-                        LibraryNavigationView(destination: .libraryDownloads)
+                        LibraryNavigationView(destination: .libraryDownloads, path: libraryPathBinding(.downloads))
                     }
                 }
                 .defaultVisibility(.hidden, for: .tabBar)
@@ -213,6 +281,7 @@ struct MainTabView: View {
                 NavigationStack(path: $searchPath) {
                     SearchView(searchQuery: $searchText, path: $searchPath)
                         .navigationTitle("Search")
+                        .enableSwipeBack()
                 }
                 #if os(iOS)
                 .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
@@ -274,7 +343,7 @@ private struct SidebarAdaptableTabStyle: ViewModifier {
 
 private struct LibraryNavigationView: View {
     let destination: HomeDestination
-    @State private var path = NavigationPath()
+    @Binding var path: NavigationPath
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -282,6 +351,7 @@ private struct LibraryNavigationView: View {
                 .navigationDestination(for: HomeDestination.self) { destination in
                     HomeDestinationView(destination: destination)
                 }
+                .enableSwipeBack()
         }
     }
 }
