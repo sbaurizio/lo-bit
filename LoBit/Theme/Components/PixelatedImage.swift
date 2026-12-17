@@ -4,9 +4,17 @@
 // See LICENSE file in the project root for full license information.
 
 import CoreGraphics
+import Foundation
 import SwiftUI
 
 nonisolated enum PixelQuantizer {
+    private static let bayer = [
+        [0, 8, 2, 10],
+        [12, 4, 14, 6],
+        [3, 11, 1, 9],
+        [15, 7, 13, 5]
+    ]
+
     static func pixelate(_ image: CGImage, size: Int = 48, palette: [PixelRGB]) -> CGImage? {
         guard size > 0,
               !palette.isEmpty,
@@ -28,12 +36,6 @@ nonisolated enum PixelQuantizer {
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue
             | CGImageAlphaInfo.premultipliedLast.rawValue
-        let bayer = [
-            [0, 8, 2, 10],
-            [12, 4, 14, 6],
-            [3, 11, 1, 9],
-            [15, 7, 13, 5]
-        ]
 
         return pixels.withUnsafeMutableBytes { rawBuffer -> CGImage? in
             guard let baseAddress = rawBuffer.baseAddress,
@@ -56,7 +58,7 @@ nonisolated enum PixelQuantizer {
             for y in 0..<size {
                 for x in 0..<size {
                     let index = y * bytesPerRow + x * 4
-                    let threshold = (Double(bayer[y % 4][x % 4]) / 16.0 - 0.5) * 56.0
+                    let threshold = (Double(Self.bayer[y % 4][x % 4]) / 16.0 - 0.5) * 56.0
                     let red = Double(data[index]) + threshold
                     let green = Double(data[index + 1]) + threshold
                     let blue = Double(data[index + 2]) + threshold
@@ -85,8 +87,69 @@ nonisolated enum PixelQuantizer {
     }
 }
 
+/// In-memory cache of palette-dithered covers, keyed by the source image identity, target size
+/// and palette colors. Rows that scroll out and back in reuse the quantized result instead of
+/// re-dithering the cover; `NSCache` evicts entries automatically under memory pressure.
+nonisolated final class PixelatedImageCache: @unchecked Sendable {
+    static let shared = PixelatedImageCache()
+
+    private let cache = NSCache<PixelatedImageCacheKey, PixelatedImageCacheEntry>()
+
+    private init() {
+        cache.countLimit = 512
+    }
+
+    func image(for source: CGImage, size: Int, colors: [String]) -> CGImage? {
+        let key = PixelatedImageCacheKey(imageID: ObjectIdentifier(source), size: size, colors: colors)
+        guard let entry = cache.object(forKey: key), entry.source === source else { return nil }
+        return entry.image
+    }
+
+    func store(_ image: CGImage, for source: CGImage, size: Int, colors: [String]) {
+        let key = PixelatedImageCacheKey(imageID: ObjectIdentifier(source), size: size, colors: colors)
+        cache.setObject(PixelatedImageCacheEntry(image, source: source), forKey: key)
+    }
+}
+
+private nonisolated final class PixelatedImageCacheEntry {
+    let image: CGImage
+    /// Weak back-reference used to verify that the key's address still belongs to the same
+    /// source image (addresses can be reused after a cover is evicted).
+    weak var source: CGImage?
+
+    init(_ image: CGImage, source: CGImage) {
+        self.image = image
+        self.source = source
+    }
+}
+
+private nonisolated final class PixelatedImageCacheKey: NSObject {
+    let imageID: ObjectIdentifier
+    let size: Int
+    let colors: [String]
+
+    init(imageID: ObjectIdentifier, size: Int, colors: [String]) {
+        self.imageID = imageID
+        self.size = size
+        self.colors = colors
+    }
+
+    override func isEqual(_ object: Any?) -> Bool {
+        guard let other = object as? PixelatedImageCacheKey else { return false }
+        return imageID == other.imageID && size == other.size && colors == other.colors
+    }
+
+    override var hash: Int {
+        var hasher = Hasher()
+        hasher.combine(imageID)
+        hasher.combine(size)
+        hasher.combine(colors)
+        return hasher.finalize()
+    }
+}
+
 struct PixelatedImage: View {
-    nonisolated struct RenderKey: Hashable {
+    nonisolated struct RenderKey: Hashable, Sendable {
         let imageID: ObjectIdentifier?
         let colors: [String]
         let size: Int
@@ -96,6 +159,8 @@ struct PixelatedImage: View {
     private let size: Int
     private let respectsOriginalCovers: Bool
     @State private var pixelated: CGImage?
+    @State private var pixelatedKey: RenderKey?
+    @State private var pixelatedSource: CGImage?
 
     init(cgImage: CGImage?, size: Int = 48, respectsOriginalCovers: Bool = false) {
         self.cgImage = cgImage
@@ -111,6 +176,14 @@ struct PixelatedImage: View {
             colors: palette.colors,
             size: size
         )
+        let cached = cgImage.flatMap { sourceImage in
+            PixelatedImageCache.shared.image(
+                for: sourceImage,
+                size: key.size,
+                colors: key.colors
+            )
+        }
+        let rendered = renderedImage(cached: cached, key: key)
 
         Group {
             if showsOriginal {
@@ -123,8 +196,8 @@ struct PixelatedImage: View {
                     Color(pixelHex: palette.bg2)
                         .aspectRatio(1, contentMode: .fit)
                 }
-            } else if let pixelated {
-                Image(decorative: pixelated, scale: 1)
+            } else if let rendered {
+                Image(decorative: rendered, scale: 1)
                     .resizable()
                     .interpolation(.none)
                     .aspectRatio(1, contentMode: .fit)
@@ -136,6 +209,15 @@ struct PixelatedImage: View {
         .task(id: key) {
             guard let sourceImage = cgImage else {
                 pixelated = nil
+                pixelatedKey = nil
+                pixelatedSource = nil
+                return
+            }
+            if PixelatedImageCache.shared.image(
+                for: sourceImage,
+                size: key.size,
+                colors: key.colors
+            ) != nil {
                 return
             }
             let colors = palette.colors.compactMap { PixelRGB(hex: $0) }
@@ -144,8 +226,28 @@ struct PixelatedImage: View {
                 PixelQuantizer.pixelate(sourceImage, size: targetSize, palette: colors)
             }.value
             guard !Task.isCancelled else { return }
+            if let result {
+                PixelatedImageCache.shared.store(
+                    result,
+                    for: sourceImage,
+                    size: key.size,
+                    colors: key.colors
+                )
+            }
             pixelated = result
+            pixelatedKey = key
+            pixelatedSource = sourceImage
         }
+    }
+
+    private func renderedImage(cached: CGImage?, key: RenderKey) -> CGImage? {
+        if let cached { return cached }
+        guard let source = cgImage,
+              let cachedSource = pixelatedSource,
+              cachedSource === source,
+              pixelatedKey == key
+        else { return nil }
+        return pixelated
     }
 
     /// Center-crops a non-square source to square so the unfiltered cover keeps the same framing as

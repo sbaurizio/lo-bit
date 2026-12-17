@@ -114,10 +114,18 @@ struct PixelDownloadsRadioSpinner: View {
 // MARK: - Download row
 
 /// One row of the Downloads panel (prototype `.lrow`): 56-pt pixel cover, title and subtitle.
-struct PixelDownloadsRadioDownloadRow: View {
+struct PixelDownloadsRadioDownloadRow: View, Equatable {
     let title: String
     let subtitle: Text
+    /// Short stable description of `subtitle`, used by `==` so unchanged rows skip body updates.
+    let subtitleIdentity: String
     let coverArtId: String?
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title
+            && lhs.subtitleIdentity == rhs.subtitleIdentity
+            && lhs.coverArtId == rhs.coverArtId
+    }
 
     var body: some View {
         let palette = ThemeStore.shared.palette
