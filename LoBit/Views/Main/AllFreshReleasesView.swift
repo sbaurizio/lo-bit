@@ -17,7 +17,6 @@ struct AllFreshReleasesView: View {
     let vm: AllFreshReleasesViewModel
 
     #if os(iOS)
-    @Environment(\.dismiss) private var dismiss
     @Namespace private var releaseZoomNamespace
     #else
     @State private var selectedRelease: AlbumRecommendation?
@@ -45,12 +44,10 @@ struct AllFreshReleasesView: View {
             legacyContent
             #endif
         }
-        .navigationTitle("Fresh Releases")
         #if os(iOS)
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
-        .enableSwipeBack()
+        .pixelBackButton()
         .pixelScreenBackground()
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .navigationDestination(for: AlbumRecommendation.self) { release in
@@ -64,6 +61,7 @@ struct AllFreshReleasesView: View {
             )
         }
         #else
+        .navigationTitle("Fresh Releases")
         .sheet(isPresented: Binding(
             get: { selectedRelease != nil },
             set: { if !$0 { selectedRelease = nil } }
@@ -98,16 +96,11 @@ struct AllFreshReleasesView: View {
     }
 
     #if os(iOS)
-    /// Pixel-styled Fresh Releases list: back row, big title, month sections with checkered
+    /// Pixel-styled Fresh Releases list: big title, month sections with checkered
     /// panels of pixel rows, pixel spinner while loading and pixel empty state.
     private var pixelContent: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                PixelDiscoverNavRow(title: "Discover") {
-                    dismiss()
-                }
-                .padding(.horizontal, 16)
-
                 PixelBigTitle("Fresh Releases")
                     .padding(.horizontal, 16)
 

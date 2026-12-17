@@ -7,12 +7,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(\.appContainer) private var container
-    @Environment(\.dismiss) private var dismiss
     @State private var downloadsVM: DownloadsViewModel?
-    /// Latches on the first back tap. The toolbar button stays hit-testable while the push
-    /// animation is still running, so without this a second tap can ask for a second pop
-    /// while the first is in flight.
-    @State private var isDismissing = false
 
     var body: some View {
         Group {
@@ -27,25 +22,7 @@ struct SettingsView: View {
         #if os(iOS)
         .navigationTitle("")
         .navigationBarTitleDisplayModeInline()
-        .navigationBarBackButtonHidden(true)
-        .enableSwipeBack()
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    guard !isDismissing else { return }
-                    isDismissing = true
-                    dismiss()
-                } label: {
-                    PixelIcon(.chevronLeft, size: 24, color: Color(pixelHex: ThemeStore.shared.palette.text))
-                        .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Back")
-            }
-            .loBitSharedBackgroundVisibility(.hidden)
-        }
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .pixelBackButton()
         #else
         .navigationTitle("Settings")
         #endif

@@ -39,6 +39,7 @@ struct SongsListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .pixelScreenBackground()
+        .pixelBackButton()
         #else
         .navigationTitle("Songs")
         #endif

@@ -478,6 +478,7 @@ struct PlaylistDetailView: View {
                 pixelEditList
             } else {
                 pixelContentView
+                    .pixelBackButton()
             }
         }
         .alert("Remove downloaded playlist?", isPresented: $showDeleteAlert) {
@@ -1084,20 +1085,6 @@ struct PlaylistDetailView: View {
             }
             .loBitSharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    guard !isDismissing else { return }
-                    isDismissing = true
-                    dismiss()
-                } label: {
-                    PixelIcon(.chevronLeft, size: 16, color: pixelTextColor)
-                }
-                .buttonStyle(PixelPlaylistDetailCircleButtonStyle(size: 38))
-                .disabled(isDismissing)
-                .opacity(isDismissing ? 0.35 : 1)
-                .accessibilityLabel("Back")
-            }
-            .loBitSharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 let addDisabled = container?.serverState.isOnline != true || viewModel?.playlistDetail == nil
                 Button {

@@ -28,8 +28,6 @@ struct ArtistBestOfView: View {
     @Query private var downloadedTracks: [DownloadedTrack]
 
     #if os(iOS)
-    @Environment(\.dismiss) private var dismiss
-    @State private var isDismissing = false
     @State private var swipeGroup = SwipeRevealGroup()
     #endif
 
@@ -93,46 +91,14 @@ struct ArtistBestOfView: View {
         .loBitContentWidth()
         .navigationTitle("")
         .navigationBarTitleDisplayModeInline()
-        .navigationBarBackButtonHidden(true)
+        .pixelBackButton()
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .pixelScreenBackground()
-        .enableSwipeBack()
         .environment(swipeGroup)
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                pixelBackButton
-            }
-            .loBitSharedBackgroundVisibility(.hidden)
-        }
         .task { await loadBestOf() }
         .task(id: effectiveCoverArtId) { await loadHeaderColor() }
-    }
-
-    private var pixelBackButton: some View {
-        let hi = Color(pixelHex: ThemeStore.shared.palette.hi)
-
-        return Button {
-            guard !isDismissing else { return }
-            isDismissing = true
-            dismiss()
-        } label: {
-            HStack(spacing: 4) {
-                PixelIcon(.chevronLeft, size: 24, color: hi)
-                if !artistName.isEmpty {
-                    Text(verbatim: artistName)
-                        .pixelFont(.body)
-                        .foregroundStyle(hi)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: 200, alignment: .leading)
-            .frame(height: 40)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Back")
     }
 
     private func pixelEmptyState(

@@ -42,6 +42,7 @@ struct ArtistListView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .pixelScreenBackground()
+        .pixelBackButton()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: 6) {
@@ -597,6 +598,7 @@ struct OfflineArtistAlbumsView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .pixelScreenBackground()
+        .pixelBackButton()
         .loBitContentWidth()
     }
     #else

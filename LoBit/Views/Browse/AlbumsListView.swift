@@ -48,6 +48,7 @@ struct AlbumsListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .pixelScreenBackground()
+        .pixelBackButton()
         #else
         .navigationTitle("Albums")
         #endif

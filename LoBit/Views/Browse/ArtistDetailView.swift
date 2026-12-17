@@ -1006,6 +1006,7 @@ extension ArtistDetailView {
         .pixelScreenBackground()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .pixelBackButton()
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .tint(text)

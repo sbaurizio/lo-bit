@@ -45,6 +45,7 @@ struct PlaylistListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .pixelScreenBackground()
+        .pixelBackButton()
         #else
         .loBitContentWidth()
         .navigationTitle("Playlists")

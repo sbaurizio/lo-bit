@@ -58,7 +58,6 @@ struct AlbumDetailView: View {
     }
 
     @Environment(\.appContainer) private var container
-    @Environment(\.dismiss) private var dismiss
     @Environment(DominantColorExtractor.self) private var colorExtractor
     @Environment(ArtworkImageCache.self) private var artworkImageCache
     @State private var viewModel: AlbumDetailViewModel?
@@ -77,10 +76,6 @@ struct AlbumDetailView: View {
     /// hero rather than fading in over it.
     @State private var isCoverExpanded = false
     @Namespace private var coverZoom
-    /// Latches on the first back tap. The toolbar button stays hit-testable while the push
-    /// animation is still running, so without this a second tap can ask for a second pop
-    /// while the first is in flight.
-    @State private var isDismissing = false
     @Query private var albumFavoriteMatches: [FavoriteRecord]
     @Query private var downloadedAlbumTracks: [DownloadedTrack]
 
@@ -242,28 +237,7 @@ struct AlbumDetailView: View {
         .environment(\.loBitPlayingAccent, Color(pixelHex: palette.accent2))
         .navigationTitle("")
         .navigationBarTitleDisplayModeInline()
-        .navigationBarBackButtonHidden(true)
-        #if os(iOS)
-        .enableSwipeBack()
-        #endif
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    guard !isDismissing else { return }
-                    isDismissing = true
-                    dismiss()
-                } label: {
-                    PixelIcon(.chevronLeft, size: 24, color: text)
-                        .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Back")
-            }
-            #if os(iOS)
-            .loBitSharedBackgroundVisibility(.hidden)
-            #endif
-        }
+        .pixelBackButton()
         .loBitFullScreenCover(isPresented: $isCoverExpanded) {
             ExpandedCoverOverlay(
                 coverArtId: albumCoverId,

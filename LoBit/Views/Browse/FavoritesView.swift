@@ -39,6 +39,7 @@ struct FavoritesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .pixelScreenBackground()
+        .pixelBackButton()
         .environment(swipeGroup)
         #else
         .loBitContentWidth()
