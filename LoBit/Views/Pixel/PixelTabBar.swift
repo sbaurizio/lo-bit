@@ -55,9 +55,9 @@ struct PixelTabBar: View {
             selection = tab
         } label: {
             VStack(spacing: 2) {
-                PixelIcon(tab.iconName, size: 32, color: color)
+                PixelIcon(tab.iconName, size: 24, color: color)
                 Text(tab.title)
-                    .pixelFont(.label)
+                    .pixelFont(.caption)
                     .foregroundStyle(color)
                     .textCase(.uppercase)
                     .lineLimit(1)
