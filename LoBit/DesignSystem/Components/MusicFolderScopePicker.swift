@@ -12,9 +12,14 @@ import SwiftUI
 /// Renders nothing at all unless the server reports more than one library, which is the case for
 /// almost every server: the point is to stay invisible for the people this does not concern.
 /// The selection is persisted per server and survives a relaunch.
+///
+/// On iOS (pixel UI) the picker is a pixel dropdown menu (prototype 12); macOS keeps the system Menu.
 struct MusicFolderScopePicker: View {
     @Environment(\.appContainer) private var container
     @State private var folders: [MusicFolder] = []
+    #if os(iOS)
+    @State private var showMenu = false
+    #endif
 
     private var activeServer: ServerSnapshot? { container?.serverState.activeServer }
     private var selectedId: String? { activeServer?.selectedMusicFolderId }
@@ -29,6 +34,9 @@ struct MusicFolderScopePicker: View {
     var body: some View {
         Group {
             if folders.count > 1 {
+                #if os(iOS)
+                pixelMenuButton
+                #else
                 Menu {
                     Picker("Library", selection: selectionBinding) {
                         Text("All Libraries").tag(String?.none)
@@ -43,10 +51,63 @@ struct MusicFolderScopePicker: View {
                         .lineLimit(1)
                 }
                 .accessibilityLabel(Text("Library: \(selectedName)"))
+                #endif
             }
         }
         .task(id: activeServer?.id) { await loadFolders() }
     }
+
+    #if os(iOS)
+    private var pixelMenuButton: some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+
+        return Button {
+            showMenu.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                PixelIcon(.album, size: 16, color: dim)
+                Text(verbatim: selectedName)
+                    .pixelFont(.caption)
+                    .foregroundStyle(text)
+                    .lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Library: \(selectedName)"))
+        .pixelMenu(isPresented: $showMenu, anchor: .host(edge: .leading)) {
+            PixelMenuPanel(minWidth: 224) {
+                PixelMenuHeader("Library")
+                PixelMenuRow(
+                    "All Libraries",
+                    isSelected: selectedId == nil,
+                    showsCheckmark: true
+                ) {
+                    showMenu = false
+                    applySelection(nil)
+                }
+                ForEach(Array(folders.enumerated()), id: \.element.id) { _, folder in
+                    PixelDivider()
+                    PixelMenuRow(
+                        verbatim: folder.name ?? folder.id,
+                        isSelected: selectedId == folder.id,
+                        showsCheckmark: true
+                    ) {
+                        showMenu = false
+                        applySelection(folder.id)
+                    }
+                }
+            }
+        }
+    }
+
+    private func applySelection(_ folderId: String?) {
+        guard folderId != selectedId else { return }
+        Task { await apply(folderId) }
+    }
+    #endif
 
     private var selectionBinding: Binding<String?> {
         Binding(

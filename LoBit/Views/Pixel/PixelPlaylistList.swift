@@ -205,11 +205,14 @@ struct PixelPlaylistListPlaylistItem: View {
     let layout: PixelPlaylistListLayout
     var zoomNamespace: Namespace.ID? = nil
     var onActionCompleted: (() -> Void)? = nil
+    /// Asks the hosting screen to present the shared delete confirmation (hoisted out of the
+    /// clipped list panel so the pixel action sheet can cover the screen). Passes the playlist
+    /// and whether it has downloaded tracks on this device.
+    var onDeleteRequested: ((Playlist, Bool) -> Void)? = nil
 
     @Environment(\.appContainer) private var container
     @Environment(ArtworkImageCache.self) private var artworkImageCache
     @State private var coverImage: PlatformImage?
-    @State private var showDeleteConfirm = false
     /// Drives the delete dialog's "playlist only / + downloads" choice — present only when the
     /// playlist has a downloaded copy on this device.
     @Query private var downloadedMatches: [DownloadedPlaylist]
@@ -218,12 +221,14 @@ struct PixelPlaylistListPlaylistItem: View {
         playlist: Playlist,
         layout: PixelPlaylistListLayout,
         zoomNamespace: Namespace.ID? = nil,
-        onActionCompleted: (() -> Void)? = nil
+        onActionCompleted: (() -> Void)? = nil,
+        onDeleteRequested: ((Playlist, Bool) -> Void)? = nil
     ) {
         self.playlist = playlist
         self.layout = layout
         self.zoomNamespace = zoomNamespace
         self.onActionCompleted = onActionCompleted
+        self.onDeleteRequested = onDeleteRequested
         let pid = playlist.id
         _downloadedMatches = Query(filter: #Predicate<DownloadedPlaylist> { $0.playlistId == pid })
     }
@@ -247,29 +252,8 @@ struct PixelPlaylistListPlaylistItem: View {
             displaySubtitle: "Playlist",
             coverArtId: playlist.coverArt,
             coverImage: coverImage,
-            onDelete: { showDeleteConfirm = true }
+            onDelete: { onDeleteRequested?(playlist, !downloadedMatches.isEmpty) }
         )
-        .deletePlaylistConfirmation(
-            playlistName: playlist.name,
-            isPresented: $showDeleteConfirm,
-            hasDownloads: !downloadedMatches.isEmpty
-        ) { purgeDownloads in
-            Task {
-                guard let container else { return }
-                do {
-                    // The service deletes server-side first and rolls its own cache back on failure, so it is
-                    // safe to refresh the (server-fresh) list only AFTER a confirmed success.
-                    try await container.playlistService.deletePlaylist(id: playlist.id, purgeDownloads: purgeDownloads)
-                    onActionCompleted?()
-                    container.toastService.showConfirmation("Playlist deleted")
-                } catch {
-                    // Server refused / unreachable: surface it and leave the playlist in place. Do NOT refresh
-                    // or remove anything locally — the deletion never happened.
-                    Logger.playlist.error("[PLAYLIST] delete failed id=\(playlist.id, privacy: .public): \(error, privacy: .public)")
-                    container.toastService.showError("Couldn't delete playlist. Please try again.")
-                }
-            }
-        }
     }
 
     private var rowContent: some View {
@@ -466,10 +450,13 @@ struct PixelPlaylistListOfflineRow: View {
 
 // MARK: - Filter menu
 
-/// Pixel counterpart of `PlaylistKindFilterMenu` for the Playlists toolbar: the same per-server
-/// checkbox menu that stays open across taps, labelled with the prototype filter / filter-on glyph.
+/// Pixel counterpart of `PlaylistKindFilterMenu` for the Playlists toolbar: the pixel filter /
+/// filter-on glyph button toggling the dropdown panel presented by the hosting screen.
 struct PixelPlaylistListFilterMenu: View {
     @Environment(\.appContainer) private var container
+
+    @Binding var isPresented: Bool
+    @Binding var anchorFrame: CGRect
 
     private var activeServer: ServerSnapshot? { container?.serverState.activeServer }
     private var hidden: Set<PlaylistKind> { activeServer?.hiddenPlaylistKindSet ?? [] }
@@ -478,35 +465,54 @@ struct PixelPlaylistListFilterMenu: View {
     var body: some View {
         let accent = Color(pixelHex: ThemeStore.shared.palette.accent)
 
-        Menu {
-            Section("Show") {
-                ForEach(PlaylistKind.displayOrder) { kind in
-                    Toggle(isOn: binding(for: kind)) {
-                        Text(String(localized: kind.title))
-                    }
-                    .disabled(PlaylistKind.isLastVisible(kind, hidden: hidden))
-                }
-            }
+        Button {
+            isPresented.toggle()
         } label: {
             PixelPlaylistListGlyphIcon(isFiltering ? .filterOn : .filter, size: 24, color: accent)
                 .frame(width: 40, height: 40)
                 .contentShape(Rectangle())
         }
-        // Checkboxes, not a picker: hiding two kinds is one decision, and a menu that closed on the
-        // first tick would make the user reopen it for every one of them.
-        .menuActionDismissBehavior(.disabled)
+        .buttonStyle(.plain)
         .accessibilityLabel(Text("Filter Playlists"))
         .accessibilityValue(Text(isFiltering ? "Filter active" : "All types shown"))
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            anchorFrame = frame
+        }
     }
+}
 
-    private func binding(for kind: PlaylistKind) -> Binding<Bool> {
-        Binding(
-            get: { !hidden.contains(kind) },
-            set: { shown in
-                guard shown == hidden.contains(kind) else { return }
-                Task { await apply(kind, isHidden: !shown) }
+/// Pixel dropdown panel for the Playlists type filter (prototype 12 phone 2): "Show" heading
+/// with checkbox rows that stay open across taps; the last visible kind is locked (disabled)
+/// so the list can never be emptied.
+struct PixelPlaylistListFilterMenuPanel: View {
+    @Environment(\.appContainer) private var container
+
+    private var activeServer: ServerSnapshot? { container?.serverState.activeServer }
+    private var hidden: Set<PlaylistKind> { activeServer?.hiddenPlaylistKindSet ?? [] }
+
+    var body: some View {
+        PixelMenuPanel(minWidth: 224) {
+            PixelMenuHeader("Show")
+            ForEach(Array(PlaylistKind.displayOrder.enumerated()), id: \.element) { index, kind in
+                if index > 0 {
+                    PixelDivider()
+                }
+                let shown = !hidden.contains(kind)
+                let locked = PlaylistKind.isLastVisible(kind, hidden: hidden)
+                PixelMenuRow(
+                    verbatim: String(localized: kind.title),
+                    icon: .glyph(shown ? .checkboxOn : .checkboxOff),
+                    isSelected: shown,
+                    isEnabled: !locked
+                ) {
+                    // Checkboxes, not a picker: hiding two kinds is one decision, and the menu stays
+                    // open so the user does not have to reopen it for every one of them.
+                    Task { await apply(kind, isHidden: shown) }
+                }
             }
-        )
+        }
     }
 
     /// Persists one checkbox. Sends the single change rather than the whole set: the menu stays

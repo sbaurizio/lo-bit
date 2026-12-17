@@ -330,11 +330,7 @@ struct CollectionContextMenuModifier: ViewModifier {
                     displaySubtitle: displaySubtitle
                 )
             }
-            .alert("Pin Limit Reached", isPresented: $showPinLimitAlert) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(PinError.limitReached.errorDescription ?? "")
-            }
+            .pinLimitAlert(isPresented: $showPinLimitAlert)
     }
 }
 
@@ -481,15 +477,35 @@ struct LazyCollectionContextMenuModifier: ViewModifier {
                     displaySubtitle: displaySubtitle
                 )
             }
-            .alert("Pin Limit Reached", isPresented: $showPinLimitAlert) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(PinError.limitReached.errorDescription ?? "")
-            }
+            .pinLimitAlert(isPresented: $showPinLimitAlert)
     }
 }
 
 // MARK: - View extensions
+
+private extension View {
+    /// "Pin Limit Reached" notification: pixel alert on iOS, system alert on macOS.
+    @ViewBuilder
+    func pinLimitAlert(isPresented: Binding<Bool>) -> some View {
+        #if os(iOS)
+        pixelConfirmationDialog(
+            "Pin Limit Reached",
+            isPresented: isPresented,
+            message: LocalizedStringKey(PinError.limitReached.errorDescription ?? ""),
+            confirmTitle: "OK",
+            isDestructive: false,
+            onConfirm: {},
+            cancelTitle: nil
+        )
+        #else
+        alert("Pin Limit Reached", isPresented: isPresented) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(PinError.limitReached.errorDescription ?? "")
+        }
+        #endif
+    }
+}
 
 extension View {
     func songContextMenu(song: DisplayableSong, coverImage: PlatformImage? = nil) -> some View {

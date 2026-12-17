@@ -17,6 +17,8 @@ struct ArtistListView: View {
 
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var showArtistSortMenu = false
+    @State private var artistSortMenuAnchor: CGRect = .zero
     #endif
 
     var body: some View {
@@ -43,10 +45,20 @@ struct ArtistListView: View {
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .pixelScreenBackground()
         .pixelBackButton()
+        .pixelMenu(
+            isPresented: $showArtistSortMenu,
+            anchor: .windowTrailingBelow(artistSortMenuAnchor)
+        ) {
+            PixelArtistListSortMenuPanel(sort: $artistSort, isPresented: $showArtistSortMenu)
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: 6) {
-                    PixelArtistListSortMenu(sort: $artistSort)
+                    PixelArtistListSortMenu(
+                        sort: $artistSort,
+                        isPresented: $showArtistSortMenu,
+                        anchorFrame: $artistSortMenuAnchor
+                    )
                     PixelArtistListLayoutToggle(gridLayout: $gridLayout)
                 }
             }

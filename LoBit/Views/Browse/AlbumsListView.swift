@@ -11,6 +11,10 @@ import OSLog
 struct AlbumsListView: View {
     @Environment(\.appContainer) private var container
     @State private var viewModel: AlbumListViewModel?
+    #if os(iOS)
+    @State private var showSortMenu = false
+    @State private var sortMenuAnchor: CGRect = .zero
+    #endif
     /// Shared album ordering, persisted and reused by the artist discography too.
     @AppStorage("lo-bit.albumSort") private var albumSort: AlbumSort = .recentlyAdded
     /// Honor saved choices; otherwise use a grid when the window has room for one.
@@ -49,6 +53,12 @@ struct AlbumsListView: View {
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .pixelScreenBackground()
         .pixelBackButton()
+        .pixelMenu(
+            isPresented: $showSortMenu,
+            anchor: .windowTrailingBelow(sortMenuAnchor)
+        ) {
+            PixelAlbumSortMenuPanel(sort: $albumSort, isPresented: $showSortMenu)
+        }
         #else
         .navigationTitle("Albums")
         #endif
@@ -56,7 +66,11 @@ struct AlbumsListView: View {
             ToolbarItem(placement: .primaryAction) {
                 #if os(iOS)
                 HStack(spacing: 2) {
-                    PixelAlbumSortMenu(sort: $albumSort)
+                    PixelAlbumSortMenu(
+                        sort: $albumSort,
+                        isPresented: $showSortMenu,
+                        anchorFrame: $sortMenuAnchor
+                    )
                     Button {
                         gridLayout.toggle()
                     } label: {

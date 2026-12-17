@@ -68,6 +68,8 @@ struct AlbumDetailView: View {
     @State private var pendingDownloadRequest: AlbumDownloadRequest?
     @State private var isAlbumPinned = false
     @State private var showPinLimitAlert = false
+    @State private var showAlbumMoreMenu = false
+    @State private var albumMoreMenuAnchor: CGRect = .zero
     #if os(iOS)
     /// Keeps one swiped track row open at a time.
     @State private var swipeGroup = SwipeRevealGroup()
@@ -216,16 +218,42 @@ struct AlbumDetailView: View {
         // No soft blur under the nav bar.
         .loBitHideTopScrollEdgeEffect()
         .pixelScreenBackground()
-        .alert("Remove downloaded album?", isPresented: $showDeleteAlert) {
-            Button("Remove", role: .destructive) { Task { await viewModel?.deleteDownload() } }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("The audio files will be deleted from this device.")
-        }
-        .alert("Pin Limit Reached", isPresented: $showPinLimitAlert) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(PinError.limitReached.errorDescription ?? "")
+        .pixelConfirmationDialog(
+            "Remove downloaded album?",
+            isPresented: $showDeleteAlert,
+            message: "The audio files will be deleted from this device.",
+            confirmTitle: "Remove",
+            isDestructive: true,
+            onConfirm: { Task { await viewModel?.deleteDownload() } }
+        )
+        .pixelConfirmationDialog(
+            "Pin Limit Reached",
+            isPresented: $showPinLimitAlert,
+            message: LocalizedStringKey(PinError.limitReached.errorDescription ?? ""),
+            confirmTitle: "OK",
+            isDestructive: false,
+            onConfirm: {},
+            cancelTitle: nil
+        )
+        .pixelMenu(
+            isPresented: $showAlbumMoreMenu,
+            anchor: .frame(albumMoreMenuAnchor, edge: .trailing)
+        ) {
+            PixelAlbumMoreMenuPanel(
+                instantMixEnabled: !displaySongs().isEmpty && isOnline,
+                showsReset: colorExtractor.colorOverride(for: albumCoverId) != nil,
+                isPresented: $showAlbumMoreMenu,
+                onInstantMix: {
+                    HapticFeedback.medium.trigger()
+                    startInstantMix(from: .album(id: albumId), using: container)
+                },
+                onThemeColour: {
+                    showThemeColorPicker = true
+                },
+                onReset: {
+                    resetThemeColor()
+                }
+            )
         }
         .sheet(item: $songToAddToPlaylist) { song in
             AddToPlaylistSheet(song: song)
@@ -691,6 +719,20 @@ struct AlbumDetailView: View {
     }
 
     private func moreMenu(text: Color) -> some View {
+        #if os(iOS)
+        Button {
+            showAlbumMoreMenu.toggle()
+        } label: {
+            actionIcon(.more, color: text)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("More options")
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            albumMoreMenuAnchor = frame
+        }
+        #else
         Menu {
             Button("Instant Mix", systemImage: instantMixSymbol) {
                 HapticFeedback.medium.trigger()
@@ -714,6 +756,7 @@ struct AlbumDetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("More options")
+        #endif
     }
 
     // MARK: - Download format sheet
@@ -743,6 +786,42 @@ struct AlbumDetailView: View {
         #else
         sheet
         #endif
+    }
+}
+
+/// Pixel dropdown panel for the album "…" menu (prototype 12 phone 3): Instant Mix, a divider,
+/// Theme colour (launches the system colour picker) and Reset to cover colour when overriding.
+private struct PixelAlbumMoreMenuPanel: View {
+    let instantMixEnabled: Bool
+    let showsReset: Bool
+    @Binding var isPresented: Bool
+    let onInstantMix: () -> Void
+    let onThemeColour: () -> Void
+    let onReset: () -> Void
+
+    var body: some View {
+        PixelMenuPanel(minWidth: 224) {
+            PixelMenuRow(
+                "Instant Mix",
+                icon: .pixel(.sparkles),
+                isEnabled: instantMixEnabled
+            ) {
+                isPresented = false
+                onInstantMix()
+            }
+            PixelDivider()
+            PixelMenuRow("Theme colour", icon: .pixel(.palette)) {
+                isPresented = false
+                onThemeColour()
+            }
+            if showsReset {
+                PixelDivider()
+                PixelMenuRow("Reset to cover colour", icon: .glyph(.undo)) {
+                    isPresented = false
+                    onReset()
+                }
+            }
+        }
     }
 }
 

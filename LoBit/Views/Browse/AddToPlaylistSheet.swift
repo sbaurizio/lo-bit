@@ -16,6 +16,12 @@ struct AddToPlaylistSheet: View {
     @State private var pendingDuplicate: DuplicateConfirmation?
 
     var body: some View {
+        let pending = pendingDuplicate
+        let duplicateMessage: LocalizedStringKey = { () -> LocalizedStringKey in
+            guard let dup = pending else { return "" }
+            return "\"\(dup.songName)\" is already in \"\(dup.playlistName)\". Add it again?"
+        }()
+
         Group {
             #if os(macOS)
             macOSContent
@@ -46,19 +52,17 @@ struct AddToPlaylistSheet: View {
                 }
             }
         }
-        .alert(
+        .pixelConfirmationDialog(
             "Already in Playlist",
             isPresented: Binding(
                 get: { pendingDuplicate != nil },
                 set: { if !$0 { pendingDuplicate = nil } }
             ),
-            presenting: pendingDuplicate
-        ) { dup in
-            Button("Cancel", role: .cancel) {
-                pendingDuplicate = nil
-            }
-            Button("Add Anyway") {
-                guard let vm else { return }
+            message: duplicateMessage,
+            confirmTitle: "Add Anyway",
+            isDestructive: false,
+            onConfirm: {
+                guard let vm, let dup = pending else { return }
                 let playlist = dup.playlist
                 pendingDuplicate = nil
                 Task {
@@ -67,9 +71,7 @@ struct AddToPlaylistSheet: View {
                     }
                 }
             }
-        } message: { dup in
-            Text("\"\(dup.songName)\" is already in \"\(dup.playlistName)\". Add it again?")
-        }
+        )
     }
 
     #if os(macOS)

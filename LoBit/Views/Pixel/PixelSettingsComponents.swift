@@ -3,7 +3,38 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
+import Observation
 import SwiftUI
+
+#if os(iOS)
+/// One option of a pixel settings picker menu.
+@MainActor
+private struct PixelSettingsMenuChoice {
+    let title: LocalizedStringKey
+    let isSelected: Bool
+    let action: () -> Void
+}
+
+/// Presents the pixel choice menu of a `PixelSettingsPickerRow` from its enclosing
+/// `PixelSettingsSection` (outside the clipped section panel, covering the whole window).
+@Observable
+@MainActor
+private final class PixelSettingsMenuCoordinator {
+    var choices: [PixelSettingsMenuChoice] = []
+    var anchor: CGRect = .zero
+    var isPresented = false
+
+    func present(choices: [PixelSettingsMenuChoice], anchor: CGRect) {
+        self.choices = choices
+        self.anchor = anchor
+        isPresented = true
+    }
+
+    func dismiss() {
+        isPresented = false
+    }
+}
+#endif
 
 // MARK: - Section panel
 
@@ -14,6 +45,9 @@ struct PixelSettingsSection<Content: View>: View {
     private let title: LocalizedStringKey
     private let footer: LocalizedStringKey?
     private let content: () -> Content
+    #if os(iOS)
+    @State private var menuCoordinator = PixelSettingsMenuCoordinator()
+    #endif
 
     init(
         _ title: LocalizedStringKey,
@@ -26,6 +60,36 @@ struct PixelSettingsSection<Content: View>: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        sectionBody
+            .environment(menuCoordinator)
+            .pixelMenu(
+                isPresented: menuPresentedBinding,
+                anchor: .frame(menuCoordinator.anchor, edge: .trailing)
+            ) {
+                PixelMenuPanel(minWidth: 224) {
+                    ForEach(Array(menuCoordinator.choices.enumerated()), id: \.offset) { index, choice in
+                        if index > 0 {
+                            PixelDivider()
+                        }
+                        PixelMenuRow(
+                            choice.title,
+                            isSelected: choice.isSelected,
+                            showsCheckmark: true
+                        ) {
+                            menuCoordinator.dismiss()
+                            choice.action()
+                        }
+                    }
+                }
+            }
+            .zIndex(menuCoordinator.isPresented ? 1000 : 0)
+        #else
+        sectionBody
+        #endif
+    }
+
+    private var sectionBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             PixelSectionHeader(title)
             PixelPanel(padding: 0) {
@@ -43,6 +107,21 @@ struct PixelSettingsSection<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    #if os(iOS)
+    private var menuPresentedBinding: Binding<Bool> {
+        Binding(
+            get: { menuCoordinator.isPresented },
+            set: { newValue in
+                if newValue {
+                    menuCoordinator.isPresented = true
+                } else {
+                    menuCoordinator.dismiss()
+                }
+            }
+        )
+    }
+    #endif
 }
 
 // MARK: - Navigation row
@@ -87,13 +166,18 @@ struct PixelSettingsNavLink<Destination: View, RowLabel: View>: View {
 // MARK: - Choice row
 
 /// Settings row that opens a menu of choices. On iOS the current value is drawn in the accent
-/// pixel font next to a chevron and tapping the row opens a `Menu` (prototype `.row .val .chev`);
-/// on macOS it keeps the system `Picker` with the `.menu` style.
+/// pixel font next to a chevron and tapping the row opens a pixel dropdown menu (prototype 12
+/// `.menu`); on macOS it keeps the system `Picker` with the `.menu` style.
 struct PixelSettingsPickerRow<Value: Hashable, RowLabel: View>: View {
     private let selection: Binding<Value>
     private let options: [Value]
     private let optionTitle: (Value) -> LocalizedStringKey
     private let label: RowLabel
+
+    #if os(iOS)
+    @Environment(PixelSettingsMenuCoordinator.self) private var menuCoordinator
+    @State private var anchorFrame: CGRect = .zero
+    #endif
 
     init(
         selection: Binding<Value>,
@@ -128,18 +212,8 @@ struct PixelSettingsPickerRow<Value: Hashable, RowLabel: View>: View {
         let accent = Color(pixelHex: palette.accent)
         let line = Color(pixelHex: palette.line)
 
-        return Menu {
-            ForEach(options, id: \.self) { option in
-                Button {
-                    selection.wrappedValue = option
-                } label: {
-                    if option == selection.wrappedValue {
-                        Label(optionTitle(option), systemImage: "checkmark")
-                    } else {
-                        Text(optionTitle(option))
-                    }
-                }
-            }
+        return Button {
+            presentMenu()
         } label: {
             HStack(spacing: 10) {
                 label
@@ -154,6 +228,24 @@ struct PixelSettingsPickerRow<Value: Hashable, RowLabel: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            anchorFrame = frame
+        }
+    }
+
+    private func presentMenu() {
+        let current = selection.wrappedValue
+        let choices = options.map { option in
+            PixelSettingsMenuChoice(
+                title: optionTitle(option),
+                isSelected: option == current
+            ) {
+                selection.wrappedValue = option
+            }
+        }
+        menuCoordinator.present(choices: choices, anchor: anchorFrame)
     }
     #endif
 }

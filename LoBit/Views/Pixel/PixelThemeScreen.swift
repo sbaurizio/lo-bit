@@ -118,21 +118,23 @@ struct PixelThemeScreen: View {
         ) { result in
             handleImportSelection(result)
         }
-        .confirmationDialog(
+        .pixelConfirmationDialog(
             "Remove theme pack?",
             isPresented: $showRemoveConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("Remove", role: .destructive) {
+            message: "The pack will be removed from this device. You can import it again later.",
+            confirmTitle: "Remove",
+            isDestructive: true,
+            onConfirm: {
                 if let themeToRemove {
                     removeThemePack(themeToRemove)
                 }
-            }
-            Button("Cancel", role: .cancel) {
+            },
+            style: .actionSheet
+        )
+        .onChange(of: showRemoveConfirm) { _, isPresented in
+            if !isPresented {
                 themeToRemove = nil
             }
-        } message: {
-            Text("The pack will be removed from this device. You can import it again later.")
         }
     }
 

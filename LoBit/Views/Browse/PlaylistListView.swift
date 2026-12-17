@@ -13,6 +13,11 @@ struct PlaylistListView: View {
     @Environment(\.appContainer) private var container
     @State private var viewModel: PlaylistListViewModel?
     @State private var showCreateSheet = false
+    #if os(iOS)
+    @State private var showFilterMenu = false
+    @State private var filterMenuAnchor: CGRect = .zero
+    @State private var pendingPlaylistDelete: PlaylistListDeleteRequest?
+    #endif
     /// List vs grid, mirroring the albums screen: adaptive defaults, its own saved choice.
     #if os(macOS)
     @AppStorage("lo-bit.playlistListGrid") private var gridLayout = true
@@ -46,6 +51,12 @@ struct PlaylistListView: View {
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .pixelScreenBackground()
         .pixelBackButton()
+        .pixelMenu(
+            isPresented: $showFilterMenu,
+            anchor: .windowTrailingBelow(filterMenuAnchor)
+        ) {
+            PixelPlaylistListFilterMenuPanel()
+        }
         #else
         .loBitContentWidth()
         .navigationTitle("Playlists")
@@ -56,7 +67,10 @@ struct PlaylistListView: View {
             // Online only: offline the screen lists downloaded playlists, which this does not filter.
             if container?.serverState.isOnline == true {
                 ToolbarItem(placement: .primaryAction) {
-                    PixelPlaylistListFilterMenu()
+                    PixelPlaylistListFilterMenu(
+                        isPresented: $showFilterMenu,
+                        anchorFrame: $filterMenuAnchor
+                    )
                 }
                 .loBitSharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .primaryAction) {
@@ -310,7 +324,10 @@ struct PlaylistListView: View {
                                         playlist: playlist,
                                         layout: .cell,
                                         zoomNamespace: zoomNamespace,
-                                        onActionCompleted: { Task { await vm.load() } }
+                                        onActionCompleted: { Task { await vm.load() } },
+                                        onDeleteRequested: { target, hasDownloads in
+                                            pendingPlaylistDelete = PlaylistListDeleteRequest(playlist: target, hasDownloads: hasDownloads)
+                                        }
                                     )
                                 }
                                 .buttonStyle(.plain)
@@ -350,7 +367,10 @@ struct PlaylistListView: View {
                                             playlist: playlist,
                                             layout: .row,
                                             zoomNamespace: zoomNamespace,
-                                            onActionCompleted: { Task { await vm.load() } }
+                                            onActionCompleted: { Task { await vm.load() } },
+                                            onDeleteRequested: { target, hasDownloads in
+                                                pendingPlaylistDelete = PlaylistListDeleteRequest(playlist: target, hasDownloads: hasDownloads)
+                                            }
                                         )
                                     }
                                     .buttonStyle(.plain)
@@ -372,6 +392,32 @@ struct PlaylistListView: View {
             await vm.loadBestOf()
         }
         .miniPlayerBottomMargin()
+        .deletePlaylistConfirmation(
+            playlistName: pendingPlaylistDelete?.playlist.name ?? "",
+            isPresented: Binding(
+                get: { pendingPlaylistDelete != nil },
+                set: { if !$0 { pendingPlaylistDelete = nil } }
+            ),
+            hasDownloads: pendingPlaylistDelete?.hasDownloads ?? false
+        ) { purgeDownloads in
+            guard let pending = pendingPlaylistDelete else { return }
+            let playlist = pending.playlist
+            Task {
+                guard let container else { return }
+                do {
+                    // The service deletes server-side first and rolls its own cache back on failure, so it is
+                    // safe to refresh the (server-fresh) list only AFTER a confirmed success.
+                    try await container.playlistService.deletePlaylist(id: playlist.id, purgeDownloads: purgeDownloads)
+                    await vm.load()
+                    container.toastService.showConfirmation("Playlist deleted")
+                } catch {
+                    // Server refused / unreachable: surface it and leave the playlist in place. Do NOT refresh
+                    // or remove anything locally — the deletion never happened.
+                    Logger.playlist.error("[PLAYLIST] delete failed id=\(playlist.id, privacy: .public): \(error, privacy: .public)")
+                    container.toastService.showError("Couldn't delete playlist. Please try again.")
+                }
+            }
+        }
     }
     #endif
 
@@ -482,6 +528,15 @@ struct PlaylistListView: View {
         }
     }
 }
+
+#if os(iOS)
+/// Pending playlist delete for the pixel Playlists screen: the playlist and whether it has
+/// downloaded tracks on this device (the confirmation offers to keep or purge them).
+private struct PlaylistListDeleteRequest {
+    let playlist: Playlist
+    let hasDownloads: Bool
+}
+#endif
 
 // MARK: - Online playlist row
 

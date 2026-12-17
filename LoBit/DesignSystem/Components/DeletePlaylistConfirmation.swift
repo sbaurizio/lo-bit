@@ -13,28 +13,32 @@ extension View {
     /// purge them too — mirroring the per-song "Remove from Playlist" / "Remove Download" split. Otherwise it's
     /// a plain confirm. `onConfirm` receives `purgeDownloads`: `false` = server delete only, keep the local
     /// files (an intentional offline orphan); `true` = server delete + purge the downloads.
+    ///
+    /// iOS presents the pixel bottom action sheet (prototype 12 phone 6); macOS keeps its system
+    /// confirmation dialog through the shared fallback.
     func deletePlaylistConfirmation(
         playlistName: String,
         isPresented: Binding<Bool>,
         hasDownloads: Bool,
         onConfirm: @escaping (_ purgeDownloads: Bool) -> Void
     ) -> some View {
-        confirmationDialog(
-            "Delete \"\(playlistName)\"?",
+        let title: LocalizedStringKey = "Delete \"\(playlistName)\"?"
+        let message: LocalizedStringKey = hasDownloads
+            ? "This removes the playlist from your server. You can keep the files downloaded on this device, or remove them too. This cannot be undone."
+            : "This permanently deletes the playlist from your server. This action cannot be undone."
+        let actions: [PixelMenuAction] = hasDownloads
+            ? [
+                PixelMenuAction("Delete Playlist Only", role: .destructive) { onConfirm(false) },
+                PixelMenuAction("Delete Playlist & Downloads", role: .destructive) { onConfirm(true) }
+            ]
+            : [
+                PixelMenuAction("Delete", role: .destructive) { onConfirm(false) }
+            ]
+        return pixelMenuActionSheet(
+            title,
             isPresented: isPresented,
-            titleVisibility: .visible
-        ) {
-            if hasDownloads {
-                Button("Delete Playlist Only", role: .destructive) { onConfirm(false) }
-                Button("Delete Playlist & Downloads", role: .destructive) { onConfirm(true) }
-            } else {
-                Button("Delete", role: .destructive) { onConfirm(false) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(hasDownloads
-                ? "This removes the playlist from your server. You can keep the files downloaded on this device, or remove them too. This cannot be undone."
-                : "This permanently deletes the playlist from your server. This action cannot be undone.")
-        }
+            message: message,
+            actions: actions
+        )
     }
 }

@@ -40,27 +40,15 @@ struct CreatePlaylistSheet: View {
         }
         #if os(iOS)
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
+        .pixelMenuActionSheet(
+            "Add Cover Art",
+            isPresented: $showImageOptions,
+            actions: addCoverArtActions
+        )
         #else
         .tint(Color.loBitAccent)
         #endif
         #if os(iOS)
-        .confirmationDialog("Add Cover Art", isPresented: $showImageOptions, titleVisibility: .visible) {
-            Button("Choose from Library") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showImagePicker = true }
-            }
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button("Take a Photo") {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showCamera = true }
-                }
-            }
-            Button("Browse Files") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFilePicker = true }
-            }
-            if pendingImage != nil {
-                Button("Remove Image", role: .destructive) { pendingImage = nil }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
         .fullScreenCover(isPresented: $showImagePicker) {
             ImagePickerController(sourceType: .photoLibrary, allowsEditing: false, onPick: { presentCrop($0) }, onCancel: {})
                 .ignoresSafeArea()
@@ -102,6 +90,29 @@ struct CreatePlaylistSheet: View {
     }
 
     #if os(iOS)
+    /// Actions of the pixel "Add Cover Art" bottom sheet: pickers stay system, only the chooser is pixel.
+    private var addCoverArtActions: [PixelMenuAction] {
+        var actions: [PixelMenuAction] = [
+            PixelMenuAction("Choose from Library") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showImagePicker = true }
+            }
+        ]
+        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+            actions.append(PixelMenuAction("Take a Photo") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showCamera = true }
+            })
+        }
+        actions.append(PixelMenuAction("Browse Files") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFilePicker = true }
+        })
+        if pendingImage != nil {
+            actions.append(PixelMenuAction("Remove Image", role: .destructive) {
+                pendingImage = nil
+            })
+        }
+        return actions
+    }
+
     /// Pixel-art create sheet (prototype 08, phone 11): grab bar, Cancel / New Playlist / Create
     /// nav row, snapping cover carousel with square dots and camera, editable title and description.
     private var pixelContent: some View {

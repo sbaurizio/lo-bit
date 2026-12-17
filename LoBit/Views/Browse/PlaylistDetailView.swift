@@ -105,6 +105,9 @@ struct PlaylistDetailView: View {
     @State private var swipeGroup = SwipeRevealGroup()
     /// Presents the pixel format picker before a playlist (or missing-tracks) download starts.
     @State private var pendingDownloadRequest: PlaylistDownloadRequest?
+    /// Toggles the pixel sort dropdown presented from the toolbar.
+    @State private var showPixelSortMenu = false
+    @State private var pixelSortMenuAnchor: CGRect = .zero
     #endif
 
     // Immersive hero geometry (captured from the view; tunable). `heroHeight` = the cover region height; the
@@ -481,12 +484,14 @@ struct PlaylistDetailView: View {
                     .pixelBackButton()
             }
         }
-        .alert("Remove downloaded playlist?", isPresented: $showDeleteAlert) {
-            Button("Remove", role: .destructive) { Task { await viewModel?.deleteDownload() } }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("The audio files will be deleted from this device.")
-        }
+        .pixelConfirmationDialog(
+            "Remove downloaded playlist?",
+            isPresented: $showDeleteAlert,
+            message: "The audio files will be deleted from this device.",
+            confirmTitle: "Remove",
+            isDestructive: true,
+            onConfirm: { Task { await viewModel?.deleteDownload() } }
+        )
         .sheet(item: $songToAddToPlaylist) { song in
             AddToPlaylistSheet(song: song)
         }
@@ -494,20 +499,11 @@ struct PlaylistDetailView: View {
             downloadFormatSheet(for: request)
         }
         // In-place edit cover photo flow (mirrors the create/edit sheets: pick → Apple-Photos crop).
-        .confirmationDialog("Cover Art", isPresented: $showImageOptions, titleVisibility: .visible) {
-            Button("Choose from Library") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showImagePicker = true }
-            }
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button("Take a Photo") {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showCamera = true }
-                }
-            }
-            Button("Browse Files") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFilePicker = true }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
+        .pixelMenuActionSheet(
+            "Cover Art",
+            isPresented: $showImageOptions,
+            actions: pixelCoverArtActions
+        )
         .fullScreenCover(isPresented: $showImagePicker) {
             ImagePickerController(sourceType: .photoLibrary, allowsEditing: false, onPick: { presentCrop($0) }, onCancel: {})
                 .ignoresSafeArea()
@@ -532,12 +528,14 @@ struct PlaylistDetailView: View {
         ) { purgeDownloads in
             Task { await deletePlaylistInPlace(purgeDownloads: purgeDownloads) }
         }
-        .alert("Remove \(selectedSongIds.count) Songs?", isPresented: $showRemoveSongsConfirm) {
-            Button("Remove", role: .destructive) { removeSelectedTracks() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("They'll be removed from the playlist when you save.")
-        }
+        .pixelConfirmationDialog(
+            "Remove \(selectedSongIds.count) Songs?",
+            isPresented: $showRemoveSongsConfirm,
+            message: "They'll be removed from the playlist when you save.",
+            confirmTitle: "Remove",
+            isDestructive: true,
+            onConfirm: { removeSelectedTracks() }
+        )
         .sheet(isPresented: $showAddMusic) {
             if let vm = viewModel, let c = container, let serverId = c.serverState.activeServer?.id {
                 AddMusicSheet(
@@ -576,6 +574,14 @@ struct PlaylistDetailView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .tint(pixelAccentColor)
+        .pixelMenu(
+            isPresented: $showPixelSortMenu,
+            anchor: .windowTrailingBelow(pixelSortMenuAnchor)
+        ) {
+            if let vm = viewModel {
+                PixelPlaylistDetailSortMenuPanel(vm: vm, isPresented: $showPixelSortMenu)
+            }
+        }
         // Keyed on connectivity so the list re-loads from the right source when
         // NWPathMonitor flips isOnline — same pattern as the legacy body.
         .task(id: container?.serverState.isOnline) {
@@ -1143,20 +1149,8 @@ struct PlaylistDetailView: View {
         let isSorted = vm.sort != nil
         let color = isSorted ? pixelAccent2Color : pixelTextColor
 
-        return Menu {
-            Button {
-                vm.sort = nil
-            } label: {
-                Label("Playlist Order", systemImage: "list.number")
-            }
-            Divider()
-            ForEach(vm.availableSorts, id: \.self) { option in
-                Button {
-                    vm.sort = option
-                } label: {
-                    Label(option.label, systemImage: option.systemImage)
-                }
-            }
+        return Button {
+            showPixelSortMenu.toggle()
         } label: {
             PixelIcon(.sort, size: 16, color: color)
                 .frame(width: 38, height: 38)
@@ -1172,6 +1166,29 @@ struct PlaylistDetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Sort tracks")
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            pixelSortMenuAnchor = frame
+        }
+    }
+
+    /// Actions of the pixel Cover Art bottom sheet (in-place edit picker flow).
+    private var pixelCoverArtActions: [PixelMenuAction] {
+        var actions: [PixelMenuAction] = [
+            PixelMenuAction("Choose from Library") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showImagePicker = true }
+            }
+        ]
+        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+            actions.append(PixelMenuAction("Take a Photo") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showCamera = true }
+            })
+        }
+        actions.append(PixelMenuAction("Browse Files") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFilePicker = true }
+        })
+        return actions
     }
 
     // MARK: - Download format sheet
@@ -1201,6 +1218,41 @@ struct PlaylistDetailView: View {
     #endif
 
     // MARK: - Toolbar
+
+    #if os(iOS)
+    /// Pixel dropdown panel for the playlist track sort (prototype 12 `.menu-sort`): Playlist Order
+    /// and the available `SongSort` orderings with pixel icons and a checkmark on the active one.
+    private struct PixelPlaylistDetailSortMenuPanel: View {
+        let vm: PlaylistDetailViewModel
+        @Binding var isPresented: Bool
+
+        var body: some View {
+            PixelMenuPanel(minWidth: 238) {
+                PixelMenuRow(
+                    "Playlist Order",
+                    icon: .glyph(.listNumber),
+                    isSelected: vm.sort == nil,
+                    showsCheckmark: true
+                ) {
+                    vm.sort = nil
+                    isPresented = false
+                }
+                ForEach(Array(vm.availableSorts.enumerated()), id: \.element) { _, option in
+                    PixelDivider()
+                    PixelMenuRow(
+                        verbatim: option.label,
+                        icon: PixelMenuIcon.forSystemImage(option.systemImage),
+                        isSelected: vm.sort == option,
+                        showsCheckmark: true
+                    ) {
+                        vm.sort = option
+                        isPresented = false
+                    }
+                }
+            }
+        }
+    }
+    #endif
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {

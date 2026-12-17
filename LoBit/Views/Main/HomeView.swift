@@ -40,6 +40,9 @@ struct HomeView: View {
     @State private var showCreatePlaylist = false
     @State private var navigateToSettings = false
     @State private var navigateToAllAlbums = false
+    #if os(iOS)
+    @State private var showGearMenu = false
+    #endif
     // Local mutable copy for smooth drag-to-reorder; synced from @Query on count changes.
     @State private var localPinnedItems: [PinnedItem] = []
     @State private var dropTargetId: String?
@@ -191,14 +194,8 @@ struct HomeView: View {
             PixelBigTitle("Home")
             // Renders nothing unless the server exposes more than one library.
             MusicFolderScopePicker()
-            Menu {
-                Button { showCreatePlaylist = true } label: {
-                    Label("New Playlist", systemImage: "plus")
-                }
-                .disabled(!isOnline)
-                Button { navigateToSettings = true } label: {
-                    Label("Settings", systemImage: "gear")
-                }
+            Button {
+                showGearMenu.toggle()
             } label: {
                 PixelIcon(.gear, size: 32, color: accent2)
                     .frame(width: 40, height: 40)
@@ -206,7 +203,22 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("More options")
+            .pixelMenu(isPresented: $showGearMenu, anchor: .host(edge: .trailing)) {
+                PixelMenuPanel(minWidth: 224) {
+                    PixelMenuRow("New Playlist", icon: .glyph(.plus), isEnabled: isOnline) {
+                        showGearMenu = false
+                        showCreatePlaylist = true
+                    }
+                    PixelDivider()
+                    PixelMenuRow("Settings", icon: .pixel(.gear)) {
+                        showGearMenu = false
+                        navigateToSettings = true
+                    }
+                }
+            }
         }
+        // Keep the dropdowns of this top row above the sections that scroll beneath it.
+        .zIndex(1)
     }
     #endif
 

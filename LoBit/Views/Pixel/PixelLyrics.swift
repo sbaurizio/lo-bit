@@ -16,6 +16,7 @@ struct PixelLyricsView: View {
     let playerState: PlayerState
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var showLanguageMenu = false
 
     private static let topAnchorID = "pixel-lyrics.top"
 
@@ -133,6 +134,7 @@ struct PixelLyricsView: View {
         return ScrollViewReader { proxy in
             VStack(spacing: 0) {
                 header(currentLanguage: currentLanguage)
+                    .zIndex(1)
                 lyricsScroll(structured)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -173,19 +175,17 @@ struct PixelLyricsView: View {
         let accent = Color(pixelHex: palette.accent)
         let accent2 = Color(pixelHex: palette.accent2)
         let grid = Color(pixelHex: palette.grid)
+        let currentName = displayName(for: currentLanguage)
 
         return HStack(spacing: 6) {
             if viewModel.availableLanguages.count > 1 {
-                Menu {
-                    ForEach(viewModel.availableLanguages, id: \.self) { lang in
-                        Button(displayName(for: lang)) {
-                            viewModel.selectLanguage(lang)
-                        }
-                    }
+                #if os(iOS)
+                Button {
+                    showLanguageMenu.toggle()
                 } label: {
                     HStack(spacing: 6) {
                         PixelLyricsGlyph(.globe, size: 22, color: accent)
-                        Text(verbatim: displayName(for: currentLanguage))
+                        Text(verbatim: currentName)
                             .pixelFont(.label)
                             .foregroundStyle(text)
                             .lineLimit(1)
@@ -197,7 +197,48 @@ struct PixelLyricsView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Language"))
-                .accessibilityValue(Text(verbatim: displayName(for: currentLanguage)))
+                .accessibilityValue(Text(verbatim: currentName))
+                .pixelMenu(isPresented: $showLanguageMenu, anchor: .host(edge: .leading)) {
+                    PixelMenuPanel(minWidth: 200) {
+                        ForEach(Array(viewModel.availableLanguages.enumerated()), id: \.element) { index, lang in
+                            if index > 0 {
+                                PixelDivider()
+                            }
+                            PixelMenuRow(
+                                verbatim: displayName(for: lang),
+                                isSelected: lang == currentLanguage,
+                                showsCheckmark: true
+                            ) {
+                                showLanguageMenu = false
+                                viewModel.selectLanguage(lang)
+                            }
+                        }
+                    }
+                }
+                #else
+                Menu {
+                    ForEach(viewModel.availableLanguages, id: \.self) { lang in
+                        Button(displayName(for: lang)) {
+                            viewModel.selectLanguage(lang)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        PixelLyricsGlyph(.globe, size: 22, color: accent)
+                        Text(verbatim: currentName)
+                            .pixelFont(.label)
+                            .foregroundStyle(text)
+                            .lineLimit(1)
+                        PixelLyricsGlyph(.caretDown, size: 16, color: dim)
+                    }
+                    .frame(height: 32)
+                    .padding(.horizontal, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Language"))
+                .accessibilityValue(Text(verbatim: currentName))
+                #endif
             }
 
             Spacer(minLength: 0)

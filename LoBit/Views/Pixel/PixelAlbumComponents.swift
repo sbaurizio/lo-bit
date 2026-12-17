@@ -164,19 +164,18 @@ struct PixelAlbumSortChip: View {
 }
 
 /// Toolbar sort control with the pixel `.sort` icon. Offers the same `AlbumSort` options as
-/// `AlbumSortMenu` and binds to the same persisted selection.
+/// `AlbumSortMenu` and binds to the same persisted selection; tapping toggles the pixel
+/// dropdown panel presented by the hosting screen.
 struct PixelAlbumSortMenu: View {
     @Binding var sort: AlbumSort
+    @Binding var isPresented: Bool
+    @Binding var anchorFrame: CGRect
 
     var body: some View {
         let text = Color(pixelHex: ThemeStore.shared.palette.text)
 
-        Menu {
-            Picker("Sort By", selection: $sort) {
-                ForEach(AlbumSort.allCases, id: \.self) { option in
-                    Label(option.label, systemImage: option.systemImage).tag(option)
-                }
-            }
+        Button {
+            isPresented.toggle()
         } label: {
             PixelIcon(.sort, size: 24, color: text)
                 .frame(width: 40, height: 40)
@@ -184,6 +183,38 @@ struct PixelAlbumSortMenu: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Sort albums: \(sort.label)")
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            anchorFrame = frame
+        }
+    }
+}
+
+/// Pixel dropdown panel for the album sort menu (prototype 12 phone 1): "Sort By" heading,
+/// the nine `AlbumSort` orderings with pixel icons and a checkmark on the active one.
+struct PixelAlbumSortMenuPanel: View {
+    @Binding var sort: AlbumSort
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        PixelMenuPanel(minWidth: 238) {
+            PixelMenuHeader("Sort By")
+            ForEach(Array(AlbumSort.allCases.enumerated()), id: \.element) { index, option in
+                if index > 0 {
+                    PixelDivider()
+                }
+                PixelMenuRow(
+                    verbatim: option.label,
+                    icon: PixelMenuIcon.forSystemImage(option.systemImage),
+                    isSelected: sort == option,
+                    showsCheckmark: true
+                ) {
+                    sort = option
+                    isPresented = false
+                }
+            }
+        }
     }
 }
 

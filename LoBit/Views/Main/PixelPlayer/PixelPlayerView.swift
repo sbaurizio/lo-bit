@@ -25,6 +25,8 @@ struct PixelPlayerView: View {
     @State private var showAlbumSheet = false
     @State private var songToAddToPlaylist: DisplayableSong?
     @State private var coverImage: CGImage?
+    @State private var showMoreMenu = false
+    @State private var moreMenuAnchor: CGRect = .zero
 
     var body: some View {
         if let playerState = container?.playerState {
@@ -139,6 +141,13 @@ struct PixelPlayerView: View {
             AddToPlaylistSheet(song: song)
                 .environment(artworkImageCache)
         }
+        .pixelMenu(isPresented: $showMoreMenu, anchor: .frame(moreMenuAnchor, edge: .trailing)) {
+            #if os(iOS)
+            pixelMoreMenuPanel(playerState)
+            #else
+            EmptyView()
+            #endif
+        }
     }
 
     // MARK: - Header
@@ -174,6 +183,22 @@ struct PixelPlayerView: View {
             }
             .frame(maxWidth: .infinity)
 
+            #if os(iOS)
+            Button {
+                showMoreMenu.toggle()
+            } label: {
+                PixelIcon(.more, size: 32, color: text)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("More options")
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .global)
+            } action: { frame in
+                moreMenuAnchor = frame
+            }
+            #else
             Menu {
                 menuItems(playerState)
             } label: {
@@ -183,9 +208,112 @@ struct PixelPlayerView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("More options")
+            #endif
         }
         .frame(height: 56)
     }
+
+    #if os(iOS)
+    /// Pixel dropdown panel for the player "…" menu (prototype 12): the same actions, disabled
+    /// states and groups as the system menu, with the share rows launching the system share sheet
+    /// and "Copy Public Link" copying the same server link to the pasteboard.
+    private func pixelMoreMenuPanel(_ playerState: PlayerState) -> some View {
+        let isOnline = container?.serverState.isOnline == true
+        let track = playerState.currentTrack
+        let smartShuffleTitle: LocalizedStringKey = playerState.isSmartShuffleActive ? "Exit Smart Shuffle" : "Smart Shuffle"
+        let smartShuffleIcon: PixelMenuIcon = playerState.isSmartShuffleActive ? .pixel(.sparkles) : .pixel(.shuffle)
+
+        return PixelMenuPanel(minWidth: 224) {
+            if !playerState.isLiveStream {
+                PixelMenuRow(
+                    "Go to Album",
+                    icon: .pixel(.album),
+                    isEnabled: track?.albumId != nil && isOnline
+                ) {
+                    showMoreMenu = false
+                    guard playerState.currentTrack?.albumId != nil else { return }
+                    showAlbumSheet = true
+                }
+                PixelDivider()
+                PixelMenuRow(
+                    "Go to Artist",
+                    icon: .pixel(.mic),
+                    isEnabled: track?.artist != nil && isOnline
+                ) {
+                    showMoreMenu = false
+                    goToArtist(playerState)
+                }
+                PixelDivider()
+                PixelMenuRow(
+                    "Add to Playlist...",
+                    icon: .pixel(.playlist),
+                    isEnabled: isOnline && track != nil
+                ) {
+                    showMoreMenu = false
+                    songToAddToPlaylist = playerState.currentTrack
+                }
+                PixelDivider()
+                if let track {
+                    PixelMenuShareRow(
+                        title: "Share",
+                        item: SongShareContent(song: track).text,
+                        icon: .glyph(.share),
+                        onActivate: { showMoreMenu = false }
+                    )
+                    if canCreatePublicLink {
+                        PixelDivider()
+                        PixelMenuRow("Copy Public Link", icon: .glyph(.link)) {
+                            showMoreMenu = false
+                            createPublicLink(for: track)
+                        }
+                    }
+                    PixelDivider()
+                }
+                PixelMenuRow(
+                    "Instant Mix",
+                    icon: .pixel(.sparkles),
+                    isEnabled: isOnline && track != nil
+                ) {
+                    showMoreMenu = false
+                    guard let track = playerState.currentTrack else { return }
+                    startInstantMix(from: .song(id: track.id), using: container, startingWith: track)
+                }
+                PixelDivider()
+            }
+            PixelMenuRow(
+                smartShuffleTitle,
+                icon: smartShuffleIcon
+            ) {
+                showMoreMenu = false
+                Task { await SmartShuffleControl.toggle(container) }
+            }
+        }
+    }
+
+    private var canCreatePublicLink: Bool {
+        guard let container else { return false }
+        return container.serverState.activeServer != nil && container.serverState.isOnline
+    }
+
+    private func createPublicLink(for track: DisplayableSong) {
+        guard let container else { return }
+        let songId = track.id
+        let description = track.title
+        container.toastService.show(String(localized: "Creating public link…"), style: .info, duration: 1.5)
+        Task { @MainActor in
+            do {
+                let url = try await container.shareService.createPublicLink(
+                    songIds: [songId],
+                    description: description
+                )
+                UIPasteboard.general.url = url
+                container.toastService.showSuccess(String(localized: "Public link copied"))
+            } catch {
+                container.toastService.showError(ShareLinkError(error).userMessage)
+            }
+        }
+    }
+    #endif
 
     @ViewBuilder
     private func menuItems(_ playerState: PlayerState) -> some View {

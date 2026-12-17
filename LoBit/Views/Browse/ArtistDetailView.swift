@@ -53,6 +53,8 @@ struct ArtistDetailView: View {
     /// Height of the collapsed pixel hero content, measured while collapsed so expanding the bio
     /// grows the hero downward while the cover art stays put.
     @State private var pixelHeroCollapsedContentHeight: CGFloat = 280
+    @State private var showAlbumSortMenu = false
+    @State private var albumSortMenuAnchor: CGRect = .zero
     #endif
 
     init(artist: ArtistID3) {
@@ -1049,6 +1051,12 @@ extension ArtistDetailView {
                 providers: container?.externalProvidersStore.load() ?? []
             )
         }
+        .pixelMenu(
+            isPresented: $showAlbumSortMenu,
+            anchor: .frame(albumSortMenuAnchor, edge: .trailing)
+        ) {
+            PixelAlbumSortMenuPanel(sort: $albumSort, isPresented: $showAlbumSortMenu)
+        }
     }
 
     private func pixelScrollContent(vm: ArtistDetailViewModel, albums: [AlbumID3]) -> some View {
@@ -1437,7 +1445,11 @@ extension ArtistDetailView {
             HStack(alignment: .center, spacing: 4) {
                 PixelSectionHeader("Albums")
                     .frame(maxWidth: .infinity, alignment: .leading)
-                PixelArtistDetailAlbumSortMenu(sort: $albumSort)
+                PixelArtistDetailAlbumSortMenu(
+                    sort: $albumSort,
+                    isPresented: $showAlbumSortMenu,
+                    anchorFrame: $albumSortMenuAnchor
+                )
                 Button {
                     artistAlbumsGrid.toggle()
                 } label: {

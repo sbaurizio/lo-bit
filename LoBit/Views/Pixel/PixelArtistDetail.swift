@@ -396,20 +396,18 @@ struct PixelArtistDetailStripCard: View {
 
 // MARK: - Album sort menu
 
-/// Pixel-styled album sort menu (prototype `.sec-btn`): `sort` icon in accent opening the same
-/// `AlbumSort` picker as the shared `AlbumSortMenu`.
+/// Pixel-styled album sort control (prototype `.sec-btn`): `sort` icon in accent toggling the
+/// pixel dropdown panel presented by `ArtistDetailView` (`PixelAlbumSortMenuPanel`).
 struct PixelArtistDetailAlbumSortMenu: View {
     @Binding var sort: AlbumSort
+    @Binding var isPresented: Bool
+    @Binding var anchorFrame: CGRect
 
     var body: some View {
         let accent = Color(pixelHex: ThemeStore.shared.palette.accent)
 
-        return Menu {
-            Picker("Sort By", selection: $sort) {
-                ForEach(AlbumSort.allCases, id: \.self) { option in
-                    Label(option.label, systemImage: option.systemImage).tag(option)
-                }
-            }
+        return Button {
+            isPresented.toggle()
         } label: {
             PixelIcon(.sort, size: 24, color: accent)
                 .frame(width: 34, height: 34)
@@ -417,6 +415,11 @@ struct PixelArtistDetailAlbumSortMenu: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Sort albums: \(sort.label)")
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            anchorFrame = frame
+        }
     }
 }
 

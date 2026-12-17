@@ -19,6 +19,10 @@ struct SongsListView: View {
     @State private var showDownloadWarning = false
     /// Count quoted by the warning — captured at tap time so the dialog can't show a stale number.
     @State private var downloadWarningCount = 0
+    #if os(iOS)
+    @State private var showSortMenu = false
+    @State private var sortMenuAnchor: CGRect = .zero
+    #endif
 
     var body: some View {
         Group {
@@ -40,13 +44,23 @@ struct SongsListView: View {
         .tint(Color(pixelHex: ThemeStore.shared.palette.accent))
         .pixelScreenBackground()
         .pixelBackButton()
+        .pixelMenu(
+            isPresented: $showSortMenu,
+            anchor: .windowTrailingBelow(sortMenuAnchor)
+        ) {
+            PixelSongsFavoritesSortMenuPanel(sort: $songSort, isPresented: $showSortMenu)
+        }
         #else
         .navigationTitle("Songs")
         #endif
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 #if os(iOS)
-                PixelSongsFavoritesSortMenu(sort: $songSort)
+                PixelSongsFavoritesSortMenu(
+                    sort: $songSort,
+                    isPresented: $showSortMenu,
+                    anchorFrame: $sortMenuAnchor
+                )
                 #else
                 SongSortMenu(sort: $songSort)
                 #endif

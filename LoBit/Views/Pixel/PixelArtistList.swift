@@ -428,19 +428,18 @@ private struct PixelArtistListSkeletonBlock: View {
 // MARK: - Toolbar controls
 
 /// Pixel toolbar sort control (prototype `.sort-btn`): `sort` icon and the current order label in a
-/// checkered panel. Offers the same `ArtistSort` options as `ArtistSortMenu`.
+/// checkered panel. Offers the same `ArtistSort` options as `ArtistSortMenu`; tapping toggles the
+/// pixel dropdown panel presented by the hosting screen.
 struct PixelArtistListSortMenu: View {
     @Binding var sort: ArtistSort
+    @Binding var isPresented: Bool
+    @Binding var anchorFrame: CGRect
 
     var body: some View {
         let text = Color(pixelHex: ThemeStore.shared.palette.text)
 
-        Menu {
-            Picker("Sort By", selection: $sort) {
-                ForEach(ArtistSort.allCases, id: \.self) { option in
-                    Label(option.label, systemImage: option.systemImage).tag(option)
-                }
-            }
+        Button {
+            isPresented.toggle()
         } label: {
             PixelPanel(padding: 0) {
                 HStack(spacing: 4) {
@@ -457,6 +456,38 @@ struct PixelArtistListSortMenu: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Sort artists: \(sort.label)")
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            anchorFrame = frame
+        }
+    }
+}
+
+/// Pixel dropdown panel for the Artists sort menu: "Sort By" heading, the `ArtistSort`
+/// orderings with pixel icons and a checkmark on the active one.
+struct PixelArtistListSortMenuPanel: View {
+    @Binding var sort: ArtistSort
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        PixelMenuPanel(minWidth: 238) {
+            PixelMenuHeader("Sort By")
+            ForEach(Array(ArtistSort.allCases.enumerated()), id: \.element) { index, option in
+                if index > 0 {
+                    PixelDivider()
+                }
+                PixelMenuRow(
+                    verbatim: option.label,
+                    icon: PixelMenuIcon.forSystemImage(option.systemImage),
+                    isSelected: sort == option,
+                    showsCheckmark: true
+                ) {
+                    sort = option
+                    isPresented = false
+                }
+            }
+        }
     }
 }
 

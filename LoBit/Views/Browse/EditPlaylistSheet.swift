@@ -79,27 +79,22 @@ struct EditPlaylistSheet: View {
                 .environment(\.appContainer, c)
             }
         }
-        .confirmationDialog("Delete \"\(currentName)\"?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { Task { await deletePlaylist() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This removes the playlist everywhere, including any downloaded copy.")
-        }
-        #if os(iOS)
-        .confirmationDialog("Cover Art", isPresented: $showImageOptions, titleVisibility: .visible) {
-            Button("Choose from Library") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showImagePicker = true }
-            }
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button("Take a Photo") {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showCamera = true }
+        .pixelMenuActionSheet(
+            "Delete \"\(currentName)\"?",
+            isPresented: $showDeleteConfirm,
+            message: "This removes the playlist everywhere, including any downloaded copy.",
+            actions: [
+                PixelMenuAction("Delete", role: .destructive) {
+                    Task { await deletePlaylist() }
                 }
-            }
-            Button("Browse Files") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFilePicker = true }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
+            ]
+        )
+        #if os(iOS)
+        .pixelMenuActionSheet(
+            "Cover Art",
+            isPresented: $showImageOptions,
+            actions: editCoverArtActions
+        )
         .fullScreenCover(isPresented: $showImagePicker) {
             ImagePickerController(sourceType: .photoLibrary, allowsEditing: false, onPick: { presentCrop($0) }, onCancel: {})
                 .ignoresSafeArea()
@@ -129,6 +124,24 @@ struct EditPlaylistSheet: View {
     }
 
     #if os(iOS)
+    /// Actions of the pixel "Cover Art" bottom sheet: pickers stay system, only the chooser is pixel.
+    private var editCoverArtActions: [PixelMenuAction] {
+        var actions: [PixelMenuAction] = [
+            PixelMenuAction("Choose from Library") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showImagePicker = true }
+            }
+        ]
+        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+            actions.append(PixelMenuAction("Take a Photo") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showCamera = true }
+            })
+        }
+        actions.append(PixelMenuAction("Browse Files") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFilePicker = true }
+        })
+        return actions
+    }
+
     // MARK: - Pixel editor (iOS, prototype 08 phone 12)
 
     /// Pixel-art edit sheet: grab bar, close / Edit Playlist / check nav row, snapping cover

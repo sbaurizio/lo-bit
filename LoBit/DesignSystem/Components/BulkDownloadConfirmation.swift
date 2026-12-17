@@ -15,20 +15,22 @@ extension View {
     ///
     /// `trackCount` is what is left to fetch — not the size of the list — so the number the user
     /// reads is the number of files that will actually be downloaded.
+    ///
+    /// iOS presents the pixel bottom action sheet (prototype 12); macOS keeps the system dialog.
     func bulkDownloadConfirmation(
         trackCount: Int,
         isPresented: Binding<Bool>,
         onConfirm: @escaping () -> Void
     ) -> some View {
-        confirmationDialog(
+        pixelConfirmationDialog(
             "Download \(trackCount) tracks?",
             isPresented: isPresented,
-            titleVisibility: .visible
-        ) {
-            Button("Continue") { onConfirm() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This downloads \(trackCount) tracks to this device. Keep Lo-Bit open until it finishes.")
-        }
+            message: "This downloads \(trackCount) tracks to this device. Keep Lo-Bit open until it finishes.",
+            confirmTitle: "Continue",
+            isDestructive: false,
+            onConfirm: onConfirm,
+            cancelTitle: "Cancel",
+            style: .actionSheet
+        )
     }
 }

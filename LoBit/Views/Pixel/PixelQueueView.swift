@@ -38,23 +38,33 @@ struct PixelQueueView: View {
             toastOverlay
         }
         .animation(.easeOut(duration: 0.2), value: toast?.id)
-        .confirmationDialog("Track options", isPresented: $showActionDialog, titleVisibility: .visible) {
-            Button("Play") {
-                playFromQueue(at: actionIndex)
-            }
-            if !actionIsNextRow {
-                Button("Play Next") {
-                    playNextFromQueue(at: actionIndex)
-                }
-            }
-            Button("Remove from Queue", role: .destructive) {
-                removeUpNext(at: actionIndex)
-            }
-            Button("Cancel", role: .cancel) {}
-        }
+        .pixelMenuActionSheet(
+            "Track options",
+            isPresented: $showActionDialog,
+            actions: trackActions
+        )
         .onDisappear {
             toastDismissTask?.cancel()
         }
+    }
+
+    /// Actions of the Queue "Track options" bottom sheet (Play, Play Next on rows after the first
+    /// Up Next row, Remove from Queue). Cancel is appended by the sheet.
+    private var trackActions: [PixelMenuAction] {
+        var actions: [PixelMenuAction] = [
+            PixelMenuAction("Play") {
+                playFromQueue(at: actionIndex)
+            }
+        ]
+        if !actionIsNextRow {
+            actions.append(PixelMenuAction("Play Next") {
+                playNextFromQueue(at: actionIndex)
+            })
+        }
+        actions.append(PixelMenuAction("Remove from Queue", role: .destructive) {
+            removeUpNext(at: actionIndex)
+        })
+        return actions
     }
 
     // MARK: - Layout

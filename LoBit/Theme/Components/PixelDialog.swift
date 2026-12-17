@@ -40,7 +40,7 @@ private struct PixelConfirmationDialogModifier: ViewModifier {
     let message: LocalizedStringKey?
     let confirmTitle: LocalizedStringKey
     let isDestructive: Bool
-    let cancelTitle: LocalizedStringKey
+    let cancelTitle: LocalizedStringKey?
     let style: PixelDialogStyle
     let onConfirm: () -> Void
 
@@ -64,8 +64,8 @@ private struct PixelConfirmationDialogModifier: ViewModifier {
                         style: style,
                         onCancel: { isPresented = false },
                         onConfirm: {
-                            isPresented = false
                             onConfirm()
+                            isPresented = false
                         }
                     )
                     .transition(transition)
@@ -81,7 +81,9 @@ private struct PixelConfirmationDialogModifier: ViewModifier {
                     Button(confirmTitle, role: confirmRole) {
                         onConfirm()
                     }
-                    Button(cancelTitle, role: .cancel) {}
+                    if let cancelTitle {
+                        Button(cancelTitle, role: .cancel) {}
+                    }
                 } message: {
                     if let message {
                         Text(message)
@@ -93,7 +95,9 @@ private struct PixelConfirmationDialogModifier: ViewModifier {
                     Button(confirmTitle, role: confirmRole) {
                         onConfirm()
                     }
-                    Button(cancelTitle, role: .cancel) {}
+                    if let cancelTitle {
+                        Button(cancelTitle, role: .cancel) {}
+                    }
                 } message: {
                     if let message {
                         Text(message)
@@ -129,7 +133,7 @@ extension View {
         confirmTitle: LocalizedStringKey,
         isDestructive: Bool,
         onConfirm: @escaping () -> Void,
-        cancelTitle: LocalizedStringKey = "Cancel",
+        cancelTitle: LocalizedStringKey? = "Cancel",
         style: PixelDialogStyle = .alert
     ) -> some View {
         modifier(PixelConfirmationDialogModifier(
@@ -152,7 +156,7 @@ private struct PixelDialogOverlay: View {
     let message: LocalizedStringKey?
     let confirmTitle: LocalizedStringKey
     let isDestructive: Bool
-    let cancelTitle: LocalizedStringKey
+    let cancelTitle: LocalizedStringKey?
     let style: PixelDialogStyle
     let onCancel: () -> Void
     let onConfirm: () -> Void
@@ -226,10 +230,12 @@ private struct PixelDialogOverlay: View {
                 PixelDivider()
 
                 HStack(spacing: 0) {
-                    dialogButton(cancelTitle, color: accent, action: onCancel)
-                    Rectangle()
-                        .fill(grid)
-                        .frame(width: 2, height: 46)
+                    if let cancelTitle {
+                        dialogButton(cancelTitle, color: accent, action: onCancel)
+                        Rectangle()
+                            .fill(grid)
+                            .frame(width: 2, height: 46)
+                    }
                     dialogButton(confirmTitle, color: isDestructive ? accent2 : accent, action: onConfirm)
                 }
             }
@@ -286,8 +292,10 @@ private struct PixelDialogOverlay: View {
 
                 PixelDivider()
                 actionButton(confirmTitle, color: isDestructive ? accent2 : accent, action: onConfirm)
-                PixelDivider()
-                actionButton(cancelTitle, color: accent, action: onCancel)
+                if let cancelTitle {
+                    PixelDivider()
+                    actionButton(cancelTitle, color: accent, action: onCancel)
+                }
             }
         }
         .pixelBrackets()
