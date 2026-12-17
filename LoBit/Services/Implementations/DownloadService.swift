@@ -1100,7 +1100,7 @@ actor DownloadService: DownloadServiceProtocol {
             return .duplicate
         }
 
-        let task = Task { await self.performAndRecord(entry: entry, serverId: serverId) }
+        let task = Task { await self.performAndRecord(entry, serverId: serverId) }
         itemTasks[itemId] = task
         inFlightTasks[key] = itemId
         let outcome = await task.value
