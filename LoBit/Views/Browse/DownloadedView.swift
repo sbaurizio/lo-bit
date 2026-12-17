@@ -215,7 +215,11 @@ private struct DownloadedContent: View {
                             VStack(spacing: 0) {
                                 ForEach(Array(albums.enumerated()), id: \.element.id) { index, display in
                                     VStack(spacing: 0) {
-                                        NavigationLink(value: HomeDestination.downloadedAlbum(display)) {
+                                        // Closure link: this screen can be pushed by a closure link (album/playlist download bar),
+                                        // and a value push on top of that would land underneath it.
+                                        NavigationLink {
+                                            HomeDestinationView(destination: HomeDestination.downloadedAlbum(display))
+                                        } label: {
                                             PixelDownloadsRadioDownloadRow(
                                                 title: display.name,
                                                 subtitle: albumSubtitle(display),
@@ -241,7 +245,11 @@ private struct DownloadedContent: View {
                             VStack(spacing: 0) {
                                 ForEach(Array(items.enumerated()), id: \.element.id) { index, playlist in
                                     VStack(spacing: 0) {
-                                        NavigationLink(value: HomeDestination.playlistById(id: playlist.playlistId, name: playlist.name, coverArtId: playlist.coverArtId, hasZoomSource: false)) {
+                                        // Closure link: this screen can be pushed by a closure link (album/playlist download bar),
+                                        // and a value push on top of that would land underneath it.
+                                        NavigationLink {
+                                            HomeDestinationView(destination: HomeDestination.playlistById(id: playlist.playlistId, name: playlist.name, coverArtId: playlist.coverArtId, hasZoomSource: false))
+                                        } label: {
                                             PixelDownloadsRadioDownloadRow(
                                                 title: playlist.name,
                                                 subtitle: playlistSubtitle(playlist),
