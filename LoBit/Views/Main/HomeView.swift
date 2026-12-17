@@ -6,6 +6,13 @@
 import SwiftUI
 import SwiftData
 import SwiftSonic
+#if os(iOS)
+import UIKit
+#endif
+
+/// Value-based route for the Discover entry in Home's library section (iPhone reaches Discover
+/// from Home instead of a tab).
+nonisolated struct HomeDiscoverRoute: Hashable {}
 
 struct HomeView: View {
     @Environment(\.appContainer) private var container
@@ -171,6 +178,15 @@ struct HomeView: View {
                 playlistZoomNamespace: playlistZoomNamespace
             )
         }
+        .navigationDestination(for: HomeDiscoverRoute.self) { _ in
+            // Discover was a tab root with a hidden bar and no title, so restore the pushed-screen
+            // chrome (visible inline bar, pixel back button) when it is pushed from Home.
+            DiscoverView()
+                .navigationTitle("")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(.visible, for: .navigationBar)
+                .pixelBackButton()
+        }
         #endif
         .onAppear { localPinnedItems = allPinnedItems }
         .onChange(of: allPinnedItems.count) { _, _ in localPinnedItems = allPinnedItems }
@@ -201,25 +217,28 @@ struct HomeView: View {
             PixelBigTitle("Home")
             // Renders nothing unless the server exposes more than one library.
             MusicFolderScopePicker()
-            Button {
-                showGearMenu.toggle()
-            } label: {
-                PixelIcon(.gear, size: 32, color: accent2)
-                    .frame(width: 40, height: 40)
-                    .pixelPanel(padding: 0)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("More options")
-            .pixelMenu(isPresented: $showGearMenu, anchor: .host(edge: .trailing)) {
-                PixelMenuPanel(minWidth: 224) {
-                    PixelMenuRow("New Playlist", icon: .glyph(.plus), isEnabled: isOnline) {
-                        showGearMenu = false
-                        showCreatePlaylist = true
-                    }
-                    PixelDivider()
-                    PixelMenuRow("Settings", icon: .pixel(.gear)) {
-                        showGearMenu = false
-                        navigateToSettings = true
+            // iPad only: on iPhone Settings is a pixel tab and New Playlist lives in Playlists.
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                Button {
+                    showGearMenu.toggle()
+                } label: {
+                    PixelIcon(.gear, size: 32, color: accent2)
+                        .frame(width: 40, height: 40)
+                        .pixelPanel(padding: 0)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("More options")
+                .pixelMenu(isPresented: $showGearMenu, anchor: .host(edge: .trailing)) {
+                    PixelMenuPanel(minWidth: 224) {
+                        PixelMenuRow("New Playlist", icon: .glyph(.plus), isEnabled: isOnline) {
+                            showGearMenu = false
+                            showCreatePlaylist = true
+                        }
+                        PixelDivider()
+                        PixelMenuRow("Settings", icon: .pixel(.gear)) {
+                            showGearMenu = false
+                            navigateToSettings = true
+                        }
                     }
                 }
             }
@@ -364,6 +383,16 @@ struct HomeView: View {
             PixelSectionHeader("Library")
             PixelPanel(padding: 0) {
                 VStack(spacing: 0) {
+                    #if os(iOS)
+                    // iPhone only: Discover is still a system sidebar tab on iPad.
+                    if UIDevice.current.userInterfaceIdiom != .pad {
+                        NavigationLink(value: HomeDiscoverRoute()) {
+                            PixelHomeLibraryRow(title: "Discover", icon: .sparkles)
+                        }
+                        .buttonStyle(.plain)
+                        PixelDivider()
+                    }
+                    #endif
                     NavigationLink(value: HomeDestination.libraryPlaylists) {
                         PixelHomeLibraryRow(title: "Playlists", icon: .playlist)
                     }

@@ -5,30 +5,33 @@
 
 import SwiftUI
 
-/// The three tabs shown in the iPhone pixel tab bar.
+/// The four tabs shown in the iPhone pixel tab bar.
 nonisolated enum PixelTab: Hashable, CaseIterable, Sendable {
     case home
-    case discover
+    case playlists
     case search
+    case settings
 
     var title: LocalizedStringKey {
         switch self {
         case .home: return "Home"
-        case .discover: return "Discover"
+        case .playlists: return "Playlists"
         case .search: return "Search"
+        case .settings: return "Settings"
         }
     }
 
     var iconName: PixelIconName {
         switch self {
         case .home: return .house
-        case .discover: return .sparkles
+        case .playlists: return .playlist
         case .search: return .search
+        case .settings: return .gear
         }
     }
 }
 
-/// Pixel-art tab bar for iPhone (prototype `.tabbar`): three equal columns inside a panel.
+/// Pixel-art tab bar for iPhone (prototype `.tabbar`): four equal columns inside a panel.
 struct PixelTabBar: View {
     @Binding var selection: PixelTab
 
@@ -58,6 +61,7 @@ struct PixelTabBar: View {
                     .foregroundStyle(color)
                     .textCase(.uppercase)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())

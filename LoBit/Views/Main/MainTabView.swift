@@ -13,6 +13,8 @@ struct MainTabView: View {
     @State private var searchPath = NavigationPath()
     @State private var discoverPath = NavigationPath()
     @State private var homePath = NavigationPath()
+    @State private var playlistsPath = NavigationPath()
+    @State private var settingsPath = NavigationPath()
     /// Navigation paths of the iPad sidebar library tabs, keyed by tab. `LibraryNavigationView`
     /// binds to its entry so the full player can push an album or artist on whichever tab the
     /// user is on.
@@ -24,7 +26,7 @@ struct MainTabView: View {
     private let fullPlayerZoomID = "full-player"
 
     private enum AppTab: Hashable {
-        case home, discover, search
+        case home, discover, search, settings
         case playlists, albums, artists, songs, favorites, downloads
     }
 
@@ -83,6 +85,12 @@ struct MainTabView: View {
                     .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
                     .environment(\.pixelPlayerNavigation, playerNavigation)
             }
+            .onChange(of: selectedTab) { _, newTab in
+                // Discover is not a tab on iPhone: any selection of .discover is pushed inside Home.
+                guard newTab == .discover else { return }
+                selectedTab = .home
+                homePath.append(HomeDiscoverRoute())
+            }
     }
 
     /// iPad: today's system tab bar / sidebar layout and mini player accessory, unchanged.
@@ -140,8 +148,9 @@ struct MainTabView: View {
         Binding(
             get: {
                 switch selectedTab {
-                case .discover: return .discover
+                case .playlists: return .playlists
                 case .search: return .search
+                case .settings: return .settings
                 default: return .home
                 }
             },
@@ -157,11 +166,15 @@ struct MainTabView: View {
                         }
                     }
                     selectedTab = .home
-                case .discover:
-                    selectedTab = .discover
+                case .playlists:
+                    if selectedTab == .playlists { playlistsPath = NavigationPath() }
+                    selectedTab = .playlists
                 case .search:
                     if selectedTab == .search { searchPath = NavigationPath() }
                     selectedTab = .search
+                case .settings:
+                    if selectedTab == .settings { settingsPath = NavigationPath() }
+                    selectedTab = .settings
                 }
             }
         )
@@ -202,11 +215,24 @@ struct MainTabView: View {
             discoverPath.append(destination)
         case .search:
             searchPath.append(destination)
-        case .playlists, .albums, .artists, .songs, .favorites, .downloads:
-            var path = libraryPaths[selectedTab] ?? NavigationPath()
-            path.append(destination)
-            libraryPaths[selectedTab] = path
+        case .playlists:
+            if !Self.usesSidebarLayout {
+                playlistsPath.append(destination)
+            } else {
+                appendLibraryDestination(destination, on: .playlists)
+            }
+        case .albums, .artists, .songs, .favorites, .downloads:
+            appendLibraryDestination(destination, on: selectedTab)
+        case .settings:
+            settingsPath.append(destination)
         }
+    }
+
+    /// Appends to one of the iPad sidebar library tabs' navigation paths.
+    private func appendLibraryDestination(_ destination: HomeDestination, on tab: AppTab) {
+        var path = libraryPaths[tab] ?? NavigationPath()
+        path.append(destination)
+        libraryPaths[tab] = path
     }
 
     /// Binding for one iPad library tab's navigation stack.
@@ -230,23 +256,29 @@ struct MainTabView: View {
                 #endif
             }
 
+            #if os(iOS)
+            // Discover stays a system tab on iPad. On iPhone it is reached from the Home library
+            // section (pushed inside Home's stack) instead of the pixel tab bar.
+            if Self.usesSidebarLayout {
+                Tab("Discover", systemImage: "sparkles", value: AppTab.discover) {
+                    NavigationStack(path: $discoverPath) {
+                        DiscoverView()
+                            .navigationDestination(for: HomeDestination.self) { destination in
+                                HomeDestinationView(destination: destination)
+                            }
+                            .enableSwipeBack()
+                    }
+                    .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
+                }
+            }
+            #else
             Tab("Discover", systemImage: "sparkles", value: AppTab.discover) {
                 NavigationStack(path: $discoverPath) {
-                    #if os(iOS)
-                    DiscoverView()
-                        .navigationDestination(for: HomeDestination.self) { destination in
-                            HomeDestinationView(destination: destination)
-                        }
-                        .enableSwipeBack()
-                    #else
                     DiscoverView()
                         .enableSwipeBack()
-                    #endif
                 }
-                #if os(iOS)
-                .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
-                #endif
             }
+            #endif
 
             #if os(iOS)
             // iPad only. On iPhone the section has no sidebar to live in, and `.sidebarAdaptable`
@@ -274,6 +306,35 @@ struct MainTabView: View {
                     }
                 }
                 .defaultVisibility(.hidden, for: .tabBar)
+            }
+
+            // iPhone only: Playlists and Settings own their navigation stacks, like the other pixel
+            // tabs. iPad reaches Playlists from the sidebar and Settings from the Home gear menu.
+            if !Self.usesSidebarLayout {
+                Tab("Playlists", systemImage: "music.note.list", value: AppTab.playlists) {
+                    NavigationStack(path: $playlistsPath) {
+                        PlaylistListView()
+                            .navigationDestination(for: HomeDestination.self) { destination in
+                                HomeDestinationView(destination: destination)
+                            }
+                            .enableSwipeBack()
+                    }
+                    .toolbar(.hidden, for: .tabBar)
+                }
+
+                Tab("Settings", systemImage: "gear", value: AppTab.settings) {
+                    NavigationStack(path: $settingsPath) {
+                        SettingsView()
+                            // Root has no back button or toolbar items, so let the pixel title start at
+                            // the top; pushed settings pages keep their own pixel back button.
+                            .toolbar(.hidden, for: .navigationBar)
+                            .navigationDestination(for: HomeDestination.self) { destination in
+                                HomeDestinationView(destination: destination)
+                            }
+                            .enableSwipeBack()
+                    }
+                    .toolbar(.hidden, for: .tabBar)
+                }
             }
             #endif
 
