@@ -23,8 +23,6 @@ Lo-Bit is an independent, non-commercial open-source project.
 - It is **not affiliated with, endorsed by, or sponsored by CassetteLab, Cassette, or Mathieu Dubart.**
   It is a separate project built from Cassette's open-source code, as the MPL-2.0 allows.
   Please do not report Lo-Bit issues to the Cassette project.
-- All pixel art and themes in Lo-Bit are original work and do not use characters, logos or other
-  elements of existing works.
 
 ---
 
