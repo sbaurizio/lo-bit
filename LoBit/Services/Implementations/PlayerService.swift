@@ -151,7 +151,8 @@ actor PlayerService: PlayerServiceProtocol {
         crossfadeSettings: CrossfadeSettings,
         toastService: ToastService,
         statsService: StatsService,
-        listenBrainzService: ListenBrainzService
+        listenBrainzService: ListenBrainzService,
+        audioLevels: AudioLevels
     ) {
         self.state = state
         self.mediaResolver = mediaResolver
@@ -203,6 +204,9 @@ actor PlayerService: PlayerServiceProtocol {
         // A freshly created player defaults to full volume; seed it with the saved level so the very
         // first track after a cold launch honours a low volume slider instead of blasting at 1.0.
         player.volume = Self.persistedVolume()
+        // Feed the pixel equalizer from the real output: one mixer tap, installed for the session.
+        let levelMeter = AudioLevelMeter(levels: audioLevels)
+        player.frameFiltering.add(entry: "lobit.levels", filter: AudioLevelMeter.filterCallback(for: levelMeter))
         let delegate = AudioStreamingDelegate()
         self.audioPlayer = player
         self.audioDelegate = delegate

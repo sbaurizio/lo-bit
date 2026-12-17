@@ -16,6 +16,7 @@ final class AppContainer {
     // Observable state objects — created here so they exist on the MainActor
     // before actors are initialized (actors receive them via init injection).
     let playerState = PlayerState()
+    let audioLevels = AudioLevels()
     let serverState = ServerState()
     let cacheSettings = CacheSettings()
     let downloadQueue = DownloadQueue()
@@ -115,7 +116,7 @@ final class AppContainer {
         let lb = ListenBrainzService(client: lbClient, keychain: keychain)
         listenBrainzService = lb
 
-        let player = PlayerService(state: playerState, mediaResolver: resolver, serverService: server, sessionService: sessionService, artworkImageCache: artworkImageCache, libraryService: library, audioStreamCache: cache, downloadService: download, cacheSettings: cacheSettings, replayGainSettings: replayGainSettings, crossfadeSettings: crossfadeSettings, toastService: toastService, statsService: stats, listenBrainzService: lb)
+        let player = PlayerService(state: playerState, mediaResolver: resolver, serverService: server, sessionService: sessionService, artworkImageCache: artworkImageCache, libraryService: library, audioStreamCache: cache, downloadService: download, cacheSettings: cacheSettings, replayGainSettings: replayGainSettings, crossfadeSettings: crossfadeSettings, toastService: toastService, statsService: stats, listenBrainzService: lb, audioLevels: audioLevels)
         _player = player
         playerService = player
 

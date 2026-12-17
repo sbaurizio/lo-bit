@@ -96,32 +96,60 @@ private struct PixelEqualizerPanel: View {
     let isPlaying: Bool
     let width: CGFloat
 
+    @Environment(\.appContainer) private var container
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+
+    private static let barCount = 12
 
     var body: some View {
         let store = ThemeStore.shared
         let accent = Color(pixelHex: store.palette.accent)
         let live = isPlaying && !store.reduceMotion && !systemReduceMotion
+        // Read the observed levels in the body so updates only re-render this panel.
+        let audioLevels = container?.audioLevels
+        let measuredBands = audioLevels?.bands ?? []
+        let hasMeasuredBands = audioLevels?.isLive == true && measuredBands.count == Self.barCount
 
         PixelPanel(padding: 4) {
-            TimelineView(.periodic(from: .now, by: 0.25)) { timeline in
-                let tick = Int(timeline.date.timeIntervalSinceReferenceDate / 0.25)
-                HStack(alignment: .bottom, spacing: 2) {
-                    ForEach(0..<12, id: \.self) { index in
-                        let level = live
-                            ? 1 + ((index * 5 + tick * (index % 3 + 2)) % 7)
-                            : 1
-                        Rectangle()
-                            .fill(accent)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: CGFloat(min(20, 3 * level)))
-                    }
+            if live && hasMeasuredBands {
+                bars(tick: 0, live: true, usesMeasured: true, bands: measuredBands, accent: accent)
+            } else {
+                TimelineView(.periodic(from: .now, by: 0.25)) { timeline in
+                    let tick = Int(timeline.date.timeIntervalSinceReferenceDate / 0.25)
+                    bars(tick: tick, live: live, usesMeasured: false, bands: measuredBands, accent: accent)
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: 20, alignment: .bottom)
             }
         }
         .frame(width: width, height: 28)
+    }
+
+    private func bars(tick: Int, live: Bool, usesMeasured: Bool, bands: [Float], accent: Color) -> some View {
+        HStack(alignment: .bottom, spacing: 2) {
+            ForEach(0..<Self.barCount, id: \.self) { index in
+                let level = barLevel(
+                    index: index,
+                    tick: tick,
+                    live: live,
+                    usesMeasured: usesMeasured,
+                    bands: bands
+                )
+                Rectangle()
+                    .fill(accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: CGFloat(min(20, 3 * level)))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 20, alignment: .bottom)
+    }
+
+    private func barLevel(index: Int, tick: Int, live: Bool, usesMeasured: Bool, bands: [Float]) -> Int {
+        guard live else { return 1 }
+        if usesMeasured {
+            let clamped = min(max(bands[index], 0), 1)
+            return 1 + Int(clamped * 6.999)
+        }
+        return 1 + ((index * 5 + tick * (index % 3 + 2)) % 7)
     }
 }
 
