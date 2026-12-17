@@ -172,6 +172,7 @@ private struct DownloadedContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 PixelBigTitle("Downloads")
+                PixelDownloadQueueSection()
                 PixelDownloadsRadioEmptyState(
                     icon: .download,
                     title: "Nothing downloaded",
@@ -206,6 +207,7 @@ private struct DownloadedContent: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     PixelBigTitle("Downloads")
+                    PixelDownloadQueueSection()
 
                     if !albums.isEmpty {
                         PixelSectionHeader("Albums")

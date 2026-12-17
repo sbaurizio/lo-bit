@@ -751,14 +751,24 @@ struct PlaylistDetailView: View {
             pixelHeaderActions(vm: vm, songs: songs)
 
             if let vm, vm.isDownloadingPlaylist, let serverId = container?.serverState.activeServer?.id {
-                PixelPlaylistDetailDownloadProgress(
-                    songs: vm.songs,
-                    total: vm.songs.count,
-                    serverId: serverId
-                )
-                .padding(.horizontal, 16)
-                .padding(.top, 2)
-                .padding(.bottom, 8)
+                // Destination closure instead of NavigationLink(value:) because the Search, Discover
+                // and player-sheet stacks that can show this screen do not register a destination
+                // for HomeDestination.libraryDownloads; this pushes the same screen in every stack.
+                NavigationLink {
+                    HomeDestinationView(destination: .libraryDownloads)
+                } label: {
+                    PixelPlaylistDetailDownloadProgress(
+                        songs: vm.songs,
+                        total: vm.songs.count,
+                        serverId: serverId
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
+                    .padding(.bottom, 8)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .frame(maxWidth: .infinity)

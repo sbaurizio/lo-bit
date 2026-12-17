@@ -439,10 +439,26 @@ struct AlbumDetailView: View {
             actionsRow(songs: songs, vm: vm)
 
             if mode == .full, let vm, vm.isDownloadingAlbum {
+                #if os(iOS)
+                // Destination closure instead of NavigationLink(value:) because the Search, Discover
+                // and player-sheet stacks that can show this screen do not register a destination
+                // for HomeDestination.libraryDownloads; this pushes the same screen in every stack.
+                NavigationLink {
+                    HomeDestinationView(destination: .libraryDownloads)
+                } label: {
+                    downloadProgress(vm: vm)
+                        .padding(.horizontal, LoBitSpacing.l)
+                        .padding(.top, 8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                #else
                 downloadProgress(vm: vm)
                     .padding(.horizontal, LoBitSpacing.l)
                     .padding(.top, 8)
                     .frame(minHeight: 44)
+                #endif
             }
         }
     }
