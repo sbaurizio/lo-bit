@@ -75,6 +75,7 @@ struct SquareCropView: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarBackground(Color.black, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
+            .enableSwipeBack()
         }
         .preferredColorScheme(.dark)
     }

@@ -48,6 +48,7 @@ struct OnboardingExternalProvidersStepView: View {
             if let vm {
                 NavigationStack {
                     ExternalProviderEditView(mode: .new) { vm.save($0) }
+                        .enableSwipeBack()
                 }
             }
         }
@@ -57,6 +58,7 @@ struct OnboardingExternalProvidersStepView: View {
                     ExternalProviderEditView(mode: .edit(provider), onSave: { vm.save($0) }) {
                         vm.delete(provider)
                     }
+                    .enableSwipeBack()
                 }
             }
         }

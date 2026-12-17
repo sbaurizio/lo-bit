@@ -77,6 +77,7 @@ struct OnboardingWelcomeView: View {
             if let viewModel {
                 NavigationStack {
                     ServerFormView(viewModel: viewModel)
+                        .enableSwipeBack()
                 }
             }
         }

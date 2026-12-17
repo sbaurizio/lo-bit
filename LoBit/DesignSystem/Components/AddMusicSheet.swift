@@ -109,6 +109,7 @@ struct AddMusicSheet: View {
             .navigationTitle("Add to \(playlistName)")
             .navigationBarTitleDisplayModeInline()
             .toolbar { toolbar }
+            .enableSwipeBack()
         }
         .searchable(text: $searchText, prompt: "Find in library")
         .environment(selection)

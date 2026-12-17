@@ -94,6 +94,7 @@ struct ExternalProvidersSettingsView: View {
                 #else
                 NavigationStack {
                     ExternalProviderEditView(mode: .new) { vm.save($0) }
+                        .enableSwipeBack()
                 }
                 #endif
             }
@@ -110,6 +111,7 @@ struct ExternalProvidersSettingsView: View {
                     ExternalProviderEditView(mode: .edit(provider), onSave: { vm.save($0) }) {
                         vm.delete(provider)
                     }
+                    .enableSwipeBack()
                 }
                 #endif
             }

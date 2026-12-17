@@ -55,6 +55,7 @@ struct ExpandedCoverOverlay: View {
                     }
                 }
                 .toolbarBackground(.hidden, for: .navigationBar)
+                .enableSwipeBack()
         }
         #else
         artwork

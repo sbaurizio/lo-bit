@@ -82,6 +82,7 @@ struct EditServerView: View {
         if viewModel.hasUnsavedChanges {
             pixelScroll
                 .navigationBarBackButtonHidden(true)
+                .disablesSwipeBack()
                 .toolbar {
                     ToolbarItem(placement: .navigation) {
                         Button {

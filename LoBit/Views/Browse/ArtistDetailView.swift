@@ -908,6 +908,7 @@ struct OutOfLibraryArtistSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .enableSwipeBack()
         }
     }
 
