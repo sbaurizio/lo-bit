@@ -18,6 +18,7 @@ final class AppContainer {
     let playerState = PlayerState()
     let serverState = ServerState()
     let cacheSettings = CacheSettings()
+    let downloadQueue = DownloadQueue()
 
     let modelContainer: ModelContainer
     let keychainService: any KeychainServiceProtocol
@@ -76,7 +77,7 @@ final class AppContainer {
         radioService = RadioService(serverService: server)
         shareService = ShareService(serverService: server)
 
-        let download = DownloadService(serverService: server, modelContainer: modelContainer, toastService: toastService, cacheSettings: cacheSettings)
+        let download = DownloadService(serverService: server, modelContainer: modelContainer, toastService: toastService, cacheSettings: cacheSettings, queue: downloadQueue)
         downloadService = download
 
         let library = LibraryService(serverService: server, modelContainer: modelContainer, downloadService: download, statsService: stats)

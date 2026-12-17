@@ -16,10 +16,18 @@ actor DownloadService: DownloadServiceProtocol {
     private let downloadsDirectory: URL
     private let coverArtsDirectory: URL
     private var progressContinuation: AsyncStream<[DownloadProgress]>.Continuation?
-    /// Keyed by "songId::serverId" to allow per-track cancellation.
-    private var inFlightTasks: [String: Task<Void, Error>] = [:]
+    /// In-flight queue items by id.
+    private var itemTasks: [UUID: Task<DownloadItemOutcome, Never>] = [:]
+    /// "songId::serverId" → queue item id of the currently in-flight task for that song.
+    private var inFlightTasks: [String: UUID] = [:]
+    /// Original Song DTO per queue item, kept so a failed item can be retried.
+    private var songByItemId: [UUID: Song] = [:]
+    /// Token of the batch start/run currently owning each batchId; removing it cancels
+    /// a batch that has not enqueued its songs yet.
+    private var batchTokens: [String: UUID] = [:]
     private var activeAlbumDownloads: Set<String> = []
     private var activePlaylistDownloads: Set<String> = []
+    private let queue: DownloadQueue
     private let toastService: ToastService
     private let downloadSession: URLSession
     private let cacheSettings: CacheSettings
@@ -41,12 +49,14 @@ actor DownloadService: DownloadServiceProtocol {
         modelContainer: ModelContainer,
         toastService: ToastService,
         cacheSettings: CacheSettings,
+        queue: DownloadQueue,
         baseDirectory: URL? = nil
     ) {
         self.serverService = serverService
         self.modelContainer = modelContainer
         self.toastService = toastService
         self.cacheSettings = cacheSettings
+        self.queue = queue
 
         let sessionConfig = URLSessionConfiguration.default
         // Stall detector only: the maximum gap between two bytes. A download that keeps
@@ -389,33 +399,28 @@ actor DownloadService: DownloadServiceProtocol {
         // If already in-flight, do nothing — caller can observe progressStream.
         guard inFlightTasks[key] == nil else { return }
 
-        let task = Task<Void, Error> {
-            try await self._downloadSong(song, serverId: serverId, key: key)
-        }
-        inFlightTasks[key] = task
-        do {
-            try await task.value
-        } catch {
-            // Every download path funnels through here, batches included. Without this the
-            // failure of a single track produced no log line anywhere: `_downloadSong` has no
-            // catch, and several callers discard the error with `try?`.
-            Logger.download.error("Download failed for '\(song.id, privacy: .public)': \(error, privacy: .public)")
-            throw error
+        let format = await currentDownloadFormat()
+        let entries = await enqueueBatch(songs: [song], serverId: serverId, format: format, batchId: nil)
+        guard let entry = entries.first else { return }
+        switch await startItem(entry, serverId: serverId) {
+        case .completed, .duplicate, .cancelled:
+            return
+        case .failed(let message):
+            throw DownloadItemError(songId: song.id, message: message)
         }
     }
 
-    private func _downloadSong(_ song: Song, serverId: UUID, key: String) async throws {
-        defer { inFlightTasks.removeValue(forKey: key) }
-
+    private func _downloadSong(_ song: Song, serverId: UUID, format: DownloadFormat, itemId: UUID) async throws {
+        try Task.checkCancellation()
         let creds = try await serverService.activeCredentials()
         let client = try await serverService.makeSwiftSonicClient()
-        // Fetch at the user's chosen download format. `.original` maps to Subsonic
-        // `format=raw` (no transcode); the other cases force a transcode via
-        // format + maxBitRate. Read at download time so an in-flight change is honoured.
-        let downloadFormat = await MainActor.run { cacheSettings.downloadFormat }
-        var requestedFormat = downloadFormat.subsonicFormat
-        var requestedMaxBitRate = downloadFormat.subsonicMaxBitRate
-        if case .original = downloadFormat, PlaybackCodecSupport.needsServerTranscodeForDownload(suffix: song.suffix) {
+        try Task.checkCancellation()
+        // `format` was snapshotted once when the batch was enqueued, so a mid-batch Settings
+        // change cannot alter tracks already queued. `.original` maps to Subsonic `format=raw`
+        // (no transcode); the other cases force a transcode via format + maxBitRate.
+        var requestedFormat = format.subsonicFormat
+        var requestedMaxBitRate = format.subsonicMaxBitRate
+        if case .original = format, PlaybackCodecSupport.needsServerTranscodeForDownload(suffix: song.suffix) {
             requestedFormat = PlaybackCodecSupport.fallbackFormat
             requestedMaxBitRate = PlaybackCodecSupport.fallbackMaxBitRate
             Logger.download.info("Downloading '\(song.id, privacy: .public)' with server transcode (\(PlaybackCodecSupport.fallbackFormat, privacy: .public) @ \(PlaybackCodecSupport.fallbackMaxBitRate) kbps): suffix '\(song.suffix ?? "nil", privacy: .public)' cannot be decoded as original")
@@ -433,7 +438,11 @@ actor DownloadService: DownloadServiceProtocol {
 
         emit(progress: DownloadProgress(songId: song.id, serverId: serverId, progress: 0, totalBytes: nil, receivedBytes: 0))
 
-        let (tempURL, response) = try await downloadSession.download(for: request)
+        try Task.checkCancellation()
+        let progressObserver = DownloadProgressObserver(itemId: itemId, queue: queue)
+        let (tempURL, response) = try await downloadSession.download(for: request, delegate: progressObserver)
+        withExtendedLifetime(progressObserver) {}
+        try Task.checkCancellation()
 
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? -1
@@ -575,44 +584,25 @@ actor DownloadService: DownloadServiceProtocol {
 
     func download(album: AlbumID3, serverId: UUID) async throws {
         guard let songs = album.song else { return }
-        activeAlbumDownloads.insert(album.id)
-        defer { activeAlbumDownloads.remove(album.id) }
-        let total = songs.count
-        var succeeded = 0
         let aid = album.id
-
-        let maxConcurrent = 3
-        await withTaskGroup(of: Bool.self) { group in
-            var iterator = songs.makeIterator()
-
-            for _ in 0..<maxConcurrent {
-                guard let song = iterator.next() else { break }
-                group.addTask {
-                    do {
-                        try await self.download(song: song, serverId: serverId)
-                        return true
-                    } catch {
-                        Logger.download.error("Failed song '\(song.id, privacy: .public)' in album '\(aid, privacy: .public)': \(error, privacy: .public)")
-                        return false
-                    }
-                }
-            }
-
-            for await didSucceed in group {
-                if didSucceed { succeeded += 1 }
-                if let song = iterator.next() {
-                    group.addTask {
-                        do {
-                            try await self.download(song: song, serverId: serverId)
-                            return true
-                        } catch {
-                            Logger.download.error("Failed song '\(song.id, privacy: .public)' in album '\(aid, privacy: .public)': \(error, privacy: .public)")
-                            return false
-                        }
-                    }
-                }
+        let token = UUID()
+        activeAlbumDownloads.insert(aid)
+        batchTokens[aid] = token
+        defer {
+            if batchTokens[aid] == token {
+                batchTokens.removeValue(forKey: aid)
+                activeAlbumDownloads.remove(aid)
             }
         }
+        let total = songs.count
+
+        let format = await currentDownloadFormat()
+        let (pendingSongs, alreadyDownloaded) = await pendingBatchSongs(songs, serverId: serverId)
+        // Cancelled before its songs were even queued.
+        guard batchTokens[aid] == token else { return }
+        let entries = await enqueueBatch(songs: pendingSongs, serverId: serverId, format: format, batchId: aid)
+        let completed = await runBatch(entries, serverId: serverId)
+        let succeeded = alreadyDownloaded + completed
 
         var localCoverPath: String? = nil
         if let coverArtId = album.coverArt {
@@ -675,36 +665,22 @@ actor DownloadService: DownloadServiceProtocol {
         let songs = playlist.entry ?? []
         let total = songs.count
         let pid = playlist.id
-        activePlaylistDownloads.insert(playlist.id)
-        defer { activePlaylistDownloads.remove(playlist.id) }
-
-        let maxConcurrent = 3
-        await withTaskGroup(of: Void.self) { group in
-            var iterator = songs.makeIterator()
-
-            for _ in 0..<maxConcurrent {
-                guard let song = iterator.next() else { break }
-                group.addTask {
-                    do {
-                        try await self.download(song: song, serverId: serverId)
-                    } catch {
-                        Logger.download.error("Failed song '\(song.id, privacy: .public)' in playlist '\(pid, privacy: .public)': \(error, privacy: .public)")
-                    }
-                }
-            }
-
-            for await _ in group {
-                if let song = iterator.next() {
-                    group.addTask {
-                        do {
-                            try await self.download(song: song, serverId: serverId)
-                        } catch {
-                            Logger.download.error("Failed song '\(song.id, privacy: .public)' in playlist '\(pid, privacy: .public)': \(error, privacy: .public)")
-                        }
-                    }
-                }
+        let token = UUID()
+        activePlaylistDownloads.insert(pid)
+        batchTokens[pid] = token
+        defer {
+            if batchTokens[pid] == token {
+                batchTokens.removeValue(forKey: pid)
+                activePlaylistDownloads.remove(pid)
             }
         }
+
+        let format = await currentDownloadFormat()
+        let (pendingSongs, _) = await pendingBatchSongs(songs, serverId: serverId)
+        // Cancelled before its songs were even queued.
+        guard batchTokens[pid] == token else { return }
+        let entries = await enqueueBatch(songs: pendingSongs, serverId: serverId, format: format, batchId: pid)
+        _ = await runBatch(entries, serverId: serverId)
 
         let downloadedIds = await downloadedSongIds(serverId: serverId)
         let succeededIds = songs.filter { downloadedIds.contains($0.id) }.map(\.id)
@@ -767,6 +743,27 @@ actor DownloadService: DownloadServiceProtocol {
         }
     }
 
+    // MARK: - Batch download
+
+    @discardableResult
+    func downloadBatch(songs: [Song], serverId: UUID, batchId: String) async -> Int {
+        guard !songs.isEmpty else { return 0 }
+        let token = UUID()
+        batchTokens[batchId] = token
+        defer {
+            if batchTokens[batchId] == token {
+                batchTokens.removeValue(forKey: batchId)
+            }
+        }
+        let format = await currentDownloadFormat()
+        let (pendingSongs, alreadyDownloaded) = await pendingBatchSongs(songs, serverId: serverId)
+        // Cancelled before its songs were even queued.
+        guard batchTokens[batchId] == token else { return 0 }
+        let entries = await enqueueBatch(songs: pendingSongs, serverId: serverId, format: format, batchId: batchId)
+        let completed = await runBatch(entries, serverId: serverId)
+        return alreadyDownloaded + completed
+    }
+
     func isDownloading(songId: String, serverId: UUID) async -> Bool {
         inFlightTasks[taskKey(songId: songId, serverId: serverId)] != nil
     }
@@ -782,9 +779,96 @@ actor DownloadService: DownloadServiceProtocol {
     // MARK: - Cancel
 
     func cancelDownload(songId: String, serverId: UUID) async {
+        let matchingIds: [UUID] = await MainActor.run {
+            let ids = queue.items
+                .filter { $0.songId == songId && $0.serverId == serverId }
+                .map(\.id)
+            for id in ids { queue.remove(id: id) }
+            return ids
+        }
+        for id in matchingIds {
+            cancelQueuedItem(id: id)
+        }
+        // Defensive: cancel an in-flight task even if its queue item was already gone.
         let key = taskKey(songId: songId, serverId: serverId)
-        inFlightTasks[key]?.cancel()
-        inFlightTasks.removeValue(forKey: key)
+        if matchingIds.isEmpty, let itemId = inFlightTasks[key] {
+            itemTasks[itemId]?.cancel()
+            itemTasks.removeValue(forKey: itemId)
+            inFlightTasks.removeValue(forKey: key)
+            songByItemId.removeValue(forKey: itemId)
+        } else if let itemId = inFlightTasks[key] {
+            inFlightTasks.removeValue(forKey: key)
+            songByItemId.removeValue(forKey: itemId)
+        }
+    }
+
+    func cancel(itemId: UUID) async {
+        let exists = await MainActor.run { queue.contains(id: itemId) }
+        guard exists else { return }
+        await MainActor.run { queue.remove(id: itemId) }
+        cancelQueuedItem(id: itemId)
+    }
+
+    func cancelBatch(_ batchId: String) async {
+        batchTokens.removeValue(forKey: batchId)
+        activeAlbumDownloads.remove(batchId)
+        activePlaylistDownloads.remove(batchId)
+        let matchingIds: [UUID] = await MainActor.run {
+            let ids = queue.items
+                .filter { $0.batchId == batchId }
+                .map(\.id)
+            for id in ids { queue.remove(id: id) }
+            return ids
+        }
+        for id in matchingIds {
+            cancelQueuedItem(id: id)
+        }
+    }
+
+    func cancelAll() async {
+        batchTokens.removeAll()
+        activeAlbumDownloads.removeAll()
+        activePlaylistDownloads.removeAll()
+        let matchingIds: [UUID] = await MainActor.run {
+            let ids = queue.items.map(\.id)
+            for id in ids { queue.remove(id: id) }
+            return ids
+        }
+        for id in matchingIds {
+            cancelQueuedItem(id: id)
+        }
+        for (_, task) in itemTasks { task.cancel() }
+        itemTasks.removeAll()
+        inFlightTasks.removeAll()
+        songByItemId.removeAll()
+    }
+
+    func retry(itemId: UUID) async {
+        guard let item = await MainActor.run(body: { queue.item(id: itemId) }) else { return }
+        guard case .failed = item.state else { return }
+        guard let song = songByItemId[itemId] else {
+            await MainActor.run { queue.remove(id: itemId) }
+            return
+        }
+        let newItem = DownloadQueueItem(
+            id: itemId,
+            songId: item.songId,
+            serverId: item.serverId,
+            title: item.title,
+            artist: item.artist,
+            album: item.album,
+            coverArtId: item.coverArtId,
+            format: item.format,
+            batchId: UUID().uuidString,
+            state: .queued
+        )
+        songByItemId[itemId] = song
+        await MainActor.run {
+            queue.remove(id: itemId)
+            _ = queue.enqueue([newItem])
+        }
+        let entry = DownloadBatchEntry(item: newItem, song: song, format: item.format)
+        _ = await startItem(entry, serverId: item.serverId)
     }
 
     // MARK: - Remove
@@ -910,6 +994,161 @@ actor DownloadService: DownloadServiceProtocol {
         "\(songId)::\(serverId.uuidString)"
     }
 
+    private func currentDownloadFormat() async -> DownloadFormat {
+        await MainActor.run { cacheSettings.downloadFormat }
+    }
+
+    /// Filters out songs already downloaded on disk (same skip rule as `download(song:)`,
+    /// including the on-disk validity check, so a broken file is fetched again).
+    private func pendingBatchSongs(_ songs: [Song], serverId: UUID) async -> (songs: [Song], alreadyDownloaded: Int) {
+        guard !songs.isEmpty else { return (songs: [], alreadyDownloaded: 0) }
+        let recordedIds = await downloadedSongIds(serverId: serverId)
+        var pending: [Song] = []
+        pending.reserveCapacity(songs.count)
+        for song in songs {
+            if recordedIds.contains(song.id) {
+                let downloaded = await isDownloaded(songId: song.id, serverId: serverId)
+                if downloaded { continue }
+            }
+            pending.append(song)
+        }
+        return (songs: pending, alreadyDownloaded: songs.count - pending.count)
+    }
+
+    private func enqueueBatch(
+        songs: [Song],
+        serverId: UUID,
+        format: DownloadFormat,
+        batchId: String?
+    ) async -> [DownloadBatchEntry] {
+        guard !songs.isEmpty else { return [] }
+        let entries = songs.map { song -> DownloadBatchEntry in
+            let item = DownloadQueueItem(
+                songId: song.id,
+                serverId: serverId,
+                title: song.title,
+                artist: song.artist,
+                album: song.album,
+                coverArtId: song.coverArt,
+                format: format,
+                batchId: batchId,
+                state: .queued
+            )
+            return DownloadBatchEntry(item: item, song: song, format: format)
+        }
+        for entry in entries {
+            songByItemId[entry.item.id] = entry.song
+        }
+        let items = entries.map(\.item)
+        await MainActor.run { _ = queue.enqueue(items) }
+        return entries
+    }
+
+    private func runBatch(_ entries: [DownloadBatchEntry], serverId: UUID) async -> Int {
+        guard !entries.isEmpty else { return 0 }
+        let maxConcurrent = 3
+        var succeeded = 0
+        await withTaskGroup(of: Bool.self) { group in
+            var nextIndex = 0
+            var running = 0
+
+            while running < maxConcurrent, nextIndex < entries.count {
+                let entry = entries[nextIndex]
+                nextIndex += 1
+                let stillQueued = await MainActor.run { queue.contains(id: entry.item.id) }
+                if !stillQueued { continue }
+                running += 1
+                group.addTask { await self.runBatchEntry(entry, serverId: serverId) }
+            }
+
+            while running > 0, let didSucceed = await group.next() {
+                running -= 1
+                if didSucceed { succeeded += 1 }
+                while running < maxConcurrent, nextIndex < entries.count {
+                    let entry = entries[nextIndex]
+                    nextIndex += 1
+                    let stillQueued = await MainActor.run { queue.contains(id: entry.item.id) }
+                    if !stillQueued { continue }
+                    running += 1
+                    group.addTask { await self.runBatchEntry(entry, serverId: serverId) }
+                    break
+                }
+            }
+        }
+        return succeeded
+    }
+
+    private func runBatchEntry(_ entry: DownloadBatchEntry, serverId: UUID) async -> Bool {
+        switch await startItem(entry, serverId: serverId) {
+        case .completed, .duplicate:
+            return true
+        case .cancelled, .failed:
+            return false
+        }
+    }
+
+    private func startItem(_ entry: DownloadBatchEntry, serverId: UUID) async -> DownloadItemOutcome {
+        let itemId = entry.item.id
+        let started = await MainActor.run { queue.markActive(id: itemId) }
+        guard started else { return .cancelled }
+
+        let key = taskKey(songId: entry.song.id, serverId: serverId)
+        if inFlightTasks[key] != nil {
+            // Same song already downloading in another task: mirror the old single-song guard.
+            await MainActor.run { queue.remove(id: itemId) }
+            songByItemId.removeValue(forKey: itemId)
+            return .duplicate
+        }
+
+        let task = Task { await self.performAndRecord(entry: entry, serverId: serverId) }
+        itemTasks[itemId] = task
+        inFlightTasks[key] = itemId
+        let outcome = await task.value
+        itemTasks.removeValue(forKey: itemId)
+        if inFlightTasks[key] == itemId {
+            inFlightTasks.removeValue(forKey: key)
+        }
+        return outcome
+    }
+
+    private func performAndRecord(_ entry: DownloadBatchEntry, serverId: UUID) async -> DownloadItemOutcome {
+        let itemId = entry.item.id
+        do {
+            try await _downloadSong(entry.song, serverId: serverId, format: entry.format, itemId: itemId)
+            await MainActor.run { queue.complete(id: itemId) }
+            songByItemId.removeValue(forKey: itemId)
+            return .completed
+        } catch {
+            if isCancellation(error) {
+                await MainActor.run { queue.remove(id: itemId) }
+                songByItemId.removeValue(forKey: itemId)
+                Logger.download.debug("Download cancelled for '\(entry.song.id, privacy: .public)'.")
+                return .cancelled
+            }
+            let message = UserFacingError.from(error).displayMessage
+            await MainActor.run { queue.fail(id: itemId, message: message) }
+            Logger.download.error("Download failed for '\(entry.song.id, privacy: .public)': \(error, privacy: .public)")
+            return .failed(message: message)
+        }
+    }
+
+    private func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        return false
+    }
+
+    /// Cancels and forgets the task behind a queue item that has already been removed from
+    /// the queue (or is being removed now).
+    private func cancelQueuedItem(id: UUID) {
+        itemTasks[id]?.cancel()
+        itemTasks.removeValue(forKey: id)
+        if let key = inFlightTasks.first(where: { $0.value == id })?.key {
+            inFlightTasks.removeValue(forKey: key)
+        }
+        songByItemId.removeValue(forKey: id)
+    }
+
     private func emit(progress: DownloadProgress) {
         progressContinuation?.yield([progress])
     }
@@ -942,5 +1181,77 @@ actor DownloadService: DownloadServiceProtocol {
         try FileManager.default.createDirectory(at: coverArtsDirectory, withIntermediateDirectories: true)
         try data.write(to: fileURL, options: .atomic)
         Logger.download.info("Cover art '\(id, privacy: .public)' downloaded (\(data.count) bytes)")
+    }
+}
+
+// MARK: - Queue helper types
+
+private nonisolated enum DownloadItemOutcome: Sendable {
+    case completed
+    case duplicate
+    case cancelled
+    case failed(message: String)
+}
+
+private nonisolated struct DownloadBatchEntry: Sendable {
+    let item: DownloadQueueItem
+    let song: Song
+    let format: DownloadFormat
+}
+
+private nonisolated struct DownloadItemError: LocalizedError, Sendable {
+    let songId: String
+    let message: String
+
+    var errorDescription: String? { message }
+}
+
+/// Per-transfer URLSessionTaskDelegate that observes `task.progress` and reports byte progress
+/// to `DownloadQueue` on the MainActor, throttled to at most ~4 updates per second per item.
+private nonisolated final class DownloadProgressObserver: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private static let minimumInterval: TimeInterval = 0.25
+
+    private let itemId: UUID
+    private let queue: DownloadQueue
+    private let lock = NSLock()
+    private var lastReportTime: TimeInterval = 0
+    private var observation: NSKeyValueObservation?
+
+    init(itemId: UUID, queue: DownloadQueue) {
+        self.itemId = itemId
+        self.queue = queue
+        super.init()
+    }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        let observation = task.progress.observe(\.fractionCompleted, options: [.new]) { [weak self] _, _ in
+            self?.reportProgress(of: task)
+        }
+        lock.lock()
+        self.observation = observation
+        lock.unlock()
+    }
+
+    private func reportProgress(of task: URLSessionTask) {
+        let expected = task.countOfBytesExpectedToReceive
+        // Unknown size (server transcodes omit Content-Length): leave progress nil.
+        guard expected > 0 else { return }
+        let received = max(0, min(task.countOfBytesReceived, expected))
+        let fraction = Double(received) / Double(expected)
+        let now = Date().timeIntervalSinceReferenceDate
+        lock.lock()
+        let shouldReport = lastReportTime == 0 || now - lastReportTime >= Self.minimumInterval
+        if shouldReport { lastReportTime = now }
+        lock.unlock()
+        guard shouldReport else { return }
+        let id = self.itemId
+        let targetQueue = self.queue
+        Task { @MainActor in
+            targetQueue.setProgress(id: id, progress: fraction)
+        }
+    }
+
+    deinit {
+        observation?.invalidate()
     }
 }

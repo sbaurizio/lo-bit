@@ -35,6 +35,8 @@ final class SongsListViewModel {
 
     private var rawSongs: [Song] = []
     private var currentSort: SongSort = .title
+    private var downloadAllBatchId: String?
+    private var downloadAllGeneration = 0
     private let libraryService: any LibraryServiceProtocol
     private let downloadService: any DownloadServiceProtocol
     private let toastService: ToastService
@@ -115,12 +117,30 @@ final class SongsListViewModel {
         guard !isDownloadingAll, let serverId = serverState.activeServer?.id else { return }
         let missing = await pendingDownloads()
         guard !missing.isEmpty else { return }
+        let batchId = UUID().uuidString
+        downloadAllGeneration &+= 1
+        let generation = downloadAllGeneration
+        downloadAllBatchId = batchId
         isDownloadingAll = true
-        defer { isDownloadingAll = false }
+        defer {
+            if downloadAllGeneration == generation {
+                isDownloadingAll = false
+                downloadAllBatchId = nil
+            }
+        }
         toastService.show(String(localized: "Downloading \(missing.count) tracks"))
         Logger.download.info("All Songs: queueing \(missing.count, privacy: .public) tracks for download")
-        await BulkDownload.run(missing, serverId: serverId, using: downloadService)
+        await BulkDownload.run(missing, serverId: serverId, batchId: batchId, using: downloadService)
         await refreshPendingDownloadCount()
+    }
+
+    /// Cancels the bulk "download all" batch (queued and active tracks).
+    func cancelDownloadAll() async {
+        guard let batchId = downloadAllBatchId else { return }
+        await downloadService.cancelBatch(batchId)
+        downloadAllGeneration &+= 1
+        downloadAllBatchId = nil
+        isDownloadingAll = false
     }
 
     /// Downloads one track, mirroring the album and playlist detail views' row action.

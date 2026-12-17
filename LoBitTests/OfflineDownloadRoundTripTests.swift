@@ -22,7 +22,8 @@ struct OfflineDownloadRoundTripTests {
             serverService: MockServerService(),
             modelContainer: container,
             toastService: ToastService(),
-            cacheSettings: CacheSettings()
+            cacheSettings: CacheSettings(),
+            queue: DownloadQueue()
         )
         return (service, container, UUID())
     }

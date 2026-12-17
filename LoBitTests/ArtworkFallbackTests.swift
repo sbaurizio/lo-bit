@@ -29,6 +29,7 @@ struct ArtworkFallbackTests {
             modelContainer: try ModelContainer.loBit(inMemory: true),
             toastService: ToastService(),
             cacheSettings: CacheSettings(),
+            queue: DownloadQueue(),
             baseDirectory: directory
         )
         let cache = ArtworkImageCache(

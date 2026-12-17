@@ -136,10 +136,7 @@ final class AlbumDetailViewModel {
     }
 
     func cancelAlbumDownload() async {
-        guard let serverId = serverState.activeServer?.id else { return }
-        for song in songs {
-            await downloadService.cancelDownload(songId: song.id, serverId: serverId)
-        }
+        await downloadService.cancelBatch(albumId)
         isDownloadingAlbum = false
     }
 
@@ -167,9 +164,7 @@ final class AlbumDetailViewModel {
         let missing = allSongs.filter { !downloadedIds.contains($0.id) }
         guard !missing.isEmpty else { return }
         isDownloadingAlbum = true
-        for song in missing {
-            try? await downloadService.download(song: song, serverId: serverId)
-        }
+        _ = await downloadService.downloadBatch(songs: missing, serverId: serverId, batchId: albumId)
         let allDownloaded = await downloadService.downloadedSongIds(serverId: serverId)
         songs = songs.map { $0.withDownloaded(allDownloaded.contains($0.id)) }
         isDownloadingAlbum = false

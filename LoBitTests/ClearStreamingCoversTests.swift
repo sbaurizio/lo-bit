@@ -38,6 +38,7 @@ struct ClearStreamingCoversTests {
             modelContainer: try ModelContainer.loBit(inMemory: true),
             toastService: ToastService(),
             cacheSettings: CacheSettings(),
+            queue: DownloadQueue(),
             baseDirectory: base
         )
         return Fixture(

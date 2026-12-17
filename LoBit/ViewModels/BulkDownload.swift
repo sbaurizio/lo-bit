@@ -7,15 +7,14 @@ import Foundation
 import OSLog
 import SwiftSonic
 
-/// Bounded fan-out behind the "download everything in this list" actions (Songs, Favorites).
+/// Entry point behind the "download everything in this list" actions (Songs, Favorites).
 ///
-/// This is deliberately *not* a second download pipeline: every track still goes through
-/// `DownloadServiceProtocol.download(song:serverId:)`, which stays the only writer of downloaded
-/// state, skips what is already on disk and de-duplicates in-flight tasks. All this adds is the
-/// same concurrency ceiling `DownloadService.download(album:)` already applies to its own
-/// fan-out, so a multi-thousand-track library doesn't fire one request per song at once.
+/// This is deliberately *not* a second download pipeline: it hands the whole list to
+/// `DownloadServiceProtocol.downloadBatch(songs:serverId:batchId:)`, which enqueues every song
+/// up front as one batch (so the queue can cancel it as a whole), snapshots the download format
+/// once and applies the shared concurrency ceiling.
 nonisolated enum BulkDownload {
-    /// Mirrors `DownloadService.download(album:)`'s own limit — one ceiling across the app.
+    /// Mirrors the shared concurrency ceiling used by the service — one ceiling across the app.
     static let maxConcurrent = 3
 
     /// Above this many *remaining* tracks, callers confirm before queueing. Counted on what is
@@ -28,45 +27,18 @@ nonisolated enum BulkDownload {
         songs.filter { !downloadedIds.contains($0.id) }
     }
 
-    /// Downloads `songs`, at most `maxConcurrent` at a time. Returns how many succeeded; a single
-    /// track's failure is logged and skipped so one bad file can't abort the whole batch.
+    /// Downloads `songs` as one queue batch. Returns how many succeeded; a single track's
+    /// failure is recorded on its queue item and skipped so one bad file can't abort the batch.
     @discardableResult
     static func run(
         _ songs: [Song],
         serverId: UUID,
+        batchId: String = UUID().uuidString,
         using service: any DownloadServiceProtocol
     ) async -> Int {
         guard !songs.isEmpty else { return 0 }
-        var succeeded = 0
-        await withTaskGroup(of: Bool.self) { group in
-            var iterator = songs.makeIterator()
-            for _ in 0..<maxConcurrent {
-                guard let song = iterator.next() else { break }
-                group.addTask { await attempt(song, serverId: serverId, using: service) }
-            }
-            // Refill as each finishes, keeping at most `maxConcurrent` requests in flight.
-            for await didSucceed in group {
-                if didSucceed { succeeded += 1 }
-                if let song = iterator.next() {
-                    group.addTask { await attempt(song, serverId: serverId, using: service) }
-                }
-            }
-        }
+        let succeeded = await service.downloadBatch(songs: songs, serverId: serverId, batchId: batchId)
         Logger.download.info("Bulk download finished — \(succeeded, privacy: .public)/\(songs.count, privacy: .public) tracks")
         return succeeded
-    }
-
-    private static func attempt(
-        _ song: Song,
-        serverId: UUID,
-        using service: any DownloadServiceProtocol
-    ) async -> Bool {
-        do {
-            try await service.download(song: song, serverId: serverId)
-            return true
-        } catch {
-            Logger.download.error("Bulk download failed for '\(song.id, privacy: .public)': \(error, privacy: .public)")
-            return false
-        }
     }
 }

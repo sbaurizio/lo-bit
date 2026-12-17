@@ -90,11 +90,26 @@ protocol DownloadServiceProtocol: AnyObject, Sendable {
     func download(album: AlbumID3, serverId: UUID) async throws
     func download(playlist: PlaylistWithSongs, serverId: UUID) async throws
 
+    /// Enqueues every song up front as one batch (`batchId`) and downloads them with the
+    /// shared concurrency limit. Returns how many succeeded (already-downloaded songs count).
+    @discardableResult
+    func downloadBatch(songs: [Song], serverId: UUID, batchId: String) async -> Int
+
     /// Returns `true` if a download task is currently in-flight for this song.
     func isDownloading(songId: String, serverId: UUID) async -> Bool
     func isDownloadingAlbum(_ albumId: String) async -> Bool
     func isDownloadingPlaylist(_ playlistId: String) async -> Bool
     func cancelDownload(songId: String, serverId: UUID) async
+
+    /// Cancels one queued, active or failed queue item.
+    func cancel(itemId: UUID) async
+    /// Cancels every queued/active/failed item of one batch and clears its active flag.
+    func cancelBatch(_ batchId: String) async
+    /// Cancels every queued/active/failed download.
+    func cancelAll() async
+    /// Re-enqueues a failed item as a one-song batch with the item's format.
+    func retry(itemId: UUID) async
+
     func remove(songId: String, serverId: UUID) async throws
     func remove(albumId: String, serverId: UUID) async throws
     func remove(playlistId: String, serverId: UUID) async throws

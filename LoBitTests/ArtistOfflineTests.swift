@@ -22,7 +22,8 @@ struct LocalArtistDataTests {
             serverService: MockServerService(),
             modelContainer: container,
             toastService: ToastService(),
-            cacheSettings: CacheSettings()
+            cacheSettings: CacheSettings(),
+            queue: DownloadQueue()
         )
         return (service, container, UUID())
     }
@@ -174,10 +175,15 @@ private final class ARDownloadStub: DownloadServiceProtocol {
     func download(song: Song, serverId: UUID) async throws { throw URLError(.unknown) }
     func download(album: AlbumID3, serverId: UUID) async throws { throw URLError(.unknown) }
     func download(playlist: PlaylistWithSongs, serverId: UUID) async throws { throw URLError(.unknown) }
+    func downloadBatch(songs: [Song], serverId: UUID, batchId: String) async -> Int { 0 }
     func isDownloading(songId: String, serverId: UUID) async -> Bool { false }
     func isDownloadingAlbum(_ albumId: String) async -> Bool { false }
     func isDownloadingPlaylist(_ playlistId: String) async -> Bool { false }
     func cancelDownload(songId: String, serverId: UUID) async {}
+    func cancel(itemId: UUID) async {}
+    func cancelBatch(_ batchId: String) async {}
+    func cancelAll() async {}
+    func retry(itemId: UUID) async {}
     func remove(songId: String, serverId: UUID) async throws { throw URLError(.unknown) }
     func remove(albumId: String, serverId: UUID) async throws { throw URLError(.unknown) }
     func remove(playlistId: String, serverId: UUID) async throws { throw URLError(.unknown) }

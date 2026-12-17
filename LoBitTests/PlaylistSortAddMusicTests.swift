@@ -72,6 +72,11 @@ private final class PSDownloadStub: DownloadServiceProtocol {
     func removeAll() async throws {}
     func cancel(songId: String, serverId: UUID) async {}
     func cancelDownload(songId: String, serverId: UUID) async {}
+    func downloadBatch(songs: [Song], serverId: UUID, batchId: String) async -> Int { 0 }
+    func cancel(itemId: UUID) async {}
+    func cancelBatch(_ batchId: String) async {}
+    func cancelAll() async {}
+    func retry(itemId: UUID) async {}
     func isDownloading(songId: String, serverId: UUID) async -> Bool { false }
     func localArtistData(artistId: String, artistName: String?, serverId: UUID) async -> LocalArtistData? { nil }
     func cancelAlbumDownload(_ albumId: String) async {}
