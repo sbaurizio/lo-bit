@@ -296,17 +296,24 @@ nonisolated struct OggOpusRemuxer: Sendable {
             var packetEnds: [Int] = []
             var followedSerial: UInt32?
             var lastGranule: Int64 = 0
-            var offset = 0
+            // Tagging tools can put an ID3v2 block before the first page or an ID3v1/APE tag
+            // after the last one: skip to the first capture pattern, and stop at trailing bytes
+            // that do not start a page instead of rejecting the whole file.
+            guard var offset = nextCapture(buffer, from: 0) else {
+                return .failure(.malformedOgg("missing OggS capture"))
+            }
 
             while offset < totalSize {
                 guard totalSize - offset >= 27 else {
-                    return .failure(.malformedOgg("truncated page header at \(offset)"))
+                    if packetEnds.isEmpty {
+                        return .failure(.malformedOgg("truncated page header at \(offset)"))
+                    }
+                    break
                 }
-                guard buffer[offset] == 0x4F,
-                      buffer[offset + 1] == 0x67,
-                      buffer[offset + 2] == 0x67,
-                      buffer[offset + 3] == 0x53 else {
-                    return .failure(.malformedOgg("missing OggS capture at \(offset)"))
+                guard isCapture(buffer, at: offset) else {
+                    guard let next = nextCapture(buffer, from: offset + 1) else { break }
+                    offset = next
+                    continue
                 }
                 guard buffer[offset + 4] == 0 else {
                     return .failure(.malformedOgg("unsupported Ogg version \(buffer[offset + 4]) at \(offset)"))
@@ -351,8 +358,9 @@ nonisolated struct OggOpusRemuxer: Sendable {
             guard let lastEnd = packetEnds.last else {
                 return .failure(.malformedOgg("no packets"))
             }
-            guard lastEnd == packetsBytes.count else {
-                return .failure(.malformedOgg("truncated packet at end of stream"))
+            if lastEnd != packetsBytes.count {
+                // A packet left open by a cut last page: drop it and keep every complete one.
+                packetsBytes.removeSubrange(lastEnd..<packetsBytes.count)
             }
             return validatePackets(
                 packetsBytes: packetsBytes,
@@ -463,6 +471,23 @@ nonisolated struct OggOpusRemuxer: Sendable {
             frameCount = Int(countByte)
         }
         return frameCount * frameSize
+    }
+
+    private static func isCapture(_ buffer: UnsafeRawBufferPointer, at offset: Int) -> Bool {
+        offset + 4 <= buffer.count
+            && buffer[offset] == 0x4F
+            && buffer[offset + 1] == 0x67
+            && buffer[offset + 2] == 0x67
+            && buffer[offset + 3] == 0x53
+    }
+
+    private static func nextCapture(_ buffer: UnsafeRawBufferPointer, from start: Int) -> Int? {
+        var index = max(0, start)
+        while index + 4 <= buffer.count {
+            if isCapture(buffer, at: index) { return index }
+            index += 1
+        }
+        return nil
     }
 
     private static func readUInt16LE(_ bytes: [UInt8], at offset: Int) -> UInt16 {
