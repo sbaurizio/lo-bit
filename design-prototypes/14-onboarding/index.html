@@ -1327,36 +1327,49 @@ function drawWelcomeAnnaStill() {
 const lbCtx = document.querySelector("#pLBEmpty canvas.lb-hero")?.getContext("2d") ||
   document.querySelector("canvas.lb-hero")?.getContext("2d");
 const lbCtxs = [...document.querySelectorAll("canvas.lb-hero")].map((c) => c.getContext("2d"));
-function drawLBHero(tick) {
+function drawLBHero() {
+  // Two discs orbit a shared centre and keep swapping places: the front one is drawn larger and
+  // on top, the back one smaller and behind, so they read as circling each other in depth.
+  // Pixel-stepped at ~12 fps; Reduce motion freezes them side by side, overlapping.
   const still = document.body.classList.contains("still");
-  const w = 55, h = 25, cy = 12.5, r = 9.6;
-  const t = still ? 1 : (Math.sin(tick * 0.49) + 1) / 2;
-  const sep = 11 - t * 6;
-  const ax = 27.5 - sep, bx = 27.5 + sep;
+  const w = 55, h = 25, cx = 27.5, cy = 12.5, baseR = 8.6, orbit = 9;
+  const theta = still ? Math.PI : (performance.now() / 1000) * 1.7;
+  const depthA = Math.sin(theta);                 // > 0: pink in front
+  const discs = [
+    { x: cx + Math.cos(theta) * orbit, y: cy - depthA * 1.5, r: baseR + depthA * 1.4,
+      fill: "#ff5ac0", rim: "#c9469b", depth: depthA },
+    { x: cx - Math.cos(theta) * orbit, y: cy + depthA * 1.5, r: baseR - depthA * 1.4,
+      fill: "#3fd9ff", rim: "#2fa8cc", depth: -depthA },
+  ].sort((p, q) => p.depth - q.depth);            // back first, front last
+  const touching = Math.abs(Math.cos(theta)) < 0.35 && !still;
   lbCtxs.forEach((ctx) => {
     ctx.clearRect(0, 0, w, h);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const px = x + 0.5, py = y + 0.5;
-        const da = Math.hypot(px - ax, py - cy), db = Math.hypot(px - bx, py - cy);
-        const inA = da <= r, inB = db <= r;
         let color = null;
-        if (inA && inB) color = "#e6fbff";
-        else if (inA) color = da > r - 3 ? (x + y) % 2 ? "#c9469b" : "#ff5ac0" : "#ff5ac0";
-        else if (inB) color = db > r - 3 ? (x + y) % 2 ? "#2fa8cc" : "#3fd9ff" : "#3fd9ff";
-        else if (t > .55) {
-          const dc = Math.hypot(px - 27.5, py - cy), gr = 6 + t * 4;
-          if (dc < gr && (x + y) % 2 === 0) color = dc < gr * .45 ? "#e6fbff" : "#3fd9ff";
+        for (const d of discs) {
+          const dist = Math.hypot(px - d.x, py - d.y);
+          if (dist > d.r) continue;
+          const back = d !== discs[1];
+          if (dist > d.r - 2.2) color = (x + y) % 2 ? d.rim : d.fill;      // dithered rim
+          else color = back && (x + y) % 2 === 0 ? d.rim : d.fill;          // back disc dimmed
         }
+        // Bright seam where the front disc crosses the back one.
+        const f = discs[1], k = discs[0];
+        const df = Math.hypot(px - f.x, py - f.y), dk = Math.hypot(px - k.x, py - k.y);
+        if (dk <= k.r && Math.abs(df - f.r) < 0.8) color = "#e6fbff";
         if (color) { ctx.fillStyle = color; ctx.fillRect(x, y, 1, 1); }
       }
     }
-    if (!still) {
-      const sparkle = t > .78 ? [[27, 4], [28, 20], [22, 7], [33, 18]] : [];
-      sparkle.forEach(([sx, sy]) => { ctx.fillStyle = "#e6fbff"; ctx.fillRect(sx, sy, 1, 1); });
+    if (touching) {
+      [[cx, 2], [cx - 1, 22], [cx + 6, 4], [cx - 6, 20]].forEach(([sx, sy]) => {
+        ctx.fillStyle = "#e6fbff"; ctx.fillRect(Math.round(sx), sy, 1, 1);
+      });
     }
   });
 }
+setInterval(drawLBHero, 83);
 
 // ---------------------------------------------------------------- interactions
 let tick = 0;
