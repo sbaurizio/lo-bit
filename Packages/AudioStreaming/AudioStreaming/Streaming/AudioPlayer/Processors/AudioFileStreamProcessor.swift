@@ -43,6 +43,13 @@ final class AudioFileStreamProcessor {
         outputAudioFormat: outputAudioFormat
     )
 
+    // Add Ogg Opus processor
+    private lazy var oggOpusProcessor = OggOpusStreamProcessor(
+        playerContext: playerContext,
+        rendererContext: rendererContext,
+        outputAudioFormat: outputAudioFormat
+    )
+
     var audioFileStream: AudioFileStreamID?
     var audioConverter: AudioConverterRef?
     var discontinuous: Bool = false
@@ -51,11 +58,18 @@ final class AudioFileStreamProcessor {
     var currentFileFormat: String = ""
     let fileFormatsForDelayedConverterCreation: Set = ["fa4m", "f4pm"]
     
-    // Track if we're processing Ogg Vorbis
-    private var isProcessingOggVorbis: Bool = false
+    // Track Ogg container streams and sniff the codec from the first packet
+    private enum OggCodec: Equatable {
+        case unknown
+        case vorbis
+        case opus
+    }
+    private var isProcessingOgg: Bool = false
+    private var oggCodec: OggCodec = .unknown
+    private var oggSniffBuffer = Data()
 
     var isFileStreamOpen: Bool {
-        audioFileStream != nil || isProcessingOggVorbis
+        audioFileStream != nil || isProcessingOgg
     }
 
     init(playerContext: AudioPlayerContext,
@@ -70,6 +84,11 @@ final class AudioFileStreamProcessor {
         oggVorbisProcessor.processorCallback = { [weak self] effect in
             self?.fileStreamCallback?(effect)
         }
+
+        // Set up Ogg Opus processor callback
+        oggOpusProcessor.processorCallback = { [weak self] effect in
+            self?.fileStreamCallback?(effect)
+        }
     }
 
     /// Opens the `AudioFileStream`
@@ -79,12 +98,16 @@ final class AudioFileStreamProcessor {
     /// - Returns: An `OSStatus` value indicating if an error occurred or not.
 
     func openFileStream(with fileHint: AudioFileTypeID) -> OSStatus {
-        // Check if this is an Ogg Vorbis file
+        // Check if this is an Ogg file (Vorbis or Opus, decided after sniffing the first packet)
         if fileHint == kAudioFileOggType {
-            isProcessingOggVorbis = true
+            isProcessingOgg = true
+            oggCodec = .unknown
+            oggSniffBuffer = Data()
             return noErr
         } else {
-            isProcessingOggVorbis = false
+            isProcessingOgg = false
+            oggCodec = .unknown
+            oggSniffBuffer = Data()
             let data = UnsafeMutableRawPointer.from(object: self)
             return AudioFileStreamOpen(data, _propertyListenerProc, _propertyPacketsProc, fileHint, &audioFileStream)
         }
@@ -92,9 +115,12 @@ final class AudioFileStreamProcessor {
 
     /// Closes the currently open `AudioFileStream` instance, if opened.
     func closeFileStreamIfNeeded() {
-        if isProcessingOggVorbis {
-            isProcessingOggVorbis = false
+        if isProcessingOgg {
+            isProcessingOgg = false
+            oggCodec = .unknown
+            oggSniffBuffer = Data()
             oggVorbisProcessor.cleanup()
+            oggOpusProcessor.cleanup()
             return
         }
         
@@ -114,9 +140,17 @@ final class AudioFileStreamProcessor {
     func parseFileStreamBytes(data: Data) -> OSStatus {
         guard !data.isEmpty else { return 0 }
         
-        // Check if we're processing Ogg Vorbis
-        if isProcessingOggVorbis {
-            return oggVorbisProcessor.parseOggVorbisData(data: data)
+        // Check if we're processing an Ogg container
+        if isProcessingOgg {
+            switch oggCodec {
+            case .vorbis:
+                return oggVorbisProcessor.parseOggVorbisData(data: data)
+            case .opus:
+                return oggOpusProcessor.parseOggOpusData(data: data)
+            case .unknown:
+                oggSniffBuffer.append(data)
+                return routeBufferedOggDataIfResolved()
+            }
         }
         
         guard let stream = audioFileStream else { return 0 }
@@ -126,6 +160,79 @@ final class AudioFileStreamProcessor {
         }
     }
     
+    // MARK: - Ogg codec sniffing
+
+    /// Routes the buffered Ogg bytes to the Opus or Vorbis processor once the first packet is visible.
+    /// - Parameter force: When `true`, unresolved data is routed to the Vorbis processor (legacy fallback).
+    private func routeBufferedOggDataIfResolved(force: Bool = false) -> OSStatus {
+        let codec: OggCodec
+        switch sniffOggCodec(oggSniffBuffer) {
+        case .opus:
+            codec = .opus
+        case .vorbis:
+            codec = .vorbis
+        case .unknown:
+            if force {
+                codec = .vorbis
+            } else {
+                return noErr
+            }
+        }
+
+        oggCodec = codec
+        let buffered = oggSniffBuffer
+        oggSniffBuffer = Data()
+        guard !buffered.isEmpty else { return noErr }
+
+        switch codec {
+        case .opus:
+            return oggOpusProcessor.parseOggOpusData(data: buffered)
+        case .vorbis:
+            return oggVorbisProcessor.parseOggVorbisData(data: buffered)
+        case .unknown:
+            return noErr
+        }
+    }
+
+    /// Inspects the first Ogg page and returns `.opus` when the first packet starts with "OpusHead".
+    /// Returns `.unknown` when more bytes are needed to decide, and `.vorbis` for anything else.
+    private func sniffOggCodec(_ data: Data) -> OggCodec {
+        let bytes = [UInt8](data)
+        guard bytes.count >= 4 else { return .unknown }
+        guard bytes[0] == 0x4F, bytes[1] == 0x67, bytes[2] == 0x67, bytes[3] == 0x53 else {
+            // Not an Ogg capture pattern: keep the legacy Vorbis route
+            return .vorbis
+        }
+        guard bytes.count >= 27 else { return .unknown }
+
+        let pageSegments = Int(bytes[26])
+        guard pageSegments > 0 else { return .vorbis }
+        let headerSize = 27 + pageSegments
+        guard bytes.count >= headerSize else { return .unknown }
+
+        // Length of the first packet on the first page (lacing values, 255 continues)
+        var firstPacketLength = 0
+        var packetEndsOnPage = false
+        for index in 0..<pageSegments {
+            let lacing = Int(bytes[27 + index])
+            firstPacketLength += lacing
+            if lacing < 255 {
+                packetEndsOnPage = true
+                break
+            }
+        }
+        guard firstPacketLength >= 8 else { return .vorbis }
+
+        // Wait until the first packet is visible (or its first 8 bytes if it spans pages)
+        let requiredBytes = headerSize + (packetEndsOnPage ? firstPacketLength : 8)
+        guard bytes.count >= requiredBytes else { return .unknown }
+        let opusHead: [UInt8] = [0x4F, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64] // "OpusHead"
+        for index in 0..<8 where bytes[headerSize + index] != opusHead[index] {
+            return .vorbis
+        }
+        return .opus
+    }
+
     /// Flushes any remaining packets from the AudioFileStream parser.
     ///
     /// This must be called at the end of a stream to ensure the final packet is delivered,
@@ -137,8 +244,14 @@ final class AudioFileStreamProcessor {
     ///
     /// - Returns: An `OSStatus` value indicating if an error occurred or not.
     func flushRemainingPackets() -> OSStatus {
-        // Ogg Vorbis doesn't need flushing (handled internally)
-        if isProcessingOggVorbis {
+        // Ogg doesn't need AudioFileStream flushing; mark EOF for the active Ogg Opus processor
+        if isProcessingOgg {
+            if oggCodec == .unknown {
+                _ = routeBufferedOggDataIfResolved(force: true)
+            }
+            if oggCodec == .opus {
+                oggOpusProcessor.markEOF()
+            }
             return noErr
         }
         
@@ -159,9 +272,16 @@ final class AudioFileStreamProcessor {
             return
         }
         
-        // If processing Ogg Vorbis, use the Ogg Vorbis processor
-        if isProcessingOggVorbis {
-            oggVorbisProcessor.processSeek()
+        // If processing Ogg, route the seek to the active Ogg processor
+        if isProcessingOgg {
+            switch oggCodec {
+            case .vorbis:
+                oggVorbisProcessor.processSeek()
+            case .opus:
+                oggOpusProcessor.processSeek()
+            case .unknown:
+                break
+            }
             return
         }
         

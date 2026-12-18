@@ -110,9 +110,14 @@ open class AudioPlayer {
         playerContext.entriesLock.unlock()
         guard let entry = playingEntry else { return true }
         
-        // Check if format supports seeking (Ogg Vorbis doesn't)
+        // Check if format supports seeking (Ogg Vorbis doesn't, Ogg Opus does)
         if entry.audioFileHint == kAudioFileOggType {
-            return false
+            entry.lock.lock()
+            let isOggOpus = entry.audioStreamState.isOggOpus
+            entry.lock.unlock()
+            if !isOggOpus {
+                return false
+            }
         }
         
         // Check if stream has a valid duration (live streams don't)

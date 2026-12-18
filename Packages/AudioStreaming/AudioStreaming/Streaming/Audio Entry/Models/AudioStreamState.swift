@@ -38,6 +38,9 @@ final class AudioStreamState {
     // Flag to indicate when the audio format is ready for decoding
     var readyForDecoding: Bool = false
     
+    // Set by OggOpusStreamProcessor when the Ogg container carries an Opus stream
+    var isOggOpus: Bool = false
+    
     // Add Ogg Vorbis-specific metadata
     var oggVorbisStreamInfo: OggVorbisStreamInfo?
     var hasAttemptedOggVorbisParse: Bool = false

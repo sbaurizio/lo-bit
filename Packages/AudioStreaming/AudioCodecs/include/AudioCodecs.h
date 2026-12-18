@@ -9,5 +9,6 @@
 #define AudioCodecs_h
 
 #import "VorbisFileBridge.h"
+#import "OggOpusBridge.h"
 
 #endif /* AudioCodecs_h */

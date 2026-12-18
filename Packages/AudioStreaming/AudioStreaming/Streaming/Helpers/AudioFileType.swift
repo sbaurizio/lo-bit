@@ -39,6 +39,8 @@ let fileTypesFromMimeType: [String: AudioFileTypeID] =
         "audio/flac": kAudioFileFLACType,
         "audio/ogg": kAudioFileOggType,
         "audio/vorbis": kAudioFileOggType,
+        "audio/opus": kAudioFileOggType,
+        "audio/ogg; codecs=opus": kAudioFileOggType,
         "application/ogg": kAudioFileOggType
     ]
 
@@ -46,7 +48,15 @@ let fileTypesFromMimeType: [String: AudioFileTypeID] =
 /// - parameter mimeType: A `String` of the type to be converted, eg `audio/mp3`
 /// - returns: `AudioFileTypeID` or 0 if not found
 func audioFileType(mimeType: String) -> AudioFileTypeID {
-    guard let fileType = fileTypesFromMimeType[mimeType] else { return 0 }
+    // Strip optional parameters (e.g. "audio/ogg; codecs=opus") and normalize case
+    let baseMimeType = mimeType
+        .split(separator: ";", maxSplits: 1, omittingEmptySubsequences: true)
+        .first
+        .map { String($0) } ?? mimeType
+    let normalizedMimeType = baseMimeType
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .lowercased()
+    guard let fileType = fileTypesFromMimeType[normalizedMimeType] else { return 0 }
     return fileType
 }
 
@@ -66,9 +76,10 @@ let fileTypesFromFileExtension: [String: AudioFileTypeID] =
         "flac": kAudioFileFLACType,
         "ogg": kAudioFileOggType,
         "oga": kAudioFileOggType,
+        "opus": kAudioFileOggType,
     ]
 
 func audioFileType(fileExtension: String) -> AudioFileTypeID {
-    guard let fileType = fileTypesFromFileExtension[fileExtension] else { return 0 }
+    guard let fileType = fileTypesFromFileExtension[fileExtension.lowercased()] else { return 0 }
     return fileType
 }
