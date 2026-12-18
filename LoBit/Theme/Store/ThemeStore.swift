@@ -57,8 +57,13 @@ final class ThemeStore {
         }
     }
     private(set) var installed: [PixelTheme]
+    /// Pilots provided by installed theme packs (in addition to the built-in ones).
+    private(set) var packPilots: [Pilot] = []
 
     var palette: PixelPalette { theme.palette }
+
+    /// All pilots the user can choose: built-ins followed by installed pack pilots.
+    var availablePilots: [Pilot] { PilotCatalog.builtIns + packPilots }
 
     /// True when a pilot portrait is shown; "none" hides it everywhere.
     var showsPilot: Bool { pilotId != Self.noPilotId }
@@ -69,7 +74,11 @@ final class ThemeStore {
         case "anna": return "Anna"
         case "susie": return "Susie"
         case "none": return "None"
-        default: return pilotId
+        default:
+            if let packPilot = packPilots.first(where: { $0.id == pilotId }) {
+                return packPilot.displayName
+            }
+            return PilotCatalog.existingPilot(id: pilotId)?.displayName ?? pilotId
         }
     }
 
@@ -88,10 +97,14 @@ final class ThemeStore {
 
     init() {
         let defaults = UserDefaults.standard
-        let packs = ThemePackImporter().installedPackThemes()
+        let importer = ThemePackImporter()
+        let packs = importer.installedPackThemes()
             .filter { !PixelTheme.builtInIDs.contains($0.id) }
         let all = PixelTheme.builtIns + packs
         installed = all
+        let loadedPilots = importer.installedPackPilots().map { Pilot(pack: $0) }
+        packPilots = loadedPilots
+        PilotCatalog.setPackPilots(loadedPilots)
         if let storedID = defaults.string(forKey: Self.selectedIDKey),
            let match = all.first(where: { $0.id == storedID }) {
             theme = match
@@ -107,9 +120,28 @@ final class ThemeStore {
             // Before the cover style existed there was only the "Original covers" switch.
             coverStyle = defaults.bool(forKey: Self.originalCoversKey) ? .original : .theme
         }
-        pilotId = defaults.string(forKey: Self.pilotIdKey) ?? Self.defaultPilotId
+        let storedPilot = defaults.string(forKey: Self.pilotIdKey)
+        let availablePilotIDs = Set(PilotCatalog.all.map(\.id))
+        let resolvedPilot = Self.resolvedPilotID(
+            stored: storedPilot,
+            availablePilotIDs: availablePilotIDs
+        )
+        pilotId = resolvedPilot
+        if let storedPilot, storedPilot != resolvedPilot {
+            defaults.set(resolvedPilot, forKey: Self.pilotIdKey)
+        }
         pilotOnLeft = (defaults.object(forKey: Self.pilotOnLeftKey) as? Bool) ?? true
         playerCoverFirst = defaults.bool(forKey: Self.playerCoverFirstKey)
+    }
+
+    /// Resolves a persisted pilot id against the pilots that exist now: built-ins, "none" and
+    /// installed pack pilots are kept; a pack pilot whose pack is gone falls back to Anna.
+    static func resolvedPilotID(stored: String?, availablePilotIDs: Set<String>) -> String {
+        guard let stored, !stored.isEmpty else { return defaultPilotId }
+        if stored == noPilotId || availablePilotIDs.contains(stored) {
+            return stored
+        }
+        return defaultPilotId
     }
 
     func select(_ id: String) {
@@ -124,6 +156,10 @@ final class ThemeStore {
         installed.removeAll { $0.id == newTheme.id }
         installed.append(newTheme)
         select(newTheme.id)
+        reloadPackPilots()
+        if !isPilotAvailable(pilotId) {
+            pilotId = Self.defaultPilotId
+        }
     }
 
     /// Forgets a pack whose folder was removed; falls back to the built-in theme if it was in use.
@@ -133,6 +169,20 @@ final class ThemeStore {
         if theme.id == id {
             select(PixelTheme.holographicNight.id)
         }
+        reloadPackPilots()
+        if !isPilotAvailable(pilotId) {
+            pilotId = Self.defaultPilotId
+        }
+    }
+
+    private func reloadPackPilots() {
+        let pilots = ThemePackImporter().installedPackPilots().map { Pilot(pack: $0) }
+        packPilots = pilots
+        PilotCatalog.setPackPilots(pilots)
+    }
+
+    private func isPilotAvailable(_ id: String) -> Bool {
+        id == Self.noPilotId || PilotCatalog.existingPilot(id: id) != nil
     }
 }
 

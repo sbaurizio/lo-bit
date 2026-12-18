@@ -3,8 +3,11 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
-import Testing
+import CoreGraphics
 import Foundation
+import ImageIO
+import Testing
+import UniformTypeIdentifiers
 @testable import LoBit
 
 // MARK: - Archive helpers (stored ZIP entries only)
@@ -49,7 +52,8 @@ private func manifestJSON(
     format: Int = 1,
     id: String = "test-pack",
     palette: [String: String] = validPaletteJSON,
-    font: [String: String]? = nil
+    font: [String: String]? = nil,
+    pilot: [String: Any]? = nil
 ) throws -> Data {
     var object: [String: Any] = [
         "format": format,
@@ -62,7 +66,81 @@ private func manifestJSON(
     if let font {
         object["font"] = font
     }
+    if let pilot {
+        object["pilot"] = pilot
+    }
     return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+}
+
+private struct PilotImageTestError: Error {}
+
+/// Builds a PNG of the given size and alpha via CoreGraphics + ImageIO.
+private func makePNG(
+    width: Int = ThemeManifest.PilotEntry.frameWidth,
+    height: Int = ThemeManifest.PilotEntry.frameHeight,
+    alpha: UInt8 = 255
+) throws -> Data {
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    for offset in stride(from: 0, to: pixels.count, by: 4) {
+        let premultiplied = UInt8((Int(0x3F) * Int(alpha)) / 255)
+        pixels[offset] = premultiplied
+        pixels[offset + 1] = UInt8((Int(0xD9) * Int(alpha)) / 255)
+        pixels[offset + 2] = UInt8((Int(0xFF) * Int(alpha)) / 255)
+        pixels[offset + 3] = alpha
+    }
+    guard let provider = CGDataProvider(data: Data(pixels) as CFData) else {
+        throw PilotImageTestError()
+    }
+    let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    let bitmapInfo = CGBitmapInfo(
+        rawValue: CGBitmapInfo.byteOrder32Big.rawValue
+            | CGImageAlphaInfo.premultipliedLast.rawValue
+    )
+    guard let image = CGImage(
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bitsPerPixel: 32,
+        bytesPerRow: width * 4,
+        space: colorSpace,
+        bitmapInfo: bitmapInfo,
+        provider: provider,
+        decode: nil,
+        shouldInterpolate: false,
+        intent: .defaultIntent
+    ) else {
+        throw PilotImageTestError()
+    }
+    guard let output = CFDataCreateMutable(kCFAllocatorDefault, 0),
+          let destination = CGImageDestinationCreateWithData(
+              output,
+              UTType.png.identifier as CFString,
+              1,
+              nil
+          )
+    else {
+        throw PilotImageTestError()
+    }
+    CGImageDestinationAddImage(destination, image, nil)
+    guard CGImageDestinationFinalize(destination) else {
+        throw PilotImageTestError()
+    }
+    return output as Data
+}
+
+private func packError(
+    manifest: Data,
+    extraEntries: [(String, Data)] = []
+) -> ThemePackError? {
+    let archive = makeStoredZip(entries: [("theme.json", manifest)] + extraEntries)
+    do {
+        _ = try ThemePackImporter().validate(data: archive)
+        return nil
+    } catch let error as ThemePackError {
+        return error
+    } catch {
+        return nil
+    }
 }
 
 private extension Data {
@@ -319,5 +397,237 @@ struct ThemePackImporterTests {
         #expect(theme.version == "1.0")
         #expect(theme.isBuiltIn == false)
         #expect(theme.fontPostScriptName == nil)
+    }
+
+    // MARK: - Pilot packs
+
+    @Test("Valid pack with a pilot and all frames is accepted")
+    func validPilotPackIsAccepted() throws {
+        let pilot: [String: Any] = [
+            "id": "kai",
+            "name": "Kai",
+            "frames": [
+                "base": "pilot/base.png",
+                "blink": "pilot/blink.png",
+                "sing": "pilot/sing.png",
+                "glow": "pilot/glow.png"
+            ],
+            "sparkles": [[6, 18], [86, 24], [0, 0], [94, 126]]
+        ]
+        let entries: [(String, Data)] = [
+            ("theme.json", try manifestJSON(pilot: pilot)),
+            ("pilot/base.png", try makePNG()),
+            ("pilot/blink.png", try makePNG()),
+            ("pilot/sing.png", try makePNG()),
+            ("pilot/glow.png", try makePNG())
+        ]
+        let manifest = try ThemePackImporter().validate(data: makeStoredZip(entries: entries))
+        #expect(manifest.pilot?.id == "kai")
+        #expect(manifest.pilot?.name == "Kai")
+        #expect(manifest.pilot?.frames.base == "pilot/base.png")
+        #expect(manifest.pilot?.frames.blink == "pilot/blink.png")
+        #expect(manifest.pilot?.frames.sing == "pilot/sing.png")
+        #expect(manifest.pilot?.frames.glow == "pilot/glow.png")
+        #expect(manifest.pilot?.sparkles == [[6, 18], [86, 24], [0, 0], [94, 126]])
+    }
+
+    @Test("Pilot with only a base frame and no sparkles is accepted")
+    func minimalPilotIsAccepted() throws {
+        let pilot: [String: Any] = [
+            "id": "solo",
+            "name": "Solo",
+            "frames": ["base": "pilot/base.png"]
+        ]
+        let manifest = try ThemePackImporter().validate(data: makeStoredZip(entries: [
+            ("theme.json", try manifestJSON(pilot: pilot)),
+            ("pilot/base.png", try makePNG())
+        ]))
+        #expect(manifest.pilot?.id == "solo")
+        #expect(manifest.pilot?.frames.blink == nil)
+        #expect(manifest.pilot?.frames.sing == nil)
+        #expect(manifest.pilot?.frames.glow == nil)
+        #expect(manifest.pilot?.sparkles == nil)
+    }
+
+    @Test("Pilot frame with the wrong size is rejected")
+    func pilotFrameWrongSizeIsRejected() throws {
+        let pilot: [String: Any] = [
+            "id": "kai",
+            "name": "Kai",
+            "frames": ["base": "pilot/base.png"]
+        ]
+        let error = packError(
+            manifest: try manifestJSON(pilot: pilot),
+            extraEntries: [("pilot/base.png", try makePNG(width: 94, height: 127))]
+        )
+        #expect(error == .pilotFrameWrongSize("pilot/base.png"))
+    }
+
+    @Test("Pilot missing its base frame is rejected")
+    func pilotMissingBaseFrameIsRejected() throws {
+        let pilot: [String: Any] = [
+            "id": "kai",
+            "name": "Kai",
+            "frames": ["base": "pilot/base.png"]
+        ]
+        let error = packError(manifest: try manifestJSON(pilot: pilot))
+        #expect(error == .missingPilotBaseFrame)
+    }
+
+    @Test("Pilot missing an optional frame is rejected")
+    func pilotMissingOptionalFrameIsRejected() throws {
+        let pilot: [String: Any] = [
+            "id": "kai",
+            "name": "Kai",
+            "frames": ["base": "pilot/base.png", "blink": "pilot/blink.png"]
+        ]
+        let error = packError(
+            manifest: try manifestJSON(pilot: pilot),
+            extraEntries: [("pilot/base.png", try makePNG())]
+        )
+        #expect(error == .missingPilotFrame("pilot/blink.png"))
+    }
+
+    @Test("Pilot frame that is not opaque is rejected")
+    func pilotFrameNotOpaqueIsRejected() throws {
+        let pilot: [String: Any] = [
+            "id": "kai",
+            "name": "Kai",
+            "frames": ["base": "pilot/base.png"]
+        ]
+        let error = packError(
+            manifest: try manifestJSON(pilot: pilot),
+            extraEntries: [("pilot/base.png", try makePNG(alpha: 254))]
+        )
+        #expect(error == .pilotFrameNotOpaque("pilot/base.png"))
+    }
+
+    @Test("Pilot frame that is not a PNG is rejected")
+    func pilotFrameNotPNGIsRejected() throws {
+        let pilot: [String: Any] = [
+            "id": "kai",
+            "name": "Kai",
+            "frames": ["base": "pilot/base.png"]
+        ]
+        let error = packError(
+            manifest: try manifestJSON(pilot: pilot),
+            extraEntries: [("pilot/base.png", Data("not a png".utf8))]
+        )
+        #expect(error == .pilotFrameNotPNG("pilot/base.png"))
+    }
+
+    @Test("Pilot frame above 256 KB is rejected")
+    func pilotFrameTooLargeIsRejected() throws {
+        let pilot: [String: Any] = [
+            "id": "kai",
+            "name": "Kai",
+            "frames": ["base": "pilot/base.png"]
+        ]
+        var oversized = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        oversized.append(Data(repeating: 0, count: ThemePackImporter.maxPilotFrameBytes))
+        let error = packError(
+            manifest: try manifestJSON(pilot: pilot),
+            extraEntries: [("pilot/base.png", oversized)]
+        )
+        #expect(error == .pilotFrameTooLarge("pilot/base.png"))
+    }
+
+    @Test("Pilot unsafe frame path is rejected")
+    func pilotUnsafePathIsRejected() throws {
+        let pilot: [String: Any] = [
+            "id": "kai",
+            "name": "Kai",
+            "frames": ["base": "pilot/../evil.png"]
+        ]
+        let error = packError(
+            manifest: try manifestJSON(pilot: pilot),
+            extraEntries: [("pilot/base.png", try makePNG())]
+        )
+        #expect(error == .unsafePilotPath("pilot/../evil.png"))
+    }
+
+    @Test("Reserved pilot ids are rejected")
+    func reservedPilotIDsAreRejected() throws {
+        for reserved in ["anna", "susie", "none"] {
+            let pilot: [String: Any] = [
+                "id": reserved,
+                "name": "Copycat",
+                "frames": ["base": "pilot/base.png"]
+            ]
+            let error = packError(
+                manifest: try manifestJSON(pilot: pilot),
+                extraEntries: [("pilot/base.png", try makePNG())]
+            )
+            #expect(error == .reservedPilotID(reserved))
+        }
+    }
+
+    @Test("Invalid pilot id and name are rejected")
+    func invalidPilotIDAndNameAreRejected() throws {
+        let badID: [String: Any] = [
+            "id": "Kai",
+            "name": "Kai",
+            "frames": ["base": "pilot/base.png"]
+        ]
+        #expect(
+            packError(
+                manifest: try manifestJSON(pilot: badID),
+                extraEntries: [("pilot/base.png", try makePNG())]
+            ) == .invalidPilotID
+        )
+        let emptyName: [String: Any] = [
+            "id": "kai",
+            "name": "",
+            "frames": ["base": "pilot/base.png"]
+        ]
+        #expect(
+            packError(
+                manifest: try manifestJSON(pilot: emptyName),
+                extraEntries: [("pilot/base.png", try makePNG())]
+            ) == .invalidPilotName
+        )
+        let longName: [String: Any] = [
+            "id": "kai",
+            "name": String(repeating: "a", count: 25),
+            "frames": ["base": "pilot/base.png"]
+        ]
+        #expect(
+            packError(
+                manifest: try manifestJSON(pilot: longName),
+                extraEntries: [("pilot/base.png", try makePNG())]
+            ) == .invalidPilotName
+        )
+    }
+
+    @Test("Too many pilot sparkles are rejected")
+    func tooManyPilotSparklesAreRejected() throws {
+        let pilot: [String: Any] = [
+            "id": "kai",
+            "name": "Kai",
+            "frames": ["base": "pilot/base.png"],
+            "sparkles": Array(repeating: [6, 18], count: 9)
+        ]
+        let error = packError(
+            manifest: try manifestJSON(pilot: pilot),
+            extraEntries: [("pilot/base.png", try makePNG())]
+        )
+        #expect(error == .tooManyPilotSparkles)
+    }
+
+    @Test("Pilot sparkles outside the frame are rejected")
+    func pilotSparklesOutOfFrameAreRejected() throws {
+        for point in [[-1, 0], [95, 0], [0, -1], [0, 127]] {
+            let pilot: [String: Any] = [
+                "id": "kai",
+                "name": "Kai",
+                "frames": ["base": "pilot/base.png"],
+                "sparkles": [point]
+            ]
+            let error = packError(
+                manifest: try manifestJSON(pilot: pilot),
+                extraEntries: [("pilot/base.png", try makePNG())]
+            )
+            #expect(error == .pilotSparkleOutOfFrame)
+        }
     }
 }

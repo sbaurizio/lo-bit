@@ -78,15 +78,80 @@ nonisolated struct PilotSprite: Sendable, Equatable {
     }
 }
 
-/// One built-in pilot: stable id, display name and sprite data.
-nonisolated struct Pilot: Sendable, Equatable, Identifiable {
-    let id: String
-    let displayName: String
-    let sprite: PilotSprite
+/// Decoded frames of a theme-pack pilot, shown as-is with nearest-neighbour scaling.
+nonisolated struct PilotPackFrames: @unchecked Sendable {
+    let base: CGImage
+    let blink: CGImage?
+    let sing: CGImage?
+    let glow: CGImage?
 }
 
-/// Built-in pilot catalog. Unknown ids fall back to Anna.
-nonisolated enum PilotCatalog {
+/// One pilot loaded from an installed theme pack (before it joins the catalog).
+nonisolated struct InstalledPackPilot: Sendable {
+    let themeID: String
+    let themeName: String
+    let pilotID: String
+    let displayName: String
+    let frames: PilotPackFrames
+    let sparkles: [PilotPixel]
+}
+
+/// One pilot: stable id, display name and either a built-in pixel sprite or the frames of a
+/// theme-pack pilot.
+nonisolated struct Pilot: Sendable, Identifiable, Equatable {
+    static let packIDPrefix = "pack:"
+
+    let id: String
+    let displayName: String
+    let sprite: PilotSprite?
+    let frames: PilotPackFrames?
+    let sparkles: [PilotPixel]
+    let themeID: String?
+    let themeName: String?
+
+    init(id: String, displayName: String, sprite: PilotSprite) {
+        self.id = id
+        self.displayName = displayName
+        self.sprite = sprite
+        self.frames = nil
+        self.sparkles = sprite.sparkles
+        self.themeID = nil
+        self.themeName = nil
+    }
+
+    init(pack: InstalledPackPilot) {
+        self.id = Self.packID(themeID: pack.themeID, pilotID: pack.pilotID)
+        self.displayName = pack.displayName
+        self.sprite = nil
+        self.frames = pack.frames
+        self.sparkles = pack.sparkles
+        self.themeID = pack.themeID
+        self.themeName = pack.themeName
+    }
+
+    static func packID(themeID: String, pilotID: String) -> String {
+        "\(packIDPrefix)\(themeID):\(pilotID)"
+    }
+
+    var isBuiltIn: Bool { sprite != nil }
+    var width: Int { sprite?.width ?? ThemeManifest.PilotEntry.frameWidth }
+    var height: Int { sprite?.height ?? ThemeManifest.PilotEntry.frameHeight }
+
+    static func == (lhs: Pilot, rhs: Pilot) -> Bool {
+        lhs.id == rhs.id
+            && lhs.displayName == rhs.displayName
+            && lhs.sprite == rhs.sprite
+            && lhs.sparkles == rhs.sparkles
+            && lhs.themeID == rhs.themeID
+            && lhs.themeName == rhs.themeName
+            && (lhs.frames != nil) == (rhs.frames != nil)
+    }
+}
+
+/// Pilot catalog: the built-in pilots plus the pilots of installed theme packs. Unknown ids
+/// fall back to Anna.
+@MainActor
+enum PilotCatalog {
     static let annaID = "anna"
     static let susieID = "susie"
     static let defaultID = annaID
@@ -94,14 +159,34 @@ nonisolated enum PilotCatalog {
     static let anna = Pilot(id: annaID, displayName: "Anna", sprite: .anna)
     static let susie = Pilot(id: susieID, displayName: "Susie", sprite: .susie)
 
-    static let all: [Pilot] = [anna, susie]
+    static let builtIns: [Pilot] = [anna, susie]
+    private(set) static var packPilots: [Pilot] = []
+
+    static var all: [Pilot] { builtIns + packPilots }
+
+    static func setPackPilots(_ pilots: [Pilot]) {
+        packPilots = pilots
+        PilotSpriteCache.removeAll()
+    }
+
+    static func setInstalledPackPilots(_ installed: [InstalledPackPilot]) {
+        setPackPilots(installed.map { Pilot(pack: $0) })
+    }
+
+    static func existingPilot(id: String) -> Pilot? {
+        all.first(where: { $0.id == id })
+    }
 
     static func pilot(id: String) -> Pilot {
-        all.first(where: { $0.id == id }) ?? anna
+        existingPilot(id: id) ?? anna
     }
 
     static func displayName(for id: String) -> String {
         pilot(id: id).displayName
+    }
+
+    static func packPilotName(forThemeID themeID: String) -> String? {
+        packPilots.first(where: { $0.themeID == themeID })?.displayName
     }
 }
 
@@ -185,6 +270,25 @@ nonisolated enum PilotSpriteRenderer {
     }
 }
 
+/// Picks the frame of a theme-pack pilot for the requested animation state. Missing optional
+/// frames fall back to the base frame; the sing frame takes priority over glow on ticks where
+/// both are due (the built-in sing ticks are a subset of the glow ticks), so both frames show
+/// while music plays.
+nonisolated enum PilotFrameSelector {
+    static func image(frames: PilotPackFrames, blink: Bool, sing: Bool, glow: Bool) -> CGImage {
+        if sing, let singFrame = frames.sing {
+            return singFrame
+        }
+        if glow, let glowFrame = frames.glow {
+            return glowFrame
+        }
+        if blink, let blinkFrame = frames.blink {
+            return blinkFrame
+        }
+        return frames.base
+    }
+}
+
 /// Caches rendered pilot frames keyed by (pilot id, blink, sing, glow) on the main actor.
 @MainActor
 enum PilotSpriteCache {
@@ -197,20 +301,30 @@ enum PilotSpriteCache {
 
     private static var images: [Key: CGImage] = [:]
 
+    static func removeAll() {
+        images.removeAll()
+    }
+
     static func image(pilotId: String, blink: Bool, sing: Bool, glow: Bool) -> CGImage? {
         let pilot = PilotCatalog.pilot(id: pilotId)
         let key = Key(pilotId: pilot.id, blink: blink, sing: sing, glow: glow)
         if let cached = images[key] {
             return cached
         }
-        guard let rendered = PilotSpriteRenderer.image(
-            sprite: pilot.sprite,
-            blink: blink,
-            sing: sing,
-            glow: glow
-        ) else {
-            return nil
+        let rendered: CGImage?
+        if let frames = pilot.frames {
+            rendered = PilotFrameSelector.image(frames: frames, blink: blink, sing: sing, glow: glow)
+        } else if let sprite = pilot.sprite {
+            rendered = PilotSpriteRenderer.image(
+                sprite: sprite,
+                blink: blink,
+                sing: sing,
+                glow: glow
+            )
+        } else {
+            rendered = nil
         }
+        guard let rendered else { return nil }
         images[key] = rendered
         return rendered
     }
@@ -234,7 +348,6 @@ struct PilotPortrait: View {
     var body: some View {
         let store = ThemeStore.shared
         let pilot = PilotCatalog.pilot(id: store.pilotId)
-        let sprite = pilot.sprite
         let motionAllowed = !store.reduceMotion && !systemReduceMotion
         let live = isActive && motionAllowed
         let sparkleColor = Color(pixelHex: "#e6fbff")
@@ -250,8 +363,8 @@ struct PilotPortrait: View {
                 .overlay {
                     if motionAllowed {
                         Canvas { context, size in
-                            let cell = size.width / CGFloat(sprite.width)
-                            for (index, sparkle) in sprite.sparkles.enumerated() {
+                            let cell = size.width / CGFloat(pilot.width)
+                            for (index, sparkle) in pilot.sparkles.enumerated() {
                                 let p = (tick + index * 2) % 6
                                 let phase = p < 2 ? 2 : (p < 4 ? 1 : 0)
                                 guard phase >= 1 else { continue }
@@ -286,7 +399,7 @@ struct PilotPortrait: View {
     @ViewBuilder
     private func portraitImage(pilotId: String, blink: Bool, sing: Bool, glow: Bool) -> some View {
         let pilot = PilotCatalog.pilot(id: pilotId)
-        let aspect = CGFloat(pilot.sprite.width) / CGFloat(pilot.sprite.height)
+        let aspect = CGFloat(pilot.width) / CGFloat(pilot.height)
         if let image = PilotSpriteCache.image(pilotId: pilotId, blink: blink, sing: sing, glow: glow) {
             Image(decorative: image, scale: 1)
                 .resizable()

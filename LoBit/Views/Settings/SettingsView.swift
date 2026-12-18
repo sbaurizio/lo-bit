@@ -357,7 +357,10 @@ struct SettingsView: View {
 private struct AppearanceSettingsSection: View {
     var body: some View {
         @Bindable var store = ThemeStore.shared
-        PixelSettingsSection("Appearance") {
+        PixelSettingsSection(
+            "Appearance",
+            footer: "Theme colours maps covers to the palette; Pixel keeps the cover's own colours; Original shows them untouched."
+        ) {
             PixelSettingsNavLink {
                 PixelThemeScreenHost()
             } label: {
@@ -438,16 +441,27 @@ private struct AppearanceSettingsSection: View {
             .pixelSettingsRow()
             .pixelSettingsRowDivider()
 
-            Toggle(isOn: $store.originalCovers) {
+            PixelSettingsPickerRow(
+                selection: $store.coverStyle,
+                options: Array(CoverStyle.allCases),
+                optionTitle: { style in
+                    switch style {
+                    case .theme:
+                        return LocalizedStringKey("Theme colours")
+                    case .pixelOriginal:
+                        return LocalizedStringKey("Pixel, original colours")
+                    case .original:
+                        return LocalizedStringKey("Original")
+                    }
+                }
+            ) {
                 PixelSettingsRowLabel(
-                    "Original covers",
+                    "Covers",
                     icon: .album,
                     systemImage: "photo",
-                    legacyColor: .teal,
-                    subtitle: "Show covers without the pixel filter"
+                    legacyColor: .teal
                 )
             }
-            .pixelSettingsToggle()
             .pixelSettingsRow()
             .pixelSettingsRowDivider()
 

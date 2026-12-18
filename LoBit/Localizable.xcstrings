@@ -11310,6 +11310,59 @@
         }
       }
     },
+    "Covers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cover"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Εξώφυλλα"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portadas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pochettes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copertine"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カバー"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "封面"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "封面"
+          }
+        }
+      }
+    },
     "Create" : {
       "localizations" : {
         "de" : {
@@ -28140,6 +28193,59 @@
         }
       }
     },
+    "Pixel, original colours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixel, Originalfarben"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixel, αυθεντικά χρώματα"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixel, colores originales"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixel, couleurs d'origine"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixel, colori originali"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixel、元の色"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "像素，原始颜色"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "像素，原始顏色"
+          }
+        }
+      }
+    },
     "play" : {
       "localizations" : {
         "de" : {
@@ -37656,6 +37762,112 @@
         }
       }
     },
+    "Theme colours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Designfarben"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Χρώματα θέματος"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colores del tema"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couleurs du thème"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colori del tema"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テーマカラー"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题颜色"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主題顏色"
+          }
+        }
+      }
+    },
+    "Theme colours maps covers to the palette; Pixel keeps the cover's own colours; Original shows them untouched." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Designfarben bildet Cover auf die Palette ab; Pixel behält die Originalfarben des Covers; Original zeigt sie unverändert."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Τα χρώματα θέματος αντιστοιχίζουν τα εξώφυλλα στην παλέτα· το Pixel διατηρεί τα δικά του χρώματα· το Original τα δείχνει όπως είναι."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colores del tema adapta las portadas a la paleta; Pixel conserva los colores originales; Original las muestra sin cambios."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couleurs du thème adapte les pochettes à la palette ; Pixel garde les couleurs d'origine ; Original les affiche telles quelles."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colori del tema mappa le copertine sulla palette; Pixel mantiene i colori originali; Original le mostra invariate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テーマカラーはカバーをパレットに合わせます。Pixelはカバーの元の色を保ち、オリジナルはそのまま表示します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题颜色会把封面映射到调色板；像素保留封面原有的颜色；原始则原样显示。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主題顏色會將封面對應到調色盤；像素保留封面原有的顏色；原始則原樣顯示。"
+          }
+        }
+      }
+    },
     "Theme packs can add a pilot image (images/pilot.png) to this grid, chosen separately from the palette and font." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -45115,6 +45327,907 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "播放中——唱歌，耳機發光"
+          }
+        }
+      }
+    },
+    "The theme pack's pilot is missing its base frame." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dem Piloten des Design-Pakets fehlt sein Basisbild."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο πιλότος του πακέτου θέματος δεν έχει βασικό καρέ."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al piloto del paquete de tema le falta su fotograma base."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il manque au pilote du pack de thème son image de base."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al pilota del pacchetto tema manca il fotogramma base."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テーマパックのパイロットにベースフレームがありません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题包的领航员缺少基础画面帧。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主題包的領航員缺少基礎畫格。"
+          }
+        }
+      }
+    },
+    "The theme pack is missing the pilot frame \"%@\"." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dem Design-Paket fehlt das Pilotenbild \"%@\"."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το πακέτο θέματος δεν περιέχει το καρέ πιλότου \"%@\"."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al paquete de tema le falta el fotograma de piloto \"%@\"."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il manque au pack de thème l'image de pilote \"%@\"."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al pacchetto tema manca il fotogramma del pilota \"%@\"."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テーマパックにパイロットのフレーム \"%@\" がありません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题包缺少领航员画面帧 \"%@\"."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主題包缺少領航員畫格 \"%@\"."
+          }
+        }
+      }
+    },
+    "theme.json has an invalid pilot id." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json enthält eine ungültige Piloten-ID."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το theme.json έχει μη έγκυρο αναγνωριστικό πιλότου."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json tiene un id de piloto no válido."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json contient un identifiant de pilote non valide."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json contiene un id del pilota non valido."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json のパイロット ID が無効です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json 中的领航员 ID 无效。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json 中的領航員 ID 無效。"
+          }
+        }
+      }
+    },
+    "theme.json has an invalid pilot name (expected 1 to 24 characters)." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json enthält einen ungültigen Pilotennamen (1 bis 24 Zeichen erwartet)."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το theme.json έχει μη έγκυρο όνομα πιλότου (αναμένονται 1 έως 24 χαρακτήρες)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json tiene un nombre de piloto no válido (se esperan de 1 a 24 caracteres)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json contient un nom de pilote non valide (1 à 24 caractères attendus)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json contiene un nome del pilota non valido (attesi da 1 a 24 caratteri)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json のパイロット名が無効です（1〜24 文字）。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json 中的领航员名称无效（应为 1 到 24 个字符）。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json 中的領航員名稱無效（應為 1 到 24 個字元）。"
+          }
+        }
+      }
+    },
+    "The pilot id \"%@\" is reserved for a built-in pilot." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Piloten-ID \"%@\" ist für einen eingebauten Piloten reserviert."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το αναγνωριστικό πιλότου \"%@\" είναι δεσμευμένο για ενσωματωμένο πιλότο."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El id de piloto \"%@\" está reservado para un piloto integrado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'identifiant de pilote \"%@\" est réservé à un pilote intégré."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'id del pilota \"%@\" è riservato a un pilota integrato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パイロット ID \"%@\" は内蔵パイロット用に予約されています。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "领航员 ID \"%@\" 是为内置领航员保留的。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "領航員 ID \"%@\" 是為內建領航員保留的。"
+          }
+        }
+      }
+    },
+    "theme.json references an unsafe pilot frame path: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json verweist auf einen unsicheren Pfad für ein Pilotenbild: %@"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το theme.json παραπέμπει σε μη ασφαλή διαδρομή καρέ πιλότου: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json hace referencia a una ruta de fotograma de piloto no segura: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json référence un chemin d'image de pilote non sûr : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json fa riferimento a un percorso di fotogramma del pilota non sicuro: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json が安全でないパイロットフレームのパスを参照しています: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json 引用了不安全的领航员画面帧路径：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json 參照了不安全的領航員畫格路徑：%@"
+          }
+        }
+      }
+    },
+    "theme.json has too many pilot sparkles (at most 8)." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json enthält zu viele Piloten-Funkeln (höchstens 8)."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το theme.json έχει πάρα πολλές λάμψεις πιλότου (το πολύ 8)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json tiene demasiados destellos de piloto (máximo 8)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json contient trop d'étincelles de pilote (8 au maximum)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json contiene troppe scintille del pilota (massimo 8)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json のパイロットのきらめきが多すぎます（最大 8 個）。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json 中的领航员闪光点太多（最多 8 个）。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json 中的領航員閃光點太多（最多 8 個）。"
+          }
+        }
+      }
+    },
+    "theme.json has a pilot sparkle outside the frame." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json enthält ein Piloten-Funkeln außerhalb des Rahmens."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το theme.json έχει μια λάμψη πιλότου εκτός καρέ."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json tiene un destello de piloto fuera del marco."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json contient une étincelle de pilote hors du cadre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json contiene una scintilla del pilota fuori dal riquadro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json にフレーム外のパイロットのきらめきがあります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json 中有位于画面帧之外的领航员闪光点。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "theme.json 中有位於畫格之外的領航員閃光點。"
+          }
+        }
+      }
+    },
+    "The pilot frame \"%@\" is not a valid PNG image." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Pilotenbild \"%@\" ist kein gültiges PNG-Bild."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το καρέ πιλότου \"%@\" δεν είναι έγκυρη εικόνα PNG."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El fotograma de piloto \"%@\" no es una imagen PNG válida."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'image de pilote \"%@\" n'est pas une image PNG valide."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il fotogramma del pilota \"%@\" non è un'immagine PNG valida."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パイロットのフレーム \"%@\" は有効な PNG 画像ではありません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "领航员画面帧 \"%@\" 不是有效的 PNG 图像。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "領航員畫格 \"%@\" 不是有效的 PNG 影像。"
+          }
+        }
+      }
+    },
+    "The pilot frame \"%@\" must be exactly 95×127 pixels." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Pilotenbild \"%@\" muss genau 95×127 Pixel groß sein."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το καρέ πιλότου \"%@\" πρέπει να είναι ακριβώς 95×127 pixel."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El fotograma de piloto \"%@\" debe medir exactamente 95×127 píxeles."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'image de pilote \"%@\" doit mesurer exactement 95×127 pixels."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il fotogramma del pilota \"%@\" deve essere esattamente di 95×127 pixel."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パイロットのフレーム \"%@\" はちょうど 95×127 ピクセルである必要があります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "领航员画面帧 \"%@\" 必须正好是 95×127 像素。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "領航員畫格 \"%@\" 必須正好是 95×127 像素。"
+          }
+        }
+      }
+    },
+    "The pilot frame \"%@\" has transparent pixels; frames must be fully opaque." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Pilotenbild \"%@\" enthält transparente Pixel; Bilder müssen vollständig deckend sein."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το καρέ πιλότου \"%@\" έχει διαφανή pixel· τα καρέ πρέπει να είναι πλήρως αδιαφανή."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El fotograma de piloto \"%@\" tiene píxeles transparentes; los fotogramas deben ser totalmente opacos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'image de pilote \"%@\" contient des pixels transparents ; les images doivent être entièrement opaques."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il fotogramma del pilota \"%@\" ha pixel trasparenti; i fotogrammi devono essere completamente opachi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パイロットのフレーム \"%@\" に透明なピクセルがあります。フレームは完全に不透明である必要があります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "领航员画面帧 \"%@\" 包含透明像素；画面帧必须完全不透明。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "領航員畫格 \"%@\" 包含透明像素；畫格必須完全不透明。"
+          }
+        }
+      }
+    },
+    "The pilot frame \"%@\" exceeds the 256 KB limit." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Pilotenbild \"%@\" überschreitet das Limit von 256 KB."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το καρέ πιλότου \"%@\" υπερβαίνει το όριο των 256 KB."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El fotograma de piloto \"%@\" supera el límite de 256 KB."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'image de pilote \"%@\" dépasse la limite de 256 Ko."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il fotogramma del pilota \"%@\" supera il limite di 256 KB."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パイロットのフレーム \"%@\" が 256 KB の上限を超えています。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "领航员画面帧 \"%@\" 超过 256 KB 的限制。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "領航員畫格 \"%@\" 超過 256 KB 的限制。"
+          }
+        }
+      }
+    },
+    "Theme pack frames" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Design-Paket-Bilder"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Καρέ πακέτου θέματος"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotogramas del paquete de tema"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Images du pack de thème"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotogrammi del pacchetto tema"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テーマパックのフレーム"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题包画面帧"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主題包畫格"
+          }
+        }
+      }
+    },
+    "Theme pack pilot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilot aus Design-Paket"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Πιλότος πακέτου θέματος"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piloto de paquete de tema"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilote de pack de thème"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilota del pacchetto tema"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テーマパックのパイロット"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题包领航员"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主題包領航員"
+          }
+        }
+      }
+    },
+    "Theme pack pilot · Lo-Bit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilot aus Design-Paket · Lo-Bit"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Πιλότος πακέτου θέματος · Lo-Bit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piloto de paquete de tema · Lo-Bit"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilote de pack de thème · Lo-Bit"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilota del pacchetto tema · Lo-Bit"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テーマパックのパイロット · Lo-Bit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题包领航员 · Lo-Bit"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主題包領航員 · Lo-Bit"
+          }
+        }
+      }
+    },
+    "Blinks when idle; animates its frames while music plays." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blinzelt im Leerlauf; animiert seine Bilder, während Musik läuft."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αναβοσβήνει σε ηρεμία· κινεί τα καρέ του όταν παίζει μουσική."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parpadea en reposo; anima sus fotogramas mientras suena música."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cligne au repos ; anime ses images pendant la lecture de musique."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sbatte le palpebre a riposo; anima i suoi fotogrammi mentre suona la musica."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待機中はまばたきし、音楽の再生中はフレームを動かします。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空闲时眨眼，播放音乐时切换画面帧。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閒置時眨眼，播放音樂時切換畫格。"
+          }
+        }
+      }
+    },
+    "Playing — animates frames" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiedergabe – animiert Bilder"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αναπαραγωγή — κινούνται τα καρέ"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reproduciendo: anima los fotogramas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture — anime les images"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In riproduzione — anima i fotogrammi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生中 — フレームを動かしています"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放中——切换画面帧"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放中——切換畫格"
           }
         }
       }

@@ -4,8 +4,10 @@
 // See LICENSE file in the project root for full license information.
 
 import Compression
+import CoreGraphics
 import CoreText
 import Foundation
+import ImageIO
 
 /// Errors thrown while validating, installing or removing a `.lobittheme` theme pack.
 nonisolated enum ThemePackError: Error, Equatable, Sendable, LocalizedError {
@@ -24,6 +26,18 @@ nonisolated enum ThemePackError: Error, Equatable, Sendable, LocalizedError {
     case missingFont(String)
     case fontRegistrationFailed(String)
     case imageTooLarge(String)
+    case missingPilotBaseFrame
+    case missingPilotFrame(String)
+    case invalidPilotID
+    case invalidPilotName
+    case reservedPilotID(String)
+    case unsafePilotPath(String)
+    case tooManyPilotSparkles
+    case pilotSparkleOutOfFrame
+    case pilotFrameNotPNG(String)
+    case pilotFrameWrongSize(String)
+    case pilotFrameNotOpaque(String)
+    case pilotFrameTooLarge(String)
     case installFailed(String)
     case removeFailed(String)
 
@@ -59,6 +73,37 @@ nonisolated enum ThemePackError: Error, Equatable, Sendable, LocalizedError {
             return "The font \"\(name)\" could not be registered."
         case .imageTooLarge(let path):
             return "The image \(path) exceeds the allowed size."
+        case .missingPilotBaseFrame:
+            return String(localized: "The theme pack's pilot is missing its base frame.")
+        case .missingPilotFrame(let path):
+            let framePath: String = path
+            return String(localized: "The theme pack is missing the pilot frame \"\(framePath)\".")
+        case .invalidPilotID:
+            return String(localized: "theme.json has an invalid pilot id.")
+        case .invalidPilotName:
+            return String(localized: "theme.json has an invalid pilot name (expected 1 to 24 characters).")
+        case .reservedPilotID(let id):
+            let pilotID: String = id
+            return String(localized: "The pilot id \"\(pilotID)\" is reserved for a built-in pilot.")
+        case .unsafePilotPath(let path):
+            let framePath: String = path
+            return String(localized: "theme.json references an unsafe pilot frame path: \(framePath)")
+        case .tooManyPilotSparkles:
+            return String(localized: "theme.json has too many pilot sparkles (at most 8).")
+        case .pilotSparkleOutOfFrame:
+            return String(localized: "theme.json has a pilot sparkle outside the frame.")
+        case .pilotFrameNotPNG(let path):
+            let framePath: String = path
+            return String(localized: "The pilot frame \"\(framePath)\" is not a valid PNG image.")
+        case .pilotFrameWrongSize(let path):
+            let framePath: String = path
+            return String(localized: "The pilot frame \"\(framePath)\" must be exactly 95×127 pixels.")
+        case .pilotFrameNotOpaque(let path):
+            let framePath: String = path
+            return String(localized: "The pilot frame \"\(framePath)\" has transparent pixels; frames must be fully opaque.")
+        case .pilotFrameTooLarge(let path):
+            let framePath: String = path
+            return String(localized: "The pilot frame \"\(framePath)\" exceeds the 256 KB limit.")
         case .installFailed(let reason):
             return "The theme pack could not be installed: \(reason)"
         case .removeFailed(let reason):
@@ -82,6 +127,11 @@ private nonisolated struct ThemePackArchiveContents: Sendable {
     let files: [String: [UInt8]]
 }
 
+private nonisolated struct InstalledPackRecord: Sendable {
+    let manifest: ThemeManifest
+    let folder: URL
+}
+
 /// Reads `.lobittheme` theme packs (ZIP archives with stored or deflate entries) and installs
 /// them under `Application Support/Lo-Bit/Themes/<id>/`.
 nonisolated struct ThemePackImporter: Sendable {
@@ -99,6 +149,8 @@ nonisolated struct ThemePackImporter: Sendable {
     static let maxImageBytes = 1024 * 1024
     /// Largest image width or height accepted, in pixels.
     static let maxImageDimension = 2048
+    /// Largest pilot frame accepted, in bytes.
+    static let maxPilotFrameBytes = ThemeManifest.PilotEntry.maxFrameBytes
 
     private static let alreadyRegisteredFontErrorCode = 105
     private static let crcTable: [UInt32] = (0..<256).map { index in
@@ -154,8 +206,26 @@ nonisolated struct ThemePackImporter: Sendable {
     /// Loads every valid installed pack from `Application Support/Lo-Bit/Themes/`. Registers
     /// the pack fonts for this process; invalid folders are skipped.
     func installedPackThemes() -> [PixelTheme] {
+        Self.installedPackRecords().map { $0.manifest.makeTheme() }
+    }
+
+    /// Loads the pilot declared by every valid installed pack, with its frames decoded from
+    /// disk. Packs without a pilot, or whose pilot frames cannot be loaded, are skipped.
+    func installedPackPilots() -> [InstalledPackPilot] {
+        Self.installedPackRecords().compactMap { record in
+            guard let pilot = record.manifest.pilot else { return nil }
+            return Self.loadInstalledPilot(
+                pilot,
+                themeID: record.manifest.id,
+                themeName: record.manifest.name,
+                in: record.folder
+            )
+        }
+    }
+
+    private static func installedPackRecords() -> [InstalledPackRecord] {
         let fileManager = FileManager.default
-        guard let themesDirectory = try? Self.themesDirectoryURL(),
+        guard let themesDirectory = try? themesDirectoryURL(),
               let folders = try? fileManager.contentsOfDirectory(
                   at: themesDirectory,
                   includingPropertiesForKeys: [.isDirectoryKey],
@@ -163,10 +233,10 @@ nonisolated struct ThemePackImporter: Sendable {
               )
         else { return [] }
 
-        var themes: [PixelTheme] = []
+        var records: [InstalledPackRecord] = []
         for folder in folders {
             let folderID = folder.lastPathComponent
-            guard Self.isValidThemeID(folderID),
+            guard isValidThemeID(folderID),
                   !PixelTheme.builtInIDs.contains(folderID),
                   let values = try? folder.resourceValues(forKeys: [.isDirectoryKey]),
                   values.isDirectory == true
@@ -174,28 +244,73 @@ nonisolated struct ThemePackImporter: Sendable {
 
             let manifestURL = folder.appendingPathComponent("theme.json", isDirectory: false)
             guard let data = try? Data(contentsOf: manifestURL),
-                  data.count <= Self.maxManifestBytes,
+                  data.count <= maxManifestBytes,
                   let manifest = try? ThemeManifest.decode(data),
                   manifest.id == folderID,
                   !PixelTheme.builtInIDs.contains(manifest.id)
             else { continue }
 
             if let font = manifest.font {
-                let fontURL = Self.fileURL(in: folder, relativePath: font.file)
+                let fontURL = fileURL(in: folder, relativePath: font.file)
                 guard fileManager.fileExists(atPath: fontURL.path) else { continue }
                 do {
-                    try Self.registerFont(at: fontURL)
+                    try registerFont(at: fontURL)
                 } catch {
                     continue
                 }
             }
-            themes.append(manifest.makeTheme())
+            records.append(InstalledPackRecord(manifest: manifest, folder: folder))
         }
 
-        return themes.sorted { lhs, rhs in
-            let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
-            if order == .orderedSame { return lhs.id < rhs.id }
+        return records.sorted { lhs, rhs in
+            let order = lhs.manifest.name.localizedCaseInsensitiveCompare(rhs.manifest.name)
+            if order == .orderedSame { return lhs.manifest.id < rhs.manifest.id }
             return order == .orderedAscending
+        }
+    }
+
+    private static func loadPilotFrame(path: String, in folder: URL) throws -> CGImage {
+        let url = fileURL(in: folder, relativePath: path)
+        guard let data = try? Data(contentsOf: url) else {
+            throw ThemePackError.missingPilotFrame(path)
+        }
+        return try validatePilotFrame(path: path, bytes: [UInt8](data))
+    }
+
+    private static func loadInstalledPilot(
+        _ pilot: ThemeManifest.PilotEntry,
+        themeID: String,
+        themeName: String,
+        in folder: URL
+    ) -> InstalledPackPilot? {
+        do {
+            let base = try loadPilotFrame(path: pilot.frames.base, in: folder)
+            var blink: CGImage?
+            var sing: CGImage?
+            var glow: CGImage?
+            if let path = pilot.frames.blink {
+                blink = try loadPilotFrame(path: path, in: folder)
+            }
+            if let path = pilot.frames.sing {
+                sing = try loadPilotFrame(path: path, in: folder)
+            }
+            if let path = pilot.frames.glow {
+                glow = try loadPilotFrame(path: path, in: folder)
+            }
+            let sparkles: [PilotPixel] = (pilot.sparkles ?? []).compactMap { point in
+                guard point.count == 2 else { return nil }
+                return PilotPixel(x: point[0], y: point[1], index: 0)
+            }
+            return InstalledPackPilot(
+                themeID: themeID,
+                themeName: themeName,
+                pilotID: pilot.id,
+                displayName: pilot.name,
+                frames: PilotPackFrames(base: base, blink: blink, sing: sing, glow: glow),
+                sparkles: sparkles
+            )
+        } catch {
+            return nil
         }
     }
 
@@ -271,8 +386,22 @@ nonisolated struct ThemePackImporter: Sendable {
             }
         }
 
+        if let pilot = manifest.pilot {
+            guard files[pilot.frames.base] != nil else {
+                throw ThemePackError.missingPilotBaseFrame
+            }
+            for path in [pilot.frames.blink, pilot.frames.sing, pilot.frames.glow].compactMap({ $0 })
+            where files[path] == nil {
+                throw ThemePackError.missingPilotFrame(path)
+            }
+        }
+
         for (path, payload) in files where path.hasPrefix("images/") {
             try validateImage(path: path, bytes: payload)
+        }
+
+        for (path, payload) in files where path.hasPrefix("pilot/") {
+            _ = try validatePilotFrame(path: path, bytes: payload)
         }
 
         return ThemePackArchiveContents(manifest: manifest, files: files)
@@ -288,25 +417,57 @@ nonisolated struct ThemePackImporter: Sendable {
             return .invalidID
         case .unsafePath(let path):
             return .unsafePath(path)
+        case .invalidPilotID:
+            return .invalidPilotID
+        case .invalidPilotName:
+            return .invalidPilotName
+        case .reservedPilotID(let id):
+            return .reservedPilotID(id)
+        case .unsafePilotPath(let path):
+            return .unsafePilotPath(path)
+        case .tooManyPilotSparkles:
+            return .tooManyPilotSparkles
+        case .pilotSparkleOutOfFrame:
+            return .pilotSparkleOutOfFrame
         }
     }
 
     private static func mapDecodingError(_ error: DecodingError) -> ThemePackError {
         switch error {
         case .keyNotFound(let key, let context):
-            if context.codingPath.contains(where: { $0.stringValue == "palette" }) {
+            let codingPath = context.codingPath.map { $0.stringValue }
+            if codingPath.contains("palette") {
                 return .missingPaletteToken(key.stringValue)
             }
-            let path = (context.codingPath.map { $0.stringValue } + [key.stringValue])
-                .joined(separator: ".")
+            if codingPath.contains("pilot") {
+                if key.stringValue == "base" || key.stringValue == "frames" {
+                    return .missingPilotBaseFrame
+                }
+                if key.stringValue == "id" {
+                    return .invalidPilotID
+                }
+                if key.stringValue == "name" {
+                    return .invalidPilotName
+                }
+            }
+            let path = (codingPath + [key.stringValue]).joined(separator: ".")
             return .invalidManifest("missing field \(path)")
         case .typeMismatch(_, let context),
              .valueNotFound(_, let context),
              .dataCorrupted(let context):
-            if context.codingPath.contains(where: { $0.stringValue == "palette" }) {
+            let codingPath = context.codingPath.map { $0.stringValue }
+            if codingPath.contains("palette") {
                 return .invalidPalette
             }
-            let path = context.codingPath.map { $0.stringValue }.joined(separator: ".")
+            if codingPath.contains("pilot") {
+                if codingPath.last == "id" {
+                    return .invalidPilotID
+                }
+                if codingPath.last == "name" {
+                    return .invalidPilotName
+                }
+            }
+            let path = codingPath.joined(separator: ".")
             if path.isEmpty {
                 return .invalidManifest("the file is not valid JSON")
             }
@@ -336,6 +497,14 @@ nonisolated struct ThemePackImporter: Sendable {
             return
         }
 
+        if path.hasPrefix("pilot/") {
+            let name = String(path.dropFirst("pilot/".count))
+            guard name.count > 4, name.lowercased().hasSuffix(".png") else {
+                throw ThemePackError.pilotFrameNotPNG(path)
+            }
+            return
+        }
+
         throw ThemePackError.invalidArchive("unexpected file \"\(path)\"")
     }
 
@@ -351,6 +520,10 @@ nonisolated struct ThemePackImporter: Sendable {
         } else if entry.path.hasPrefix("images/") {
             guard entry.uncompressedSize <= maxImageBytes else {
                 throw ThemePackError.imageTooLarge(entry.path)
+            }
+        } else if entry.path.hasPrefix("pilot/") {
+            guard entry.uncompressedSize <= maxPilotFrameBytes else {
+                throw ThemePackError.pilotFrameTooLarge(entry.path)
             }
         }
     }
@@ -384,6 +557,62 @@ nonisolated struct ThemePackImporter: Sendable {
         guard width <= UInt32(maxImageDimension), height <= UInt32(maxImageDimension) else {
             throw ThemePackError.imageTooLarge(path)
         }
+    }
+
+    /// Validates one pilot frame: PNG data, exactly 95×127 pixels, fully opaque, at most 256 KB.
+    /// Returns the decoded image (used when loading installed packs into the catalog).
+    private static func validatePilotFrame(path: String, bytes: [UInt8]) throws -> CGImage {
+        guard bytes.count <= maxPilotFrameBytes else {
+            throw ThemePackError.pilotFrameTooLarge(path)
+        }
+        let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+        guard bytes.count >= 24, Array(bytes.prefix(8)) == signature else {
+            throw ThemePackError.pilotFrameNotPNG(path)
+        }
+        guard let source = CGImageSourceCreateWithData(Data(bytes) as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            throw ThemePackError.pilotFrameNotPNG(path)
+        }
+        guard image.width == ThemeManifest.PilotEntry.frameWidth,
+              image.height == ThemeManifest.PilotEntry.frameHeight else {
+            throw ThemePackError.pilotFrameWrongSize(path)
+        }
+        guard isFullyOpaque(image) else {
+            throw ThemePackError.pilotFrameNotOpaque(path)
+        }
+        return image
+    }
+
+    private static func isFullyOpaque(_ image: CGImage) -> Bool {
+        let width = image.width
+        let height = image.height
+        guard width > 0, height > 0 else { return false }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let base = raw.baseAddress else { return false }
+            let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+            let bitmapInfo = CGBitmapInfo(
+                rawValue: CGBitmapInfo.byteOrder32Big.rawValue
+                    | CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+            guard let context = CGContext(
+                data: base,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: colorSpace,
+                bitmapInfo: bitmapInfo.rawValue
+            ) else { return false }
+            context.interpolationQuality = .none
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return false }
+        for offset in stride(from: 3, to: pixels.count, by: 4) where pixels[offset] != 255 {
+            return false
+        }
+        return true
     }
 
     private static func isValidThemeID(_ id: String) -> Bool {

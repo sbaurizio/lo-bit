@@ -162,6 +162,12 @@ struct PixelThemeScreen: View {
                                     .pixelFont(.label)
                                     .foregroundStyle(Color(pixelHex: palette.dim))
                                     .lineLimit(1)
+                                if let pilotName = PilotCatalog.packPilotName(forThemeID: theme.id) {
+                                    Text(verbatim: "+ pilot \(pilotName)")
+                                        .pixelFont(.caption)
+                                        .foregroundStyle(Color(pixelHex: palette.accent))
+                                        .lineLimit(1)
+                                }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
 

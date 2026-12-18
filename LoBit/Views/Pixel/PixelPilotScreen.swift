@@ -66,6 +66,7 @@ struct PixelPilotScreen: View {
             GridItem(.flexible(), spacing: 10),
             GridItem(.flexible(), spacing: 10)
         ]
+        let packPilots = ThemeStore.shared.availablePilots.filter { !$0.isBuiltIn }
 
         return LazyVGrid(columns: columns, spacing: 10) {
             PixelPilotChoiceCard(
@@ -84,6 +85,16 @@ struct PixelPilotScreen: View {
                 isLocked: false,
                 action: { ThemeStore.shared.pilotId = PilotCatalog.susieID }
             )
+            ForEach(packPilots) { pilot in
+                PixelPilotChoiceCard(
+                    title: Text(verbatim: pilot.displayName),
+                    subtitle: Text("Theme pack pilot"),
+                    art: .pilot(pilot.id),
+                    isSelected: selectedId == pilot.id,
+                    isLocked: false,
+                    action: { ThemeStore.shared.pilotId = pilot.id }
+                )
+            }
             PixelPilotChoiceCard(
                 title: Text("No pilot"),
                 subtitle: Text("Hides the portrait"),
@@ -91,14 +102,6 @@ struct PixelPilotScreen: View {
                 isSelected: selectedId == ThemeStore.noPilotId,
                 isLocked: false,
                 action: { ThemeStore.shared.pilotId = ThemeStore.noPilotId }
-            )
-            PixelPilotChoiceCard(
-                title: Text("Coming soon"),
-                subtitle: Text("Locked slot"),
-                art: .silhouette(1),
-                isSelected: false,
-                isLocked: true,
-                action: nil
             )
         }
     }
@@ -215,9 +218,16 @@ struct PixelPilotScreen: View {
             Text(verbatim: pilot.displayName)
                 .pixelFont(.body)
                 .foregroundStyle(text)
-            Text("Built-in · Lo-Bit")
-                .pixelFont(.label)
-                .foregroundStyle(accent)
+            if pilot.isBuiltIn {
+                Text("Built-in · Lo-Bit")
+                    .pixelFont(.label)
+                    .foregroundStyle(accent)
+            } else {
+                Text(verbatim: pilot.themeName ?? "")
+                    .pixelFont(.label)
+                    .foregroundStyle(accent)
+                    .lineLimit(1)
+            }
             Text(pilotSummary(for: pilot.id))
                 .pixelFont(.label)
                 .foregroundStyle(dim)
@@ -462,7 +472,7 @@ private struct PixelPilotCardArtView: View {
     @ViewBuilder
     private func pilotArt(id: String) -> some View {
         let pilot = PilotCatalog.pilot(id: id)
-        let aspect = CGFloat(pilot.sprite.width) / CGFloat(pilot.sprite.height)
+        let aspect = CGFloat(pilot.width) / CGFloat(pilot.height)
         if let image = PilotSpriteCache.image(pilotId: pilot.id, blink: false, sing: false, glow: false) {
             Image(decorative: image, scale: 1)
                 .resizable()
@@ -532,11 +542,19 @@ private struct PixelPilotPreviewScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 PixelBigTitle(verbatim: pilot.displayName)
 
-                Text("Built-in pilot · Lo-Bit")
-                    .pixelFont(.label)
-                    .foregroundStyle(dim)
-                    .padding(.top, -4)
-                    .padding(.bottom, 10)
+                if pilot.isBuiltIn {
+                    Text("Built-in pilot · Lo-Bit")
+                        .pixelFont(.label)
+                        .foregroundStyle(dim)
+                        .padding(.top, -4)
+                        .padding(.bottom, 10)
+                } else {
+                    Text("Theme pack pilot · Lo-Bit")
+                        .pixelFont(.label)
+                        .foregroundStyle(dim)
+                        .padding(.top, -4)
+                        .padding(.bottom, 10)
+                }
 
                 PixelSectionHeader("Preview")
                 PixelPanel(padding: 12) {
@@ -575,11 +593,23 @@ private struct PixelPilotPreviewScreen: View {
                 PixelSectionHeader("Details")
                 PixelPanel(padding: 0) {
                     VStack(spacing: 0) {
-                        detailRow(icon: .face, title: "Source", value: "Built-in")
+                        detailRow(
+                            icon: .face,
+                            title: "Source",
+                            value: pilot.isBuiltIn
+                                ? Text("Built-in")
+                                : Text(verbatim: pilot.themeName ?? "")
+                        )
                         PixelDivider()
-                        detailRow(icon: .sparkles, title: "Animation", value: "Blink · Sing")
+                        detailRow(
+                            icon: .sparkles,
+                            title: "Animation",
+                            value: pilot.isBuiltIn
+                                ? Text("Blink · Sing")
+                                : Text("Theme pack frames")
+                        )
                         PixelDivider()
-                        detailRow(icon: .note, title: "Shown in", value: "Player · Mini")
+                        detailRow(icon: .note, title: "Shown in", value: Text("Player · Mini"))
                     }
                 }
 
@@ -612,7 +642,7 @@ private struct PixelPilotPreviewScreen: View {
         #endif
     }
 
-    private func detailRow(icon: PixelIconName, title: LocalizedStringKey, value: LocalizedStringKey) -> some View {
+    private func detailRow(icon: PixelIconName, title: LocalizedStringKey, value: Text) -> some View {
         let palette = ThemeStore.shared.palette
 
         return HStack(spacing: 10) {
@@ -621,7 +651,7 @@ private struct PixelPilotPreviewScreen: View {
                 .pixelFont(.body)
                 .foregroundStyle(Color(pixelHex: palette.text))
             Spacer(minLength: 8)
-            Text(value)
+            value
                 .pixelFont(.caption)
                 .foregroundStyle(Color(pixelHex: palette.dim))
                 .multilineTextAlignment(.trailing)
@@ -634,17 +664,25 @@ private struct PixelPilotPreviewScreen: View {
 
 // MARK: - Pilot copy
 
-/// Animation flavour line for the selected built-in pilot.
+/// Animation flavour line for the selected pilot.
 private func pilotSummary(for pilotId: String) -> LocalizedStringKey {
-    if PilotCatalog.pilot(id: pilotId).id == PilotCatalog.susieID {
+    let pilot = PilotCatalog.pilot(id: pilotId)
+    if !pilot.isBuiltIn {
+        return "Blinks when idle; animates its frames while music plays."
+    }
+    if pilot.id == PilotCatalog.susieID {
         return "Blinks when idle; sings and pulses her headphone glow while music plays."
     }
     return "Blinks when idle; sings and pulses her visor while music plays."
 }
 
-/// Active-preview status line for the selected built-in pilot.
+/// Active-preview status line for the selected pilot.
 private func previewPlayingLabel(for pilotId: String) -> LocalizedStringKey {
-    if PilotCatalog.pilot(id: pilotId).id == PilotCatalog.susieID {
+    let pilot = PilotCatalog.pilot(id: pilotId)
+    if !pilot.isBuiltIn {
+        return "Playing — animates frames"
+    }
+    if pilot.id == PilotCatalog.susieID {
         return "Playing — sings, headset glows"
     }
     return "Playing — sings, visor pulses"
