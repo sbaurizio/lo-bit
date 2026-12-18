@@ -79,13 +79,16 @@ struct PixelPlayerView: View {
                             }
                             .padding(.top, 8)
 
+                            // Spare height goes under the media row first: the shorter cover-first
+                            // layout would otherwise leave a wide gap above the actions row.
+                            Spacer(minLength: 14)
+
                             PixelTrackBlock(
                                 playerState: playerState,
                                 container: container,
                                 onArtistTap: playerState.currentTrack?.artist == nil ? nil : { goToArtist(playerState) },
                                 onAlbumTap: playerState.currentTrack?.albumId == nil ? nil : { goToAlbum(playerState) }
                             )
-                                .padding(.top, 14)
 
                             if !playerState.isLiveStream {
                                 PixelScrubberSection(
@@ -110,6 +113,7 @@ struct PixelPlayerView: View {
                             #endif
 
                             Spacer(minLength: 12)
+                                .frame(maxHeight: 32)
 
                             actionsRow(playerState)
                                 .padding(.bottom, actionsBottomPadding)
