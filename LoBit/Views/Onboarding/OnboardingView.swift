@@ -61,7 +61,13 @@ struct OnboardingView: View {
         #if os(iOS)
         .frame(maxWidth: LoBitLayout.onboardingMaximum)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(LoBitColors.backgroundPrimary.ignoresSafeArea())
+        .background {
+            PixelGridBackground()
+        }
+        .overlay {
+            ScanlineOverlay()
+                .ignoresSafeArea()
+        }
         #endif
         .preferredColorScheme(.dark)
         .animation(.easeInOut(duration: 0.3), value: step)

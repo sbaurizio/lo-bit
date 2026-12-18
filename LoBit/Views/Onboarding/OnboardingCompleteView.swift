@@ -10,8 +10,116 @@ struct OnboardingCompleteView: View {
 
     @State private var appeared = false
     @State private var transitioning = false
+    #if os(iOS)
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    #endif
 
     var body: some View {
+        Group {
+            #if os(iOS)
+            pixelBody
+            #else
+            legacyBody
+            #endif
+        }
+        .onAppear { appeared = true }
+    }
+
+    // MARK: - Pixel complete screen (iOS)
+
+    #if os(iOS)
+    private var pixelBody: some View {
+        let reduceMotion = ThemeStore.shared.reduceMotion || systemReduceMotion
+        let fadeAnimation: Animation? = reduceMotion ? nil : Animation.easeInOut(duration: 0.4)
+
+        return ZStack {
+            GeometryReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        PixelOnboardingStepIndicator(step: 5)
+
+                        Spacer(minLength: 0)
+
+                        pixelDoneBody
+
+                        Spacer(minLength: 0)
+
+                        PixelOnboardingPrimaryButton(title: "Start Listening") {
+                            startTransition()
+                        }
+                        .opacity(appeared ? 1 : 0)
+                        .offset(y: appeared ? 0 : 30)
+                        .animation(.spring(duration: 0.5, bounce: 0.3).delay(0.5), value: appeared)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 28)
+                    .frame(minHeight: proxy.size.height, alignment: .top)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+
+            // Fade-to-black overlay — fully opaque before handoff to main app
+            Color.black
+                .ignoresSafeArea()
+                .opacity(transitioning ? 1 : 0)
+                .animation(fadeAnimation, value: transitioning)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var pixelDoneBody: some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        return VStack(spacing: 0) {
+            PixelOnboardingCheckDisc()
+                .scaleEffect(appeared ? 1 : 0.3)
+                .opacity(appeared ? 1 : 0)
+                .animation(.spring(duration: 0.6, bounce: 0.4), value: appeared)
+                .padding(.bottom, 26)
+
+            Text("You're all set.")
+                .pixelFont(.title)
+                .foregroundStyle(text)
+                .shadow(color: accent2, radius: 0, x: 2, y: 2)
+                .multilineTextAlignment(.center)
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 24)
+                .animation(.spring(duration: 0.5, bounce: 0.3).delay(0.2), value: appeared)
+                .padding(.bottom, 12)
+
+            Text("Your library is waiting.\nTime to press play.")
+                .pixelFont(.label)
+                .foregroundStyle(dim)
+                .multilineTextAlignment(.center)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 24)
+                .animation(.spring(duration: 0.5, bounce: 0.3).delay(0.3), value: appeared)
+                .padding(.bottom, 10)
+
+            Text("You can adjust everything anytime in Settings.")
+                .pixelFont(.caption)
+                .foregroundStyle(dim)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 24)
+                .animation(.spring(duration: 0.5, bounce: 0.3).delay(0.4), value: appeared)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity)
+    }
+    #endif
+
+    // MARK: - Legacy complete screen (macOS)
+
+    #if os(macOS)
+    private var legacyBody: some View {
         ZStack {
             LoBitColors.backgroundPrimary.ignoresSafeArea()
 
@@ -81,8 +189,8 @@ struct OnboardingCompleteView: View {
                 .animation(.easeInOut(duration: 0.4), value: transitioning)
                 .allowsHitTesting(false)
         }
-        .onAppear { appeared = true }
     }
+    #endif
 
     private func startTransition() {
         transitioning = true

@@ -15,6 +15,208 @@ struct OnboardingListenBrainzStepView: View {
     @State private var showDisconnectAlert = false
 
     var body: some View {
+        Group {
+            #if os(iOS)
+            pixelBody
+            #else
+            legacyBody
+            #endif
+        }
+        #if os(iOS)
+        .pixelConfirmationDialog(
+            "Disconnect from ListenBrainz?",
+            isPresented: $showDisconnectAlert,
+            message: "Your username will be removed. You can reconnect anytime.",
+            confirmTitle: "Disconnect",
+            isDestructive: true,
+            onConfirm: {
+                if let vm {
+                    Task { await vm.resetCredentials() }
+                }
+            }
+        )
+        #else
+        .alert("Disconnect from ListenBrainz?", isPresented: $showDisconnectAlert) {
+            if let vm {
+                Button("Disconnect", role: .destructive) { Task { await vm.resetCredentials() } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your username will be removed. You can reconnect anytime.")
+        }
+        #endif
+        .onAppear { appeared = true }
+        .task {
+            guard let container else { return }
+            if vm == nil {
+                vm = ListenBrainzSettingsViewModel(service: container.listenBrainzService)
+            }
+            await vm?.refreshSnapshot()
+            // Pre-fill the field with the stored username if not actively connected
+            if let username = vm?.snapshot.username, vm?.snapshot.isEnabled == false {
+                vm?.usernameInput = username
+            }
+        }
+    }
+
+    // MARK: - Pixel ListenBrainz step (iOS)
+
+    #if os(iOS)
+    private var bottomBarPrimaryTitle: LocalizedStringKey {
+        vm?.snapshot.isEnabled == true ? "Continue" : "Set Up Later"
+    }
+
+    private var pixelBody: some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+
+        return ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                PixelOnboardingStepIndicator(step: 3, isOptional: true)
+                    .opacity(appeared ? 1 : 0)
+                    .animation(.spring(duration: 0.5, bounce: 0.3).delay(0.15), value: appeared)
+
+                PixelOnboardingStepHero(
+                    "Track what you listen to",
+                    subtitle: "Connect your ListenBrainz account to log your plays and discover your listening stats."
+                ) {
+                    PixelOnboardingListenBrainzHero()
+                        .opacity(appeared ? 1 : 0)
+                        .scaleEffect(appeared ? 1 : 0.7)
+                        .animation(.spring(duration: 0.6, bounce: 0.4), value: appeared)
+                }
+
+                Group {
+                    if let vm {
+                        pixelConnectionContent(vm: vm)
+                            .transition(.opacity.animation(.easeInOut(duration: 0.25)))
+                    } else {
+                        PixelOnboardingSpinner(color: accent)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 48)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Text("Loading"))
+                            .transition(.opacity.animation(.easeInOut(duration: 0.25)))
+                    }
+                }
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 24)
+                .animation(.spring(duration: 0.5, bounce: 0.3).delay(0.2), value: appeared)
+
+                Spacer(minLength: 24)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PixelOnboardingBottomBar(
+                primaryTitle: bottomBarPrimaryTitle,
+                onPrimary: onContinue,
+                onSkip: onSkip
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func pixelConnectionContent(vm: ListenBrainzSettingsViewModel) -> some View {
+        if vm.snapshot.isEnabled, let username = vm.snapshot.username {
+            pixelConnectedCard(vm: vm, username: username)
+        } else {
+            pixelNotConnectedCard(vm: vm)
+        }
+    }
+
+    private func pixelNotConnectedCard(vm: ListenBrainzSettingsViewModel) -> some View {
+        @Bindable var vm = vm
+        let palette = ThemeStore.shared.palette
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        return VStack(spacing: 0) {
+            PixelPanel(padding: 0) {
+                PixelTextField(
+                    "ListenBrainz username",
+                    text: $vm.usernameInput,
+                    placeholder: "your-username",
+                    error: vm.usernameInputValidationError.map { LocalizedStringKey($0) },
+                    keyboardType: .asciiCapable
+                )
+                .onChange(of: vm.usernameInput) { _, _ in
+                    vm.validateUsernameInputLocally()
+                }
+            }
+
+            PixelOnboardingPrimaryButton(title: "Connect", isWorking: vm.isProcessing) {
+                Task { await vm.connect() }
+            }
+            .disabled(vm.usernameInput.isEmpty || vm.usernameInputValidationError != nil || vm.isProcessing)
+            .padding(.top, 16)
+
+            if let error = vm.userFacingError {
+                Text(verbatim: error)
+                    .pixelFont(.caption)
+                    .foregroundStyle(accent2)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 10)
+            }
+        }
+    }
+
+    private func pixelConnectedCard(vm: ListenBrainzSettingsViewModel, username: String) -> some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+        let accent = Color(pixelHex: palette.accent)
+
+        return VStack(spacing: 0) {
+            PixelPanel(padding: 12) {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Connected as")
+                            .pixelFont(.caption)
+                            .foregroundStyle(dim)
+                        Text(verbatim: username)
+                            .pixelFont(.label)
+                            .foregroundStyle(text)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    HStack(spacing: 6) {
+                        Rectangle()
+                            .fill(accent)
+                            .frame(width: 8, height: 8)
+                        Text("Active")
+                            .pixelFont(.label)
+                            .foregroundStyle(accent)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Button(role: .destructive) {
+                showDisconnectAlert = true
+            } label: {
+                Text("Disconnect")
+                    .pixelFont(.body)
+                    .frame(maxWidth: .infinity, minHeight: 32)
+            }
+            .buttonStyle(.pixelDestructive)
+            .disabled(vm.isProcessing)
+            .padding(.top, 16)
+        }
+    }
+    #endif
+
+    // MARK: - Legacy screen (macOS)
+
+    #if os(macOS)
+    private var legacyBody: some View {
         ZStack {
             LoBitColors.backgroundPrimary.ignoresSafeArea()
 
@@ -42,26 +244,6 @@ struct OnboardingListenBrainzStepView: View {
                     }
                 }
                 .safeAreaInset(edge: .bottom) { bottomBar }
-            }
-        }
-        .alert("Disconnect from ListenBrainz?", isPresented: $showDisconnectAlert) {
-            if let vm {
-                Button("Disconnect", role: .destructive) { Task { await vm.resetCredentials() } }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your username will be removed. You can reconnect anytime.")
-        }
-        .onAppear { appeared = true }
-        .task {
-            guard let container else { return }
-            if vm == nil {
-                vm = ListenBrainzSettingsViewModel(service: container.listenBrainzService)
-            }
-            await vm?.refreshSnapshot()
-            // Pre-fill the field with the stored username if not actively connected
-            if let username = vm?.snapshot.username, vm?.snapshot.isEnabled == false {
-                vm?.usernameInput = username
             }
         }
     }
@@ -241,10 +423,12 @@ struct OnboardingListenBrainzStepView: View {
         .padding(.bottom, LoBitSpacing.xxl)
         .background(.regularMaterial)
     }
+    #endif
 }
 
-// MARK: - Merging circles hero
+// MARK: - Merging circles hero (macOS)
 
+#if os(macOS)
 private struct MergingCirclesHero: View {
     @State private var merged = false
 
@@ -289,3 +473,4 @@ private struct MergingCirclesHero: View {
         .onAppear { merged = true }
     }
 }
+#endif

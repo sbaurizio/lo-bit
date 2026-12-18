@@ -17,6 +17,108 @@ struct OnboardingWelcomeView: View {
     @State private var appeared = false
 
     var body: some View {
+        Group {
+            #if os(iOS)
+            pixelBody
+            #else
+            legacyBody
+            #endif
+        }
+        .onAppear {
+            guard viewModel == nil, let container else { return }
+            viewModel = OnboardingViewModel(serverService: container.serverService)
+            appeared = true
+        }
+        .onChange(of: container?.serverState.activeServer != nil) { _, connected in
+            if connected { showingServerForm = false }
+        }
+        .sheet(isPresented: $showingServerForm, onDismiss: {
+            if container?.serverState.activeServer != nil {
+                onServerConnected()
+            }
+        }) {
+            if let viewModel {
+                NavigationStack {
+                    ServerFormView(viewModel: viewModel)
+                        .enableSwipeBack()
+                }
+            }
+        }
+    }
+
+    // MARK: - Pixel welcome (iOS)
+
+    #if os(iOS)
+    private var pixelBody: some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        return GeometryReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    PixelOnboardingStepIndicator(step: 1)
+
+                    PixelOnboardingWordmark()
+                        .padding(.top, 4)
+                        .opacity(appeared ? 1 : 0)
+                        .offset(y: appeared ? 0 : 16)
+                        .animation(.spring(duration: 0.5, bounce: 0.3), value: appeared)
+
+                    PixelOnboardingAnnaHero()
+                        .padding(.top, 12)
+                        .opacity(appeared ? 1 : 0)
+                        .scaleEffect(appeared ? 1 : 0.7)
+                        .animation(.spring(duration: 0.6, bounce: 0.4), value: appeared)
+
+                    Text("Your music. Your rules.")
+                        .pixelOnboardingFont(size: 26, readableSize: 24)
+                        .foregroundStyle(text)
+                        .shadow(color: accent2, radius: 0, x: 2, y: 2)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.top, 12)
+                        .opacity(appeared ? 1 : 0)
+                        .offset(y: appeared ? 0 : 24)
+                        .animation(.spring(duration: 0.5, bounce: 0.3).delay(0.05), value: appeared)
+
+                    Text("Stream your library from your own server.\nNo subscriptions. No big tech.")
+                        .pixelFont(.caption)
+                        .foregroundStyle(dim)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(2)
+                        .padding(.top, 8)
+                        .opacity(appeared ? 1 : 0)
+                        .offset(y: appeared ? 0 : 24)
+                        .animation(.spring(duration: 0.5, bounce: 0.3).delay(0.1), value: appeared)
+
+                    Spacer(minLength: 14)
+
+                    PixelOnboardingPrimaryButton(title: "Connect a server") {
+                        triggerHaptic()
+                        showingServerForm = true
+                    }
+                    .disabled(viewModel == nil)
+                    .opacity(appeared ? 1 : 0)
+                    .offset(y: appeared ? 0 : 30)
+                    .animation(.spring(duration: 0.5, bounce: 0.3).delay(0.2), value: appeared)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 28)
+                .frame(minHeight: proxy.size.height, alignment: .top)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+    #endif
+
+    // MARK: - Legacy welcome (macOS)
+
+    #if os(macOS)
+    private var legacyBody: some View {
         ZStack {
             LoBitColors.backgroundPrimary.ignoresSafeArea()
 
@@ -61,26 +163,6 @@ struct OnboardingWelcomeView: View {
                     .animation(.spring(duration: 0.5, bounce: 0.3).delay(0.2), value: appeared)
             }
         }
-        .onAppear {
-            guard viewModel == nil, let container else { return }
-            viewModel = OnboardingViewModel(serverService: container.serverService)
-            appeared = true
-        }
-        .onChange(of: container?.serverState.activeServer != nil) { _, connected in
-            if connected { showingServerForm = false }
-        }
-        .sheet(isPresented: $showingServerForm, onDismiss: {
-            if container?.serverState.activeServer != nil {
-                onServerConnected()
-            }
-        }) {
-            if let viewModel {
-                NavigationStack {
-                    ServerFormView(viewModel: viewModel)
-                        .enableSwipeBack()
-                }
-            }
-        }
     }
 
     private var getStartedButton: some View {
@@ -97,6 +179,7 @@ struct OnboardingWelcomeView: View {
         .tint(LoBitColors.accent)
         .disabled(viewModel == nil)
     }
+    #endif
 
     private func triggerHaptic() {
         #if os(iOS)
@@ -105,8 +188,9 @@ struct OnboardingWelcomeView: View {
     }
 }
 
-// MARK: - Animated Lo-Bit Hero
+// MARK: - Animated Lo-Bit Hero (macOS)
 
+#if os(macOS)
 private struct AnimatedLoBitHero: View {
     @State private var reelAngle: Double = 0
 
@@ -175,3 +259,4 @@ private struct AnimatedLoBitHero: View {
         }
     }
 }
+#endif
