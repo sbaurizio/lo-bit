@@ -79,9 +79,10 @@ struct PixelPlayerView: View {
                             }
                             .padding(.top, 8)
 
-                            // Spare height goes under the media row first: the shorter cover-first
-                            // layout would otherwise leave a wide gap above the actions row.
+                            // Spare height (the cover-first layout is shorter) is shared evenly by the
+                            // gaps of the column, so no single gap grows wide.
                             Spacer(minLength: 14)
+                                .frame(maxHeight: 40)
 
                             PixelTrackBlock(
                                 playerState: playerState,
@@ -98,22 +99,26 @@ struct PixelPlayerView: View {
                                 .padding(.top, 14)
                             }
 
+                            Spacer(minLength: 14)
+                                .frame(maxHeight: 40)
+
                             PixelPlaybackControls(
                                 playerState: playerState,
                                 playerService: container?.playerService
                             )
-                            .padding(.top, 14)
+
+                            Spacer(minLength: 14)
+                                .frame(maxHeight: 40)
 
                             #if canImport(UIKit)
                             HStack(spacing: 10) {
                                 PixelIcon(.speaker, size: 24, color: Color(pixelHex: palette.dim))
                                 PixelSystemVolumeBar()
                             }
-                            .padding(.top, 14)
                             #endif
 
                             Spacer(minLength: 12)
-                                .frame(maxHeight: 32)
+                                .frame(maxHeight: 40)
 
                             actionsRow(playerState)
                                 .padding(.bottom, actionsBottomPadding)
