@@ -22,12 +22,20 @@ struct MainTabView: View {
     @State private var homeScrollToTopToken = 0
     @State private var selectedTab: AppTab = .home
     @State private var showingFullPlayer = false
+    /// Set when the full player pushes an album or artist on a tab's stack: remembers which tab
+    /// and how deep the marked page is, so popping it directly reopens the full player.
+    @State private var playerReturnMarker: PlayerReturnMarker?
     @Namespace private var playerZoom
     private let fullPlayerZoomID = "full-player"
 
     private enum AppTab: Hashable {
         case home, discover, search, settings
         case playlists, albums, artists, songs, favorites, downloads
+    }
+
+    private struct PlayerReturnMarker: Equatable {
+        let tab: AppTab
+        let pathCount: Int
     }
 
     #if os(iOS)
@@ -41,6 +49,41 @@ struct MainTabView: View {
 
     private var hasTrack: Bool {
         container?.playerState.currentTrack != nil || container?.playerState.isLiveStream == true
+    }
+
+    /// Number of screens currently pushed on the navigation stack of `tab`.
+    private func pathCount(for tab: AppTab) -> Int {
+        switch tab {
+        case .home:
+            return homePath.count
+        case .discover:
+            return discoverPath.count
+        case .search:
+            return searchPath.count
+        case .playlists:
+            #if os(iOS)
+            if Self.usesSidebarLayout {
+                return libraryPaths[.playlists]?.count ?? 0
+            }
+            #endif
+            return playlistsPath.count
+        case .albums, .artists, .songs, .favorites, .downloads:
+            return libraryPaths[tab]?.count ?? 0
+        case .settings:
+            return settingsPath.count
+        }
+    }
+
+    /// Reopens the full player when the page opened from it is popped directly (back button or
+    /// swipe); any other path change past the marked position just clears the marker.
+    private func handlePathCountChange(for tab: AppTab, oldCount: Int, newCount: Int) {
+        guard let marker = playerReturnMarker, marker.tab == tab else { return }
+        guard newCount < marker.pathCount else { return }
+        playerReturnMarker = nil
+        guard oldCount == marker.pathCount,
+              newCount == marker.pathCount - 1,
+              hasTrack else { return }
+        showingFullPlayer = true
     }
 
     var body: some View {
@@ -155,6 +198,9 @@ struct MainTabView: View {
                 }
             },
             set: { tab in
+                // Switching tab or re-tapping the current tab to pop to root both leave the page
+                // that was opened from the player, so the player must not reopen from it.
+                playerReturnMarker = nil
                 switch tab {
                 case .home:
                     if selectedTab == .home {
@@ -208,7 +254,9 @@ struct MainTabView: View {
 
     /// Pushes a destination on the navigation stack of the currently selected tab.
     private func pushOnCurrentTab(_ destination: HomeDestination) {
-        switch selectedTab {
+        let tab = selectedTab
+        let newPathCount = pathCount(for: tab) + 1
+        switch tab {
         case .home:
             homePath.append(destination)
         case .discover:
@@ -222,9 +270,14 @@ struct MainTabView: View {
                 appendLibraryDestination(destination, on: .playlists)
             }
         case .albums, .artists, .songs, .favorites, .downloads:
-            appendLibraryDestination(destination, on: selectedTab)
+            appendLibraryDestination(destination, on: tab)
         case .settings:
             settingsPath.append(destination)
+        }
+        // Remember where the page opened from the full player sits on this tab's path, so
+        // popping it brings the full player back. A stopped player has nothing to return to.
+        if hasTrack {
+            playerReturnMarker = PlayerReturnMarker(tab: tab, pathCount: newPathCount)
         }
     }
 
@@ -365,10 +418,50 @@ struct MainTabView: View {
             guard container?.serverState.isOnline == true else { return }
             try? await container?.favoritesService.syncFromServer()
         }
+        .onChange(of: selectedTab) { _, _ in
+            playerReturnMarker = nil
+        }
+        .onChange(of: hasTrack) { _, isPlaying in
+            if !isPlaying { playerReturnMarker = nil }
+        }
+        .onChange(of: homePath.count) { oldCount, newCount in
+            handlePathCountChange(for: .home, oldCount: oldCount, newCount: newCount)
+        }
+        .onChange(of: discoverPath.count) { oldCount, newCount in
+            handlePathCountChange(for: .discover, oldCount: oldCount, newCount: newCount)
+        }
+        .onChange(of: searchPath.count) { oldCount, newCount in
+            handlePathCountChange(for: .search, oldCount: oldCount, newCount: newCount)
+        }
+        .onChange(of: playlistsPath.count) { oldCount, newCount in
+            handlePathCountChange(for: .playlists, oldCount: oldCount, newCount: newCount)
+        }
+        .onChange(of: settingsPath.count) { oldCount, newCount in
+            handlePathCountChange(for: .settings, oldCount: oldCount, newCount: newCount)
+        }
+        .onChange(of: libraryPaths[.playlists]?.count ?? 0) { oldCount, newCount in
+            handlePathCountChange(for: .playlists, oldCount: oldCount, newCount: newCount)
+        }
+        .onChange(of: libraryPaths[.albums]?.count ?? 0) { oldCount, newCount in
+            handlePathCountChange(for: .albums, oldCount: oldCount, newCount: newCount)
+        }
+        .onChange(of: libraryPaths[.artists]?.count ?? 0) { oldCount, newCount in
+            handlePathCountChange(for: .artists, oldCount: oldCount, newCount: newCount)
+        }
+        .onChange(of: libraryPaths[.songs]?.count ?? 0) { oldCount, newCount in
+            handlePathCountChange(for: .songs, oldCount: oldCount, newCount: newCount)
+        }
+        .onChange(of: libraryPaths[.favorites]?.count ?? 0) { oldCount, newCount in
+            handlePathCountChange(for: .favorites, oldCount: oldCount, newCount: newCount)
+        }
+        .onChange(of: libraryPaths[.downloads]?.count ?? 0) { oldCount, newCount in
+            handlePathCountChange(for: .downloads, oldCount: oldCount, newCount: newCount)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .loBitNavigateToArtist)) { note in
             guard let id   = note.userInfo?["artistId"]   as? String,
                   let name = note.userInfo?["artistName"] as? String else { return }
             let coverArtId = note.userInfo?["coverArtId"] as? String
+            playerReturnMarker = nil
             showingFullPlayer = false
             selectedTab = .home
             homePath.append(HomeDestination.artistById(id: id, name: name, coverArtId: coverArtId))
@@ -377,6 +470,7 @@ struct MainTabView: View {
             guard let id   = note.userInfo?["playlistId"] as? String,
                   let name = note.userInfo?["name"]       as? String else { return }
             let coverArtId = note.userInfo?["coverArtId"] as? String
+            playerReturnMarker = nil
             showingFullPlayer = false
             selectedTab = .home
             homePath.append(HomeDestination.playlistById(id: id, name: name, coverArtId: coverArtId, hasZoomSource: false))
