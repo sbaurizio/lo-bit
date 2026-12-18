@@ -103,6 +103,13 @@ actor DownloadService: DownloadServiceProtocol {
             Logger.download.warning("Downloaded track record exists but file missing or invalid (disk \(diskSize) bytes, record \(entry.fileSize)): \(entry.filePath, privacy: .public)")
             return nil
         }
+        // Opus downloads whose re-wrap into CAF failed in older versions were kept as Ogg, which
+        // the player cannot open. Stream those instead (the server transcodes Opus streams).
+        let ext = url.pathExtension.lowercased()
+        if ext == "opus" || (ext == "ogg" && AudioContainer.isOggOpus(atPath: url.path)) {
+            Logger.download.warning("Downloaded Opus kept in Ogg cannot be played on device, streaming instead: \(entry.filePath, privacy: .public)")
+            return nil
+        }
         return url
     }
 
@@ -165,6 +172,14 @@ actor DownloadService: DownloadServiceProtocol {
     /// The two caches share one directory and the `@` is the only thing telling them apart, so
     /// both the clear and the garbage collector read the split from here rather than each
     /// spelling it out with the opposite sense.
+    /// True when "OpusHead" appears in the first 64 KB: an Ogg Opus stream behind a tag block.
+    nonisolated static func containsOpusHead(atPath path: String) -> Bool {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return false }
+        defer { try? handle.close() }
+        guard let prefix = try? handle.read(upToCount: 65_536) else { return false }
+        return prefix.range(of: Data("OpusHead".utf8)) != nil
+    }
+
     nonisolated static func isStreamingCoverFile(_ filename: String) -> Bool {
         filename.contains("@")
     }
@@ -415,7 +430,13 @@ actor DownloadService: DownloadServiceProtocol {
         }
     }
 
-    private func _downloadSong(_ song: Song, serverId: UUID, format: DownloadFormat, itemId: UUID) async throws {
+    private func _downloadSong(
+        _ song: Song,
+        serverId: UUID,
+        format: DownloadFormat,
+        itemId: UUID,
+        forceServerTranscode: Bool = false
+    ) async throws {
         try Task.checkCancellation()
         let creds = try await serverService.activeCredentials()
         let client = try await serverService.makeSwiftSonicClient()
@@ -429,6 +450,10 @@ actor DownloadService: DownloadServiceProtocol {
             requestedFormat = PlaybackCodecSupport.fallbackFormat
             requestedMaxBitRate = PlaybackCodecSupport.fallbackMaxBitRate
             Logger.download.info("Downloading '\(song.id, privacy: .public)' with server transcode (\(PlaybackCodecSupport.fallbackFormat, privacy: .public) @ \(PlaybackCodecSupport.fallbackMaxBitRate) kbps): suffix '\(song.suffix ?? "nil", privacy: .public)' cannot be decoded as original")
+        }
+        if forceServerTranscode {
+            requestedFormat = PlaybackCodecSupport.fallbackFormat
+            requestedMaxBitRate = PlaybackCodecSupport.fallbackMaxBitRate
         }
         guard let streamURL = client.streamURL(
             id: song.id,
@@ -497,7 +522,11 @@ actor DownloadService: DownloadServiceProtocol {
         // Ogg Opus is not parsed by AudioStreaming in its Ogg container, but AudioToolbox
         // decodes Opus from CAF. Re-wrap the packets losslessly (off the main actor: this
         // actor is not MainActor-isolated) and switch the stored path to the .caf sibling.
-        if sniffed == .ogg, AudioContainer.isOggOpus(atPath: fileURL.path) {
+        // Also try when the server calls it Opus but the bytes did not sniff as Ogg (a tag block
+        // before the first page): the remuxer finds the first page itself and checks OpusHead.
+        let declaredOpus = PlaybackCodecSupport.oggOpusSuffixes.contains(song.suffix?.lowercased() ?? "")
+        if (sniffed == .ogg && AudioContainer.isOggOpus(atPath: fileURL.path))
+            || (declaredOpus && sniffed != .ogg && Self.containsOpusHead(atPath: fileURL.path)) {
             let cafRelativePath = (relativePath as NSString).deletingPathExtension + ".caf"
             let cafURL = downloadsDirectory.appendingPathComponent(cafRelativePath)
             switch OggOpusRemuxer().remuxToCAF(inputURL: fileURL, outputURL: cafURL) {
@@ -511,8 +540,16 @@ actor DownloadService: DownloadServiceProtocol {
                 fileURL = cafURL
                 Logger.download.info("Ogg Opus re-wrapped to CAF for '\(song.id, privacy: .public)': '\(cafRelativePath, privacy: .public)'")
             case .failure(let error):
-                Logger.download.warning("Ogg Opus remux failed for '\(song.id, privacy: .public)' — keeping .ogg: \(String(describing: error), privacy: .public)")
                 try? FileManager.default.removeItem(at: cafURL)
+                // The Ogg file cannot be played on device: never keep it as a download. Fetch the
+                // song again as a server transcode, which always plays.
+                try? FileManager.default.removeItem(at: fileURL)
+                guard !forceServerTranscode else {
+                    throw LoBitError.downloadFailed(songId: song.id, underlying: error)
+                }
+                Logger.download.warning("Ogg Opus remux failed for '\(song.id, privacy: .public)' — downloading a server transcode instead: \(String(describing: error), privacy: .public)")
+                try await _downloadSong(song, serverId: serverId, format: format, itemId: itemId, forceServerTranscode: true)
+                return
             }
         }
 
@@ -1005,6 +1042,16 @@ actor DownloadService: DownloadServiceProtocol {
         "\(songId)::\(serverId.uuidString)"
     }
 
+    /// With "convert only FLAC" on, every non-FLAC song keeps its original file.
+    nonisolated static func effectiveFormat(
+        _ format: DownloadFormat,
+        for song: Song,
+        convertsOnlyFLAC: Bool
+    ) -> DownloadFormat {
+        guard convertsOnlyFLAC, format != .original else { return format }
+        return song.suffix?.lowercased() == "flac" ? format : .original
+    }
+
     private func currentDownloadFormat() async -> DownloadFormat {
         await MainActor.run { cacheSettings.downloadFormat }
     }
@@ -1033,7 +1080,9 @@ actor DownloadService: DownloadServiceProtocol {
         batchId: String?
     ) async -> [DownloadBatchEntry] {
         guard !songs.isEmpty else { return [] }
+        let convertsOnlyFLAC = await MainActor.run { cacheSettings.downloadConvertsOnlyFLAC }
         let entries = songs.map { song -> DownloadBatchEntry in
+            let format = Self.effectiveFormat(format, for: song, convertsOnlyFLAC: convertsOnlyFLAC)
             let item = DownloadQueueItem(
                 songId: song.id,
                 serverId: serverId,

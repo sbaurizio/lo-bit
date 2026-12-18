@@ -756,6 +756,24 @@ struct DownloadsSectionView: View {
                     )
                 }
                 .pixelSettingsRow()
+
+                if cacheSettings.downloadFormat != .original {
+                    PixelDivider()
+                    Toggle(isOn: Binding<Bool>(
+                        get: { cacheSettings.downloadConvertsOnlyFLAC },
+                        set: { newValue in cacheSettings.downloadConvertsOnlyFLAC = newValue }
+                    )) {
+                        PixelSettingsRowLabel(
+                            "Convert only FLAC",
+                            icon: .speaker,
+                            systemImage: "waveform.badge.minus",
+                            legacyColor: .purple,
+                            subtitle: "Other files are downloaded as the original"
+                        )
+                    }
+                    .pixelSettingsToggle()
+                    .pixelSettingsRow()
+                }
             }
 
             if !vm.displayAlbums.isEmpty {

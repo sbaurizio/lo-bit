@@ -18,6 +18,7 @@ final class CacheSettings {
     @ObservationIgnored private var _cacheFormat: CacheFormat
     @ObservationIgnored private var _cacheOverCellular: Bool
     @ObservationIgnored private var _downloadFormat: DownloadFormat
+    @ObservationIgnored private var _downloadConvertsOnlyFLAC: Bool
 
     // MARK: - Visible properties (manual observation hooks)
 
@@ -76,6 +77,21 @@ final class CacheSettings {
         }
     }
 
+    /// When on, only FLAC files are converted to `downloadFormat`; every other file is
+    /// downloaded as the original. No effect when `downloadFormat` is `.original`.
+    var downloadConvertsOnlyFLAC: Bool {
+        get {
+            access(keyPath: \.downloadConvertsOnlyFLAC)
+            return _downloadConvertsOnlyFLAC
+        }
+        set {
+            withMutation(keyPath: \.downloadConvertsOnlyFLAC) {
+                _downloadConvertsOnlyFLAC = newValue
+            }
+            UserDefaults.standard.set(newValue, forKey: Self.downloadConvertsOnlyFLACKey)
+        }
+    }
+
     // MARK: - Defaults & keys
 
     static let defaultMaxTracks: Int = 10
@@ -89,6 +105,7 @@ final class CacheSettings {
     private static let cacheFormatKey = "lo-bit.cache.format"
     private static let cacheOverCellularKey = "lo-bit.cache.cellular"
     private static let downloadFormatKey = "lo-bit.download.format"
+    private static let downloadConvertsOnlyFLACKey = "lo-bit.download.convertsOnlyFlac"
 
     // MARK: - Init
 
@@ -105,5 +122,6 @@ final class CacheSettings {
 
         let loadedDownloadFormatRaw = UserDefaults.standard.string(forKey: Self.downloadFormatKey)
         self._downloadFormat = DownloadFormat(rawValue: loadedDownloadFormatRaw ?? "") ?? Self.defaultDownloadFormat
+        self._downloadConvertsOnlyFLAC = UserDefaults.standard.bool(forKey: Self.downloadConvertsOnlyFLACKey)
     }
 }
