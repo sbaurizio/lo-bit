@@ -5,9 +5,6 @@ and, optionally, a pixel font (and future images). Format version 1 is implement
 `ThemePackImporter` (`LoBit/Theme/Store/ThemePackImporter.swift`) and `ThemeManifest`
 (`LoBit/Theme/Model/ThemeManifest.swift`).
 
-Theme art and fonts must be **original** (or properly licensed): do not copy characters, logos,
-symbols or colour schemes recognisable from existing games, anime, films, comics or brands.
-
 A complete, ready-to-zip example lives in [`examples/ember-dusk/`](examples/ember-dusk/theme.json);
 its palette and contrast ratios are listed [below](#example-pack-ember-dusk).
 
@@ -160,11 +157,6 @@ Susie. In the app its id is `pack:<themeId>:<pilotId>` (for example `pack:kai-pa
 packs can both define a `kai` without clashing. Removing the pack removes its pilot; if it was
 selected, the app switches back to Anna.
 
-Pilot art has the same rule as everything else in Lo-Bit: **original characters only** — no
-characters, logos, symbols, names or text from existing games, anime, films, comics or brands.
-Colour palettes may take inspiration from anywhere (colours are not IP), as long as nothing
-else in the pack refers to the existing work. Do not name a pilot after an existing character.
-
 ### Adding a pilot to `theme.json`
 
 Add an optional `pilot` object at the root of `theme.json`:
@@ -244,8 +236,6 @@ generators (for example Nano Banana) work well if you ask for:
 - **Pixel-art style sources give the crispest result**: "16-bit pixel art sprite, flat colours,
   hard edges" comes out sharp; painted or soft images still work but lose detail in quantisation.
   `--saturation 1.25` can bring back life to a dull result.
-- Original characters only (see the rule above). Do not prompt for, trace or edit an existing
-  game/anime character.
 
 ### Making pilot frames with the tool
 

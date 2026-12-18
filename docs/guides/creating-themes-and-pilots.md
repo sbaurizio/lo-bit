@@ -38,11 +38,6 @@ pilot, or both. This page is the entry point for people and AI agents who want t
 
 ## Rules in one place
 
-- **Original characters and art only.** No characters, logos, symbols, names or text from
-  existing games, anime, films, comics or brands. Colour palettes may take inspiration from
-  anywhere (colours are not IP) as long as nothing else in the pack refers to the source work.
-  Do not name a pilot after an existing character, and do not trace or lightly edit an existing
-  sprite.
 - **Pilot frames** must be PNG, exactly **95 × 127** pixels, **fully opaque**, at most **256 KiB**
   each, stored inside the pack at a safe relative path that starts with `pilot/` and ends in
   `.png` (for example `pilot/base.png`). `frames.base` is required; `blink`, `sing`, `glow` are
@@ -63,9 +58,9 @@ pilot, or both. This page is the entry point for people and AI agents who want t
 
 ## Quick workflow
 
-1. Create a pack folder with an original palette `theme.json` (start from
+1. Create a pack folder with a palette `theme.json` (start from
    `theme-packs/examples/ember-dusk/theme.json`; see the README for fields and contrast).
-2. For a pilot, draw an original character (head-and-shoulders or waist-up, 3/4 view, plain
+2. For a pilot, prepare a character drawing (head-and-shoulders or waist-up, 3/4 view, plain
    dark background, bold outlines, big simple shapes; pixel-art-style sources are crispest) and
    run `tools/pilots/make-sprite.py` with `--out theme-packs/build/<name>`. Open `preview.png`
    and adjust `--crop`, `--eyes`, `--skin-sample`, `--mouth`, `--glow` until the frames look
@@ -93,9 +88,6 @@ pilot, or both. This page is the entry point for people and AI agents who want t
   Built-in themes and pilots are added by the maintainer (concept art, generated data, catalog,
   store, screens and tests). Packs are data-only `.lobittheme` archives. Built-in ids (`anna`,
   `susie`, `none`; `holographic-night`, `hero-pop`, `ember-dusk`) are reserved.
-- **Do not use existing IP**: no copied, traced or lightly edited characters, logos, symbols,
-  names or text from games, anime, films, comics or brands; colours alone are fine. Do not
-  prompt for a named existing character.
 - **Do not commit generated images or scratch output**: frames, previews and test packs belong
   in `theme-packs/build/` (gitignored) or a temp folder. Do not publish or commit
   `design-prototypes/_refs/` concept art (local reference, gitignored) and do not put it inside
