@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<!--
+  Lo-Bit design prototype 17 — app icon proposals.
+  Static HTML/CSS + vanilla JS, opens directly from the file system.
+  All eight icons are original pixel art drawn from code on a 32x32 cell grid.
+  License: MPL-2.0 (see LICENSE in the repository root).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lo-Bit · Prototype 17 · App icon proposals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #05060d; color: #d8def5; }
+  body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; padding: 24px 24px 64px; }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+
+  :root {
+    --px: 2px;
+    --bg: #080b20; --bg2: #1a2463; --panel: #1a2463; --line: #3348b8; --hi: #e6fbff;
+    --accent: #3fd9ff; --accent2: #ff5ac0; --text: #e6fbff; --dim: #3fd9ff; --grid: #121a4a;
+    --font: "VT323", monospace;
+  }
+
+  .page-head { max-width: 1380px; margin: 0 auto 20px; }
+  .page-head h1 { font-size: 22px; margin: 0 0 4px; }
+  .page-head p { margin: 4px 0; color: #8a93b8; max-width: 1020px; }
+  .page-head strong { color: #d8def5; }
+  code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .92em; color: #b9c1e0; }
+
+  /* ---------- comparison strip ---------- */
+  .compare-wrap {
+    max-width: 1380px; margin: 0 auto 24px; padding: 14px 18px 16px; position: relative;
+    background: #0b0f22; box-shadow: inset 0 0 0 2px #232a4f;
+    clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px),
+      calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+  }
+  .compare-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .compare-title {
+    font-family: var(--font); font-size: 22px; line-height: 1; color: var(--accent);
+    letter-spacing: .08em; text-transform: uppercase;
+  }
+  .compare-hint { font-size: 12px; color: #8a93b8; }
+  .compare { display: flex; gap: 8px; flex-wrap: wrap; }
+  .cmp-item {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 9px 6px;
+    border: 0; background: #060814; color: #9aa4c7; cursor: pointer;
+    font-family: var(--font); font-size: 18px; line-height: 1; text-transform: uppercase;
+    box-shadow: inset 0 0 0 2px #1e2444;
+    clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px),
+      calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+  }
+  .cmp-item canvas { width: 60px; height: 60px; border-radius: 22.4%; box-shadow: 0 0 0 1px #ffffff1c; }
+  .cmp-item:hover { color: var(--hi); box-shadow: inset 0 0 0 2px var(--line); }
+  .cmp-item.on { color: var(--accent2); background: #10142e; box-shadow: inset 0 0 0 2px var(--accent2); }
+  .cmp-item:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+
+  /* ---------- proposal cards ---------- */
+  .cards { max-width: 1380px; margin: 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  @media (max-width: 1060px) { .cards { grid-template-columns: 1fr; } }
+
+  .card {
+    position: relative; scroll-margin-top: 16px; padding: 18px 20px 20px; cursor: pointer; background: #0b0f22;
+    box-shadow: inset 0 0 0 2px #232a4f;
+    clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px),
+      calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+    transition: background .15s;
+  }
+  .card:hover { box-shadow: inset 0 0 0 2px var(--line); }
+  .card:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+  .card.sel { background: #10142e; box-shadow: inset 0 0 0 2px var(--accent2); }
+  .card.sel::before, .card.sel::after {
+    content: ""; position: absolute; width: 18px; height: 18px; pointer-events: none; z-index: 3;
+    border: 3px solid var(--accent2);
+  }
+  .card.sel::before { left: 9px; top: 9px; border-right: 0; border-bottom: 0; }
+  .card.sel::after { right: 9px; bottom: 9px; border-left: 0; border-top: 0; }
+
+  .card-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+  .letter {
+    width: 46px; height: 46px; flex: none; display: grid; place-items: center;
+    background: var(--accent); color: var(--bg); font-family: var(--font); font-size: 34px; line-height: 1;
+    box-shadow: inset 0 0 0 2px var(--hi);
+    clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px),
+      calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+  }
+  .card.sel .letter { background: var(--accent2); }
+  .head-text { flex: 1; min-width: 0; }
+  .card-name {
+    margin: 0; font-family: var(--font); font-weight: normal; font-size: 32px; line-height: 1;
+    color: var(--text); text-shadow: 2px 2px 0 var(--accent2); letter-spacing: .01em;
+  }
+  .idea { margin: 6px 0 0; color: #9aa4c7; font-size: 13px; line-height: 1.35; }
+  .sel-tag {
+    display: none; flex: none; padding: 3px 6px; color: var(--accent2); white-space: nowrap;
+    font-family: var(--font); font-size: 14px; line-height: 1; letter-spacing: .08em;
+    box-shadow: inset 0 0 0 2px var(--accent2);
+  }
+  .card.sel .sel-tag { display: inline-block; }
+
+  .card-main { display: flex; align-items: flex-start; gap: 22px; }
+  .big-wrap { flex: none; width: 256px; line-height: 0; }
+  .big-wrap canvas { width: 256px; height: 256px; border-radius: 22.4%; box-shadow: 0 0 0 1px #ffffff24; }
+  .big-wrap { filter: drop-shadow(0 6px 14px #0008); }
+
+  .side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .meta { font-family: var(--font); font-size: 18px; line-height: 1.1; color: var(--dim); margin-bottom: 2px; }
+  .meta .sub { display: block; margin-top: 3px; font-size: 15px; color: #8a93b8; }
+  .group-label {
+    font-family: var(--font); font-size: 15px; line-height: 1; color: #8a93b8;
+    letter-spacing: .08em; text-transform: uppercase; margin-top: 2px;
+  }
+  .size-row { display: flex; align-items: flex-end; gap: 16px; }
+  .prev { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .prev figcaption { font-family: var(--font); font-size: 16px; line-height: 1; color: #9aa4c7; white-space: nowrap; }
+  .masked { border-radius: 22.4%; box-shadow: 0 0 0 1px #ffffff20; }
+  .sz60 { width: 60px; height: 60px; }
+  .sz40 { width: 40px; height: 40px; }
+
+  .export-btn {
+    width: 100%; height: 46px; margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 0 12px; border: 0; cursor: pointer; background: var(--accent); color: var(--bg);
+    font-family: var(--font); font-size: 22px; line-height: 1; white-space: nowrap;
+    clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px),
+      calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+    box-shadow: inset 0 0 0 2px var(--hi);
+  }
+  .export-btn:hover { background: var(--hi); }
+  .export-btn:active { transform: translateY(2px); }
+  .export-btn:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+
+  /* ---------- home screen mocks ---------- */
+  .homes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+  .home { margin: 0; min-width: 0; }
+  .home-wall {
+    border-radius: 18px; padding: 13px 10px 9px; display: flex; justify-content: center;
+    box-shadow: inset 0 0 0 1px #ffffff18;
+  }
+  .home-wall.light { background: linear-gradient(135deg, #f7ecff 0%, #d7e8ff 48%, #ffe4ef 100%); }
+  .home-wall.dark { background: linear-gradient(135deg, #1c2044 0%, #0b0d1c 55%, #2a1437 100%); }
+  .home-row { display: flex; gap: 16px; align-items: flex-end; }
+  .app-slot { width: 46px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .app-icon { width: 46px; height: 46px; border-radius: 22.4%; display: block; }
+  canvas.app-icon { box-shadow: 0 0 0 1px #ffffff20, 0 2px 6px #0006; }
+  .app-icon.placeholder { background: #9a9eab; }
+  .home-wall.dark .app-icon.placeholder { background: #73788b; }
+  .app-name { font-size: 10px; line-height: 11px; height: 11px; white-space: nowrap; }
+  .home-wall.light .app-name.ours { color: #1c1e30; }
+  .home-wall.dark .app-name.ours { color: #f2f4ff; }
+  .app-name.placeholder { width: 26px; height: 4px; border-radius: 2px; background: #00000030; margin: 4px 0 3px; }
+  .home-wall.dark .app-name.placeholder { background: #ffffff30; }
+  .home figcaption { margin-top: 6px; text-align: center; font-family: var(--font); font-size: 16px; line-height: 1; color: #8a93b8; }
+
+  /* ---------- palette variants (C and E) ---------- */
+  .variants { margin-top: 16px; padding-top: 12px; border-top: 2px dashed #232a4f; }
+  .variants-title {
+    margin: 0 0 10px; display: flex; align-items: center; gap: 10px;
+    font-family: var(--font); font-weight: normal; font-size: 18px; line-height: 1; color: var(--accent);
+    letter-spacing: .08em; text-transform: uppercase;
+  }
+  .variants-title::after { content: ""; flex: 1; border-top: 2px dashed var(--line); opacity: .6; }
+  .variant-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .variant {
+    flex: 1 1 240px; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 9px 10px;
+    background: #0a0e20; box-shadow: inset 0 0 0 2px #232a4f;
+  }
+  .variant canvas { width: 64px; height: 64px; flex: none; border-radius: 22.4%; }
+  .variant-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+  .variant-name { font-family: var(--font); font-size: 22px; line-height: 1; color: var(--text); }
+  .swatches { display: flex; gap: 3px; }
+  .swatches i { display: block; width: 11px; height: 11px; box-shadow: inset 0 0 0 1px #ffffff1a; }
+  .export-mini {
+    border: 0; cursor: pointer; padding: 5px 9px; background: var(--bg); color: var(--accent);
+    font-family: var(--font); font-size: 16px; line-height: 1;
+    box-shadow: inset 0 0 0 2px var(--accent);
+    clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px),
+      calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+  }
+  .export-mini:hover { background: var(--accent); color: var(--bg); }
+  .export-mini:active { transform: translateY(1px); }
+
+  /* ---------- notes ---------- */
+  .notes { max-width: 1380px; margin: 30px auto 0; color: #b9c1e0; font-size: 14px; }
+  .notes h2 { font-size: 18px; margin: 0 0 8px; color: #d8def5; }
+  .notes ul { margin: 0; padding-left: 20px; }
+  .notes li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<header class="page-head">
+  <h1>Lo-Bit · Prototype 17 · App icon proposals</h1>
+  <p>Eight <strong>original</strong> pixel-art app icon proposals for Lo-Bit. Each icon is drawn on a strict <strong>32×32 cell grid</strong> in the <strong>Holographic Night</strong> palette (max 12 colours, full-bleed square art — previews show the iOS rounded mask). Click a card (or an icon in the strip) to select it. <strong>C</strong> and <strong>E</strong> also show <strong>Hero Pop</strong> and <strong>Ember Dusk</strong> variants. Every <strong>Export 1024 PNG</strong> button downloads the full-square art as a 1024×1024 PNG rendered with nearest-neighbour scaling.</p>
+</header>
+
+<section class="compare-wrap" aria-label="Comparison strip">
+  <div class="compare-head">
+    <span class="compare-title">Comparison · 60 px</span>
+    <span class="compare-hint">All eight proposals at home-screen size · click to select</span>
+  </div>
+  <div class="compare" id="compare"></div>
+</section>
+
+<main class="cards" id="cards"></main>
+
+<section class="notes">
+  <h2>Notes</h2>
+  <ul>
+    <li>Grid: every proposal is a 32×32 cell map painted pixel by pixel; full-bleed square art, iOS applies the rounded mask.</li>
+    <li>Palettes: Holographic Night tokens for all eight; C and E additionally remap the same cell map to Hero Pop and Ember Dusk.</li>
+    <li>iOS 18 variants: <strong>Dark</strong> keeps the same art on a near-black background; <strong>Tinted</strong> is the greyscale luminance of the Holographic Night colours.</li>
+    <li>Home-screen mocks: the Lo-Bit icon sits next to three plain grey placeholder squares (no real app logos) on light and dark wallpapers.</li>
+    <li>Export: the 1024×1024 PNG is the full square (no rounded corners), suitable as an AppIcon source.</li>
+  </ul>
+</section>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------- palettes
+// Characters in the cell maps: 0 bg, 1 bg2/panel, 2 line, 3 accent, 4 accent dark,
+// 5 accent2, 6 accent2 dark, 7 hi, 8 grid, 9 ink.
+const PALETTES = {
+  holo: {
+    label: "Holographic Night",
+    colors: { "0": "#080b20", "1": "#1a2463", "2": "#3348b8", "3": "#3fd9ff", "4": "#2fa8cc",
+              "5": "#ff5ac0", "6": "#c9469b", "7": "#e6fbff", "8": "#121a4a", "9": "#04060f" }
+  },
+  hero: {
+    label: "Hero Pop",
+    colors: { "0": "#0b0a12", "1": "#262131", "2": "#4a6aa0", "3": "#fee602", "4": "#c7b500",
+              "5": "#e8394a", "6": "#b12a39", "7": "#f9f8f7", "8": "#1a1726", "9": "#06060a" }
+  },
+  ember: {
+    label: "Ember Dusk",
+    colors: { "0": "#1a1218", "1": "#35222e", "2": "#6e4a5a", "3": "#ffb347", "4": "#cc8a33",
+              "5": "#ff7a6b", "6": "#cc5f54", "7": "#fff1d6", "8": "#2e1e29", "9": "#0e090c" }
+  }
+};
+
+// ---------------------------------------------------------------- cell maps (32x32)
+const MAPS = {
+  A: [
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00022222222222222222222222222000",
+    "00222222222222222222222222222200",
+    "00229999999999999999999999992200",
+    "00229999999999999999999999992200",
+    "00229991111111111111111119992200",
+    "00229988888887777777778888992200",
+    "00229911311117555555751111992200",
+    "00229988888885888888588888992200",
+    "00229911111115111111511111992200",
+    "00229988888885888888588888992200",
+    "00229911111115111111511111992200",
+    "00229988888885888888588888992200",
+    "00229911117555111755511311992200",
+    "00229988886666888666688888992200",
+    "00229991111111111111111119992200",
+    "00229999999999999999999999992200",
+    "00229999999999999999999944992200",
+    "00222211122222222222222233222200",
+    "00022222222222222222222222222000",
+    "00011111111111111111111111111000",
+    "00000000000002222110000000000000",
+    "00000000000002222110000000000000",
+    "00000000000002222110000000000000",
+    "00000000002222222222220000000000",
+    "00000000222222222222222200000000",
+    "00000000111111111111111100000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+  ],
+  B: [
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000222000000000000000",
+    "00000000002277777772200000000000",
+    "00000000022222222222220000000000",
+    "00000002222222222222222200000000",
+    "00000022222200000002222220000000",
+    "00000222220000000000022222000000",
+    "00000222200000000000002222000000",
+    "00002222000000000000000222200000",
+    "00002220000000000000000022200000",
+    "00022220000000000000000022220000",
+    "00022222000000000000000022222000",
+    "00022222000000000000000022222000",
+    "00022222000000000000000022222000",
+    "00023333000000000000000033332000",
+    "00037733300000000000000377333000",
+    "00373114440000000000003731144400",
+    "00331111440000000000003311114400",
+    "00331111440000000000003317514400",
+    "00331111440000000000003315614400",
+    "00331111440000000000003311114400",
+    "00444114440000000000004441144400",
+    "00044444400000000000000444444000",
+    "00004424000242000000000044440000",
+    "00000002202335200000000000000000",
+    "00000000020222000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+  ],
+  C: [
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000007000000000000000000",
+    "00000000000000000000003434300300",
+    "00003070000000000000033733330000",
+    "00000737000000000000347333343000",
+    "00000070000022222000433333334000",
+    "00000000027211111222333311333000",
+    "00000000211112121111433333334300",
+    "00000072312999999921143333343000",
+    "00000027199911111991114343400000",
+    "00000271991999999919911200000000",
+    "00002119919999999991921120001000",
+    "00307129199957775999192120000000",
+    "00002199999575657599999120000000",
+    "00021191995566566559919112000700",
+    "00021291995565076559919212000000",
+    "00021191995650705659919112000000",
+    "00021291995565056559919212000000",
+    "00021191995566566559919112000000",
+    "00002199999555655599999120000000",
+    "00072129199955555999192120000000",
+    "00772119919999999991991120000000",
+    "00070211991999999919911200000000",
+    "00000021199911111999112000000000",
+    "00000022112999999921122000000000",
+    "00003000211112121111200000000000",
+    "00000000022211111222000000030000",
+    "00000000000722222000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+  ],
+  D: [
+    "00000000000000000000000000000000",
+    "00000000000080808080000000000000",
+    "00000000080808888808080000000000",
+    "00000055808888888888808055000000",
+    "00000055888888888888888855000000",
+    "00000077778888888888887777000000",
+    "00000877778888888888887777000000",
+    "00008888777777777777777788800000",
+    "00088888777777777777777788880000",
+    "00808877333222222222222277808000",
+    "08088877222222222222222277880800",
+    "00887723222222222222222222778000",
+    "08887732222222222222222222778800",
+    "00887722777777777777777722778000",
+    "08887722777777777777777722778800",
+    "80887722773333333333337722778080",
+    "08887722773773333337737722778800",
+    "80887722747777777777774722778080",
+    "08887722777777777777777722778800",
+    "00887722222222222222222222778000",
+    "08087722222222222222222222770800",
+    "00887725227722222222772252778000",
+    "00087725227722222222772252770000",
+    "00808877222277222277222277808000",
+    "00080877222277222277222277080000",
+    "00008088775522222222557780800000",
+    "00000808772222222222227708000000",
+    "00000080887777777777778080000000",
+    "00000008087777777777770800000000",
+    "00000000008080888080800000000000",
+    "00000000000808080808000000000000",
+    "00000000000000000000000000000000",
+  ],
+  E: [
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00007777000000007777777770000000",
+    "00007333500000007333333335000000",
+    "00007333500000007333333335000000",
+    "00007333500000007333555333000000",
+    "00007333500000007333500333500000",
+    "00007333500000007333500333500000",
+    "00007333500000007333500333500000",
+    "00007333500000003333333333500000",
+    "00007333500000003333333333500000",
+    "00007333500000003333333333500000",
+    "00007333500000007333555533300000",
+    "00007333500000007333500033350000",
+    "00007333500000007333500033350000",
+    "00007333500000007333500033350000",
+    "00003333333333007333333333350000",
+    "00003333333333507333333333350000",
+    "00003333333333507333333333350000",
+    "00003333333333507333333333350000",
+    "00000555555555500555555555550000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+  ],
+  F: [
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000033333333000000000000",
+    "00000000000222222222200000000000",
+    "00000000002222222222220000000000",
+    "00000000002220000002220000000000",
+    "00000000002220000002220000000000",
+    "00040022222222222222222222004000",
+    "00440233333333333333333333204400",
+    "04402221111111111111111112220440",
+    "04032211111111188811111111223040",
+    "40332215555551183815555551223304",
+    "40302257999955183857999955220304",
+    "40302259933995185859933995220304",
+    "43302559399395585859399395520334",
+    "43302599344399587899344399520334",
+    "43302559399395583859399395520334",
+    "40302259933995183859933995220304",
+    "40302255999955184855999955220304",
+    "40332215555551188815555551223304",
+    "04032211111111188811111111223040",
+    "04402221111111111111111112220440",
+    "00440211112222222222221111204400",
+    "00040011112222222222221111004000",
+    "00000011110000000000001111000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+  ],
+  G: [
+    "00000000000000000000000000000000",
+    "03333333000000000000000000000000",
+    "03333333222222222222222222220000",
+    "03321111111111111888835375512000",
+    "03318111811181118888353557111200",
+    "03311118111811188883535751181200",
+    "03311181118111888835375511811200",
+    "03311811181118888353557118111200",
+    "00218111811188883535751181111200",
+    "00211118111777777777711811181200",
+    "00211181113333333333338111811200",
+    "00211811173333003333334118111200",
+    "00218111873333000333334681111200",
+    "00211118873333000033334611181200",
+    "00211188873333000003334611811200",
+    "00211888873333000000334618111200",
+    "00218888373333000000034681111200",
+    "00288883573333000000334611181200",
+    "00288835373333000003334611811200",
+    "00288353573333000033334618111200",
+    "00283535773333000333334681111200",
+    "00235375513333333333336611181200",
+    "00253557118444444444466111811200",
+    "00235751181166666666661118111200",
+    "00275511811181118111811181111330",
+    "00257118111811181118111811181330",
+    "00251181118111811181118111811330",
+    "00211811181118111811181118111330",
+    "00021111111111111111111111112330",
+    "00002222222222222222222233333330",
+    "00000000000000000000000033333330",
+    "00000000000000000000000000000000",
+  ],
+  H: [
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00030000000003000000000000000000",
+    "00373000000000000000000000000000",
+    "00030055555550000005555556000000",
+    "00005555555555000055555555560000",
+    "00055777555555500555555555556000",
+    "00055775555555555555555555556000",
+    "00055557755555575555555555556000",
+    "00055555555555535555555555556000",
+    "00055555555555555555555555556000",
+    "00055555555555755555555555556000",
+    "00005555555555357555555555660000",
+    "00005555555557553555555555660000",
+    "00000555555535555555555556600000",
+    "03333333333355555555333333333330",
+    "03733333333555555557533333333330",
+    "00000005555555555755555660000000",
+    "00000000555555555355556600000000",
+    "00000000055555555575566000000000",
+    "00000000005555555535660000003000",
+    "00000000000555555556600000037300",
+    "00000000000055555566000000003000",
+    "00000000000005555660000000000000",
+    "00000000000000556600000000000000",
+    "00000000000000066000000000000000",
+    "00000000000000066000000000000000",
+    "00000000000000000000000000000700",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+    "00000000000000000000000000000000",
+  ],
+};
+
+// ---------------------------------------------------------------- proposals
+const ICONS = [
+  { id: "A", name: "CRT Monitor", idea: "A chunky CRT monitor showing a beamed pixel music note through scanlines.",
+    map: MAPS.A, variants: false },
+  { id: "B", name: "Pilot Headset", idea: "Pixel headphones with a small glowing light and a boom mic — no face.",
+    map: MAPS.B, variants: false },
+  { id: "C", name: "Orbiting Vinyl", idea: "A grooved vinyl with a pink label and a smaller disc orbiting it among pixel stars.",
+    map: MAPS.C, variants: true },
+  { id: "D", name: "Unit LB-01", idea: "The player-header mecha badge made iconic as a blue robot head with pink lights.",
+    map: MAPS.D, variants: false },
+  { id: "E", name: "LB Monogram", idea: "Bold blocky “LB” letters with a 1-cell drop shadow in accent2.",
+    map: MAPS.E, variants: true },
+  { id: "F", name: "Pixel Boombox", idea: "A boombox with twin pink-ringed speakers and pixel sound waves on both sides.",
+    map: MAPS.F, variants: false },
+  { id: "G", name: "Holo Play Panel", idea: "A rounded-square play button on a holographic panel with player-card brackets.",
+    map: MAPS.G, variants: false },
+  { id: "H", name: "Pulse Heart", idea: "A pixel heart crossed by a bright heartbeat waveform, with two pixel sparkles.",
+    map: MAPS.H, variants: false },
+];
+
+const VARIANT_KEYS = ["hero", "ember"];
+
+// ---------------------------------------------------------------- rendering
+function hexToRgb(hex) {
+  return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+}
+function greyOf(hex) {
+  const [r, g, b] = hexToRgb(hex);
+  const l = Math.max(0, Math.min(255, Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b)));
+  const h = l.toString(16).padStart(2, "0");
+  return "#" + h + h + h;
+}
+function paletteFor(paletteKey, mode) {
+  const base = PALETTES[paletteKey || "holo"].colors;
+  if (mode === "dark") {
+    // iOS 18 dark: same art on a near-black background.
+    return Object.assign({}, base, { "0": "#050507" });
+  }
+  if (mode === "tinted") {
+    // iOS 18 tinted: greyscale luminance of the Holographic Night colours.
+    const out = {};
+    for (const ch of Object.keys(base)) out[ch] = greyOf(base[ch]);
+    return out;
+  }
+  return base;
+}
+function drawIcon(canvas, icon, paletteKey, mode) {
+  const ctx = canvas.getContext("2d");
+  const colors = paletteFor(paletteKey, mode);
+  const w = canvas.width, h = canvas.height;
+  const cw = w / 32, ch = h / 32;
+  ctx.clearRect(0, 0, w, h);
+  icon.map.forEach((row, y) => {
+    for (let x = 0; x < 32; x++) {
+      const color = colors[row[x]];
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.floor(x * cw), Math.floor(y * ch), Math.ceil(cw), Math.ceil(ch));
+    }
+  });
+}
+
+function exportPNG(icon, paletteKey, mode) {
+  // 1024x1024 full-square art, crisp nearest-neighbour cells (32 px each).
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  const colors = paletteFor(paletteKey || "holo", mode || "normal");
+  const cell = 1024 / 32;
+  icon.map.forEach((row, y) => {
+    for (let x = 0; x < 32; x++) {
+      const color = colors[row[x]];
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(x * cell, y * cell, cell, cell);
+    }
+  });
+  const a = document.createElement("a");
+  const suffix = (paletteKey && paletteKey !== "holo") ? "-" + paletteKey : "";
+  a.download = "lobit-icon-" + icon.id.toLowerCase() + suffix + (mode && mode !== "normal" ? "-" + mode : "") + "-1024.png";
+  a.href = canvas.toDataURL("image/png");
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function countColours(map) {
+  const set = new Set();
+  map.forEach((row) => { for (const ch of row) if (ch !== ".") set.add(ch); });
+  return set.size;
+}
+
+function swatchesHTML(paletteKey) {
+  const tokens = ["0", "3", "5", "7", "2"];
+  const colors = PALETTES[paletteKey].colors;
+  return tokens.map((t) => `<i style="background:${colors[t]}" title="${colors[t]}"></i>`).join("");
+}
+
+function homeMockHTML(icon, kind) {
+  const placeholders = [1, 2, 3].map(() =>
+    `<div class="app-slot">
+       <div class="app-icon placeholder" aria-hidden="true"></div>
+       <span class="app-name placeholder" aria-hidden="true"></span>
+     </div>`).join("");
+  return `<figure class="home">
+    <div class="home-wall ${kind}">
+      <div class="home-row">
+        <div class="app-slot">
+          <canvas class="app-icon masked" width="32" height="32" data-icon="${icon.id}" data-palette="holo" aria-label="${icon.name} icon at home-screen size"></canvas>
+          <span class="app-name ours">Lo-Bit</span>
+        </div>
+        ${placeholders}
+      </div>
+    </div>
+    <figcaption>${kind === "light" ? "Light wallpaper" : "Dark wallpaper"}</figcaption>
+  </figure>`;
+}
+
+function variantsHTML(icon) {
+  if (!icon.variants) return "";
+  const items = VARIANT_KEYS.map((key) => {
+    const p = PALETTES[key];
+    return `<div class="variant">
+      <canvas class="masked" width="32" height="32" data-icon="${icon.id}" data-palette="${key}" aria-label="${icon.name} in ${p.label}"></canvas>
+      <div class="variant-info">
+        <span class="variant-name">${p.label}</span>
+        <span class="swatches" title="${p.label} palette">${swatchesHTML(key)}</span>
+        <button class="export-mini" type="button" data-export="${icon.id}" data-palette="${key}">Export PNG</button>
+      </div>
+    </div>`;
+  }).join("");
+  return `<div class="variants">
+    <h3 class="variants-title">Palette variants</h3>
+    <div class="variant-row">${items}</div>
+  </div>`;
+}
+
+function cardHTML(icon) {
+  const n = countColours(icon.map);
+  return `<article class="card" data-id="${icon.id}" tabindex="0" role="button" aria-pressed="false" aria-label="Select proposal ${icon.id}, ${icon.name}">
+    <header class="card-head">
+      <span class="letter" aria-hidden="true">${icon.id}</span>
+      <div class="head-text">
+        <h2 class="card-name">${icon.name}</h2>
+        <p class="idea">${icon.idea}</p>
+      </div>
+      <span class="sel-tag">Selected</span>
+    </header>
+    <div class="card-main">
+      <div class="big-wrap">
+        <canvas class="masked" width="32" height="32" data-icon="${icon.id}" data-palette="holo" aria-label="${icon.name} icon, 256 pixels"></canvas>
+      </div>
+      <div class="side">
+        <div class="meta">32×32 grid · ${n} colours<span class="sub">Holographic Night palette</span></div>
+        <div class="group-label">Sizes</div>
+        <div class="size-row">
+          <figure class="prev"><canvas class="masked sz60" width="32" height="32" data-icon="${icon.id}" data-palette="holo" aria-label="${icon.name} at 60 px"></canvas><figcaption>60 px</figcaption></figure>
+          <figure class="prev"><canvas class="masked sz40" width="32" height="32" data-icon="${icon.id}" data-palette="holo" aria-label="${icon.name} at 40 px"></canvas><figcaption>40 px</figcaption></figure>
+        </div>
+        <div class="group-label">iOS 18 variants</div>
+        <div class="size-row">
+          <figure class="prev"><canvas class="masked sz60" width="32" height="32" data-icon="${icon.id}" data-palette="holo" data-mode="dark" aria-label="${icon.name} iOS 18 dark variant"></canvas><figcaption>Dark</figcaption></figure>
+          <figure class="prev"><canvas class="masked sz60" width="32" height="32" data-icon="${icon.id}" data-palette="holo" data-mode="tinted" aria-label="${icon.name} iOS 18 tinted variant"></canvas><figcaption>Tinted</figcaption></figure>
+        </div>
+        <button class="export-btn" type="button" data-export="${icon.id}" data-palette="holo">Export 1024 PNG</button>
+      </div>
+    </div>
+    <div class="homes">
+      ${homeMockHTML(icon, "light")}
+      ${homeMockHTML(icon, "dark")}
+    </div>
+    ${variantsHTML(icon)}
+  </article>`;
+}
+
+// ---------------------------------------------------------------- build page
+const cardsEl = document.getElementById("cards");
+const compareEl = document.getElementById("compare");
+
+cardsEl.innerHTML = ICONS.map(cardHTML).join("");
+compareEl.innerHTML = ICONS.map((icon) => `<button class="cmp-item" type="button" data-id="${icon.id}" title="${icon.id} — ${icon.name}" aria-label="Select proposal ${icon.id}, ${icon.name}">
+  <canvas width="32" height="32" data-icon="${icon.id}" data-palette="holo"></canvas>
+  <span>${icon.id}</span>
+</button>`).join("");
+
+const iconById = Object.fromEntries(ICONS.map((icon) => [icon.id, icon]));
+
+// Paint every preview canvas from its data attributes.
+document.querySelectorAll("canvas[data-icon]").forEach((canvas) => {
+  const icon = iconById[canvas.dataset.icon];
+  drawIcon(canvas, icon, canvas.dataset.palette || "holo", canvas.dataset.mode || "normal");
+});
+
+// ---------------------------------------------------------------- selection
+let selectedId = null;
+function select(id, scroll) {
+  selectedId = id;
+  document.querySelectorAll(".card").forEach((card) => {
+    const on = card.dataset.id === id;
+    card.classList.toggle("sel", on);
+    card.setAttribute("aria-pressed", on ? "true" : "false");
+    if (on && scroll) card.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  document.querySelectorAll(".cmp-item").forEach((btn) => btn.classList.toggle("on", btn.dataset.id === id));
+}
+
+document.querySelectorAll(".card").forEach((card) => {
+  card.addEventListener("click", () => select(card.dataset.id, false));
+  card.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(card.dataset.id, false); }
+  });
+});
+
+compareEl.addEventListener("click", (e) => {
+  const btn = e.target.closest(".cmp-item");
+  if (btn) select(btn.dataset.id, true);
+});
+
+// ---------------------------------------------------------------- export
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-export]");
+  if (!btn) return;
+  e.stopPropagation();
+  const icon = iconById[btn.dataset.export];
+  exportPNG(icon, btn.dataset.palette || "holo", btn.dataset.mode || "normal");
+});
+</script>
+</body>
+</html>
