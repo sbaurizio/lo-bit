@@ -375,12 +375,13 @@ struct PilotPortrait: View {
         let motionAllowed = !store.reduceMotion && !systemReduceMotion
         let live = isActive && motionAllowed
         let sings = store.pilotSings
+        let blinks = store.pilotBlinks
         let sparkleColor = Color(pixelHex: "#e6fbff")
         let sparkleAccent = Color(pixelHex: "#ff5ac0")
 
         TimelineView(.periodic(from: .now, by: 0.25)) { timeline in
             let tick = Int(timeline.date.timeIntervalSinceReferenceDate / 0.25)
-            let blink = motionAllowed && (isActive ? tick % 14 == 0 : tick % 16 == 0)
+            let blink = motionAllowed && blinks && (isActive ? tick % 14 == 0 : tick % 16 == 0)
             let sing = live && sings && tick % 4 == 1
             let glow = live && tick % 2 == 1
 

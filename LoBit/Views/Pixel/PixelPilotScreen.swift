@@ -39,7 +39,11 @@ struct PixelPilotScreen: View {
                 pilotGrid(selectedId: store.pilotId)
 
                 PixelSectionHeader("Selected pilot")
-                selectedPreview(pilotOnLeft: $store.pilotOnLeft, pilotSings: $store.pilotSings)
+                selectedPreview(
+                    pilotOnLeft: $store.pilotOnLeft,
+                    pilotSings: $store.pilotSings,
+                    pilotBlinks: $store.pilotBlinks
+                )
 
                 Button {
                     errorMessage = nil
@@ -163,7 +167,11 @@ struct PixelPilotScreen: View {
     // MARK: - Selected pilot preview
 
     @ViewBuilder
-    private func selectedPreview(pilotOnLeft: Binding<Bool>, pilotSings: Binding<Bool>) -> some View {
+    private func selectedPreview(
+        pilotOnLeft: Binding<Bool>,
+        pilotSings: Binding<Bool>,
+        pilotBlinks: Binding<Bool>
+    ) -> some View {
         let store = ThemeStore.shared
         let palette = store.palette
         let accent = Color(pixelHex: palette.accent)
@@ -275,6 +283,27 @@ struct PixelPilotScreen: View {
                                     .pixelFont(.body)
                                     .foregroundStyle(text)
                                 Text("Mouth moves with the music")
+                                    .pixelFont(.caption)
+                                    .foregroundStyle(dim)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .toggleStyle(.pixel)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 52)
+                    .disabled(!store.showsPilot)
+                    .opacity(store.showsPilot ? 1 : 0.4)
+                    PixelDivider()
+                    Toggle(isOn: pilotSingsBinding(pilotBlinks, isEnabled: store.showsPilot)) {
+                        HStack(spacing: 10) {
+                            PixelIcon(.face, size: 32, color: accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Pilot blinks")
+                                    .pixelFont(.body)
+                                    .foregroundStyle(text)
+                                Text("Eyes close every few seconds")
                                     .pixelFont(.caption)
                                     .foregroundStyle(dim)
                                     .fixedSize(horizontal: false, vertical: true)

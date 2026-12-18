@@ -55,6 +55,12 @@ final class ThemeStore {
             UserDefaults.standard.set(pilotSings, forKey: Self.pilotSingsKey)
         }
     }
+    /// True when the pilot blinks (closed-eyes frame every few seconds).
+    var pilotBlinks: Bool {
+        didSet {
+            UserDefaults.standard.set(pilotBlinks, forKey: Self.pilotBlinksKey)
+        }
+    }
     /// Cover-first player layout: true gives the large slot to the cover and shows the pilot as a
     /// narrow instrument rail; false keeps the pilot panel as the large element.
     var playerCoverFirst: Bool {
@@ -100,6 +106,7 @@ final class ThemeStore {
     private static let pilotIdKey = "pixelTheme.pilotId"
     private static let pilotOnLeftKey = "pixelTheme.pilotOnLeft"
     private static let pilotSingsKey = "pixelTheme.pilotSings"
+    private static let pilotBlinksKey = "pixelTheme.pilotBlinks"
     private static let playerCoverFirstKey = "pixelTheme.playerCoverFirst"
 
     init() {
@@ -139,6 +146,7 @@ final class ThemeStore {
         }
         pilotOnLeft = (defaults.object(forKey: Self.pilotOnLeftKey) as? Bool) ?? true
         pilotSings = (defaults.object(forKey: Self.pilotSingsKey) as? Bool) ?? true
+        pilotBlinks = (defaults.object(forKey: Self.pilotBlinksKey) as? Bool) ?? true
         playerCoverFirst = defaults.bool(forKey: Self.playerCoverFirstKey)
     }
 
