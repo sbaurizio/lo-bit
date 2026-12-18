@@ -1,6 +1,6 @@
+// swift-tools-version:5.10
 // Vendored copy of AudioStreaming 1.4.5 (https://github.com/dimitris-c/AudioStreaming, MIT),
 // modified for Lo-Bit: Ogg Opus decoding.
-// swift-tools-version:5.10
 
 import PackageDescription
 
