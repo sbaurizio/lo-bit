@@ -28,27 +28,27 @@ Lo-Bit is an independent, non-commercial open-source project.
 
 ## Features
 
-Inherited from Cassette today:
+Lo-Bit:
+
+- A pixel-art interface on every iPhone screen: bitmap font (with a "readable font" option), pixel icons,
+  pixelated covers (theme colours, pixel with original colours, or original), scanlines
+- Animated pilots (Anna, Susie) next to the player — they blink, sing and glow with the music — and a
+  cover-first player layout
+- Built-in themes (Holographic Night, Hero Pop, Ember Dusk) and importable `.lobittheme` packs, which can
+  also bring their own pilot ([guide](theme-packs/README.md))
+- Downloads with a choice of format (original, MP3, Opus) and an option to convert only FLAC files;
+  offline mode with downloaded songs, lyrics and covers
+- Search and filters in playlists and songs, Play / Shuffle, tap the artist or album in the player
+- English, Italian, German, French, Spanish, Greek, Japanese, Chinese (Simplified and Traditional)
+
+Inherited from Cassette:
 
 - Background playback with lock screen and Control Center controls, AirPlay
-- Offline mode: download albums, playlists or single tracks
-- FLAC, MP3, AAC, WAV and Ogg/Vorbis playback through the AudioStreaming engine
-- Playlists, artists, albums, favorites (synced with the server), search, lyrics, queue management
-- Yearly listening recap (Lo-Bit Wrapped), ListenBrainz scrobbling and recommendations
-- Home-screen widget
+- FLAC, MP3, AAC, WAV, Ogg/Vorbis and Opus playback
+- Playlists, artists, albums, favorites (synced with the server), lyrics, queue management
+- ListenBrainz scrobbling and recommendations, home-screen widget
 - Custom HTTP headers for servers behind a reverse proxy; credentials stored only in the Keychain;
   no accounts, no tracking, no analytics
-
-## Roadmap
-
-1. **Design** — HTML/CSS prototypes of library, album, player, queue and settings screens.
-2. **Pixel skin** — a theme system (palette, images, bitmap fonts, user-importable theme packs) and
-   reusable pixel-art SwiftUI components, kept separate from the app logic. A "readable font"
-   option for accessibility.
-3. **New features** — create / edit / delete playlists; downloads with a choice of codec and bitrate;
-   smart shuffle (no same artist twice in a row, weighted by favorites and ratings, similar songs),
-   stations from a song or an artist, and an endless queue.
-4. **Extras** — pixel-art Live Activity / Dynamic Island, within what sideloaded apps allow.
 
 ---
 
