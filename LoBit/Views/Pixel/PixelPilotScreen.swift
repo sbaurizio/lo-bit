@@ -108,7 +108,6 @@ struct PixelPilotScreen: View {
     @ViewBuilder
     private func selectedPreview(pilotOnLeft: Binding<Bool>) -> some View {
         let store = ThemeStore.shared
-        let pilot = PilotCatalog.pilot(id: store.pilotId)
         let palette = store.palette
         let accent = Color(pixelHex: palette.accent)
         let dim = Color(pixelHex: palette.dim)
@@ -119,43 +118,13 @@ struct PixelPilotScreen: View {
             PixelPanel(padding: 10) {
                 if store.showsPilot {
                     HStack(alignment: .center, spacing: 12) {
-                        PixelPilotPortraitPanel(width: 105, isActive: false)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: pilot.displayName)
-                                .pixelFont(.body)
-                                .foregroundStyle(text)
-                            Text("Built-in · Lo-Bit")
-                                .pixelFont(.label)
-                                .foregroundStyle(accent)
-                            Text(pilotSummary(for: pilot.id))
-                                .pixelFont(.label)
-                                .foregroundStyle(dim)
-                                .lineSpacing(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.top, 4)
-                                .padding(.bottom, 6)
-                            NavigationLink {
-                                PixelPilotPreviewScreen()
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Text("Preview")
-                                        .pixelFont(.label)
-                                        .foregroundStyle(accent)
-                                    PixelIcon(.chevronRight, size: 16, color: accent)
-                                }
-                                .padding(.horizontal, 8)
-                                .frame(height: 32)
-                                .overlay {
-                                    Rectangle()
-                                        .strokeBorder(line, lineWidth: 2)
-                                        .allowsHitTesting(false)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
+                        if store.pilotOnLeft {
+                            pilotPreviewVisual
+                            pilotPreviewInfo
+                        } else {
+                            pilotPreviewInfo
+                            pilotPreviewVisual
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 } else {
                     HStack(alignment: .center, spacing: 12) {
@@ -186,29 +155,183 @@ struct PixelPilotScreen: View {
             }
             .pixelBrackets()
 
-            if store.showsPilot {
-                PixelPanel(padding: 0) {
-                    Toggle(isOn: pilotOnLeft) {
-                        HStack(spacing: 10) {
-                            PixelIcon(.face, size: 32, color: accent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Pilot on the left")
-                                    .pixelFont(.body)
-                                    .foregroundStyle(text)
-                                Text("Turn off to swap the pilot and cover in the player")
+            PixelPanel(padding: 0) {
+                VStack(spacing: 0) {
+                    playerLayoutRow(isEnabled: store.showsPilot)
+                    if store.showsPilot {
+                        PixelDivider()
+                        Toggle(isOn: pilotOnLeft) {
+                            HStack(spacing: 10) {
+                                PixelIcon(.chevronLeft, size: 32, color: accent)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Pilot on the left")
+                                        .pixelFont(.body)
+                                        .foregroundStyle(text)
+                                    Group {
+                                        if store.playerCoverFirst {
+                                            Text("Turn off to mirror the pilot rail and cover")
+                                        } else {
+                                            Text("Turn off to swap the pilot and cover in the player")
+                                        }
+                                    }
                                     .pixelFont(.caption)
                                     .foregroundStyle(dim)
                                     .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
                         }
+                        .toggleStyle(.pixel)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 52)
                     }
-                    .toggleStyle(.pixel)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .frame(minHeight: 52)
                 }
             }
         }
+    }
+
+    /// Visual of the selected pilot preview: the large pilot panel in Pilot first, the mini rail
+    /// pilot card (native 95x127 sprite) in Cover first.
+    @ViewBuilder
+    private var pilotPreviewVisual: some View {
+        if ThemeStore.shared.playerCoverFirst {
+            PixelMiniPilotCard(isPlaying: false)
+        } else {
+            PixelPilotPortraitPanel(width: 105, isActive: false)
+        }
+    }
+
+    /// Text column of the selected pilot preview, shown beside the layout visual.
+    private var pilotPreviewInfo: some View {
+        let store = ThemeStore.shared
+        let pilot = PilotCatalog.pilot(id: store.pilotId)
+        let palette = store.palette
+        let accent = Color(pixelHex: palette.accent)
+        let dim = Color(pixelHex: palette.dim)
+        let text = Color(pixelHex: palette.text)
+        let line = Color(pixelHex: palette.line)
+
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: pilot.displayName)
+                .pixelFont(.body)
+                .foregroundStyle(text)
+            Text("Built-in · Lo-Bit")
+                .pixelFont(.label)
+                .foregroundStyle(accent)
+            Text(pilotSummary(for: pilot.id))
+                .pixelFont(.label)
+                .foregroundStyle(dim)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+                .padding(.bottom, 6)
+            NavigationLink {
+                PixelPilotPreviewScreen()
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Preview")
+                        .pixelFont(.label)
+                        .foregroundStyle(accent)
+                    PixelIcon(.chevronRight, size: 16, color: accent)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 32)
+                .overlay {
+                    Rectangle()
+                        .strokeBorder(line, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// "Player layout" row of the Pilot screen (prototype 16 setting mock): Pilot first (pilot
+    /// panel large) or Cover first (big cover with the mini pilot rail). Disabled with no pilot.
+    private func playerLayoutRow(isEnabled: Bool) -> some View {
+        let store = ThemeStore.shared
+        let palette = store.palette
+        let accent = Color(pixelHex: palette.accent)
+        let dim = Color(pixelHex: palette.dim)
+        let text = Color(pixelHex: palette.text)
+        let isCoverFirst = store.playerCoverFirst
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 10) {
+                PixelIcon(.face, size: 32, color: accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Player layout")
+                        .pixelFont(.body)
+                        .foregroundStyle(text)
+                    Text("Which panel gets the large slot")
+                        .pixelFont(.caption)
+                        .foregroundStyle(dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 4) {
+                layoutSegmentButton(
+                    title: "Pilot first",
+                    isSelected: !isCoverFirst,
+                    palette: palette
+                ) {
+                    ThemeStore.shared.playerCoverFirst = false
+                }
+                layoutSegmentButton(
+                    title: "Cover first",
+                    isSelected: isCoverFirst,
+                    palette: palette
+                ) {
+                    ThemeStore.shared.playerCoverFirst = true
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.4)
+    }
+
+    /// One button of the pixel segmented control (prototype `.seg-pick-btn`): 32 pt high, 2 pt
+    /// clipped corners, accent fill when selected.
+    private func layoutSegmentButton(
+        title: LocalizedStringKey,
+        isSelected: Bool,
+        palette: PixelPalette,
+        action: @escaping () -> Void
+    ) -> some View {
+        let background = Color(pixelHex: isSelected ? palette.accent : palette.bg)
+        let border = Color(pixelHex: isSelected ? palette.hi : palette.line)
+        let foreground = Color(pixelHex: isSelected ? palette.bg : palette.dim)
+
+        return Button(action: action) {
+            Text(title)
+                .pixelFont(.label)
+                .foregroundStyle(foreground)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
+                .frame(height: 32)
+                .background {
+                    PixelClippedRectangle(cut: 2)
+                        .fill(background)
+                }
+                .overlay {
+                    PixelClippedRectangle(cut: 2)
+                        .stroke(border, lineWidth: 2)
+                        .padding(1)
+                        .allowsHitTesting(false)
+                }
+                .clipShape(PixelClippedRectangle(cut: 2))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
 

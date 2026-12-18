@@ -43,6 +43,13 @@ final class ThemeStore {
             UserDefaults.standard.set(pilotOnLeft, forKey: Self.pilotOnLeftKey)
         }
     }
+    /// Cover-first player layout: true gives the large slot to the cover and shows the pilot as a
+    /// narrow instrument rail; false keeps the pilot panel as the large element.
+    var playerCoverFirst: Bool {
+        didSet {
+            UserDefaults.standard.set(playerCoverFirst, forKey: Self.playerCoverFirstKey)
+        }
+    }
     private(set) var installed: [PixelTheme]
 
     var palette: PixelPalette { theme.palette }
@@ -70,6 +77,7 @@ final class ThemeStore {
     private static let originalCoversKey = "pixelTheme.originalCovers"
     private static let pilotIdKey = "pixelTheme.pilotId"
     private static let pilotOnLeftKey = "pixelTheme.pilotOnLeft"
+    private static let playerCoverFirstKey = "pixelTheme.playerCoverFirst"
 
     init() {
         let defaults = UserDefaults.standard
@@ -89,6 +97,7 @@ final class ThemeStore {
         originalCovers = defaults.bool(forKey: Self.originalCoversKey)
         pilotId = defaults.string(forKey: Self.pilotIdKey) ?? Self.defaultPilotId
         pilotOnLeft = (defaults.object(forKey: Self.pilotOnLeftKey) as? Bool) ?? true
+        playerCoverFirst = defaults.bool(forKey: Self.playerCoverFirstKey)
     }
 
     func select(_ id: String) {

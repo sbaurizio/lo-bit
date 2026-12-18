@@ -10,7 +10,8 @@ import SwiftUI
 
 /// Media row of the player: pilot panel on the left and cover, equalizer and telemetry column on
 /// the right. Without a pilot the cover stands alone, larger and centred; the swap setting mirrors
-/// the pilot and cover columns.
+/// the pilot and cover columns. In cover-first layout the cover takes the large square card and the
+/// pilot moves to a narrow instrument rail sized to the cover height.
 struct PixelMediaRow: View {
     let playerState: PlayerState
     let coverImage: CGImage?
@@ -35,6 +36,8 @@ struct PixelMediaRow: View {
                 PixelEqualizerPanel(isPlaying: isPlaying, width: largeCoverSide)
             }
             .frame(maxWidth: .infinity)
+        } else if store.playerCoverFirst {
+            coverFirstRow(store: store, isPlaying: isPlaying)
         } else {
             HStack(alignment: .top, spacing: 10) {
                 if store.pilotOnLeft {
@@ -48,11 +51,160 @@ struct PixelMediaRow: View {
         }
     }
 
+    /// Option C of prototype 16: square cover card in the large slot and a 104-pt instrument rail
+    /// (mini pilot card, equalizer, compact telemetry) sized to the cover height.
+    private func coverFirstRow(store: ThemeStore, isPlaying: Bool) -> some View {
+        let railWidth = PixelInstrumentRail.width
+        let gap: CGFloat = 10
+        let coverSide = max(availableWidth - railWidth - gap, 0)
+        let railHeight = max(coverSide, PixelInstrumentRail.minimumHeight)
+        let cover = coverCard(side: coverSide)
+        let rail = PixelInstrumentRail(isPlaying: isPlaying, height: railHeight)
+
+        return HStack(alignment: .top, spacing: gap) {
+            if store.pilotOnLeft {
+                rail
+                cover
+            } else {
+                cover
+                rail
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     private func coverArtwork(side: CGFloat) -> some View {
         PixelatedImage(cgImage: coverImage, respectsOriginalCovers: true)
             .frame(width: side, height: side)
             .overlay(HoloBand())
             .pixelBrackets()
+    }
+
+    /// Cover-first cover card: checkered pixel frame, clipped corners, brackets and holo band
+    /// (prototype `.cover-card.pbox.brackets`).
+    private func coverCard(side: CGFloat) -> some View {
+        PixelPanel(padding: 0) {
+            PixelatedImage(cgImage: coverImage, respectsOriginalCovers: true)
+                .frame(width: side, height: side)
+                .overlay(HoloBand())
+        }
+        .frame(width: side, height: side)
+        .pixelBrackets()
+    }
+}
+
+/// Mini pilot card of the cover-first instrument rail (prototype `.pilot.mini`): 104 pt wide,
+/// pilot name and activity dot header, and the sprite at its native 95×127 pt size (1 sprite pixel
+/// = 1 pt, no fractional resampling). Reused by the Pilot screen preview.
+struct PixelMiniPilotCard: View {
+    let isPlaying: Bool
+
+    var body: some View {
+        let store = ThemeStore.shared
+        let palette = store.palette
+        let accent = Color(pixelHex: palette.accent)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        PixelPanel(padding: 0) {
+            VStack(spacing: 2) {
+                HStack(spacing: 0) {
+                    Text(verbatim: store.pilotDisplayName)
+                        .pixelFont(.label)
+                        .foregroundStyle(accent)
+                        .textCase(.uppercase)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(verbatim: isPlaying ? "●" : "○")
+                        .pixelFont(.label)
+                        .foregroundStyle(accent2)
+                }
+                .padding(.horizontal, 1)
+
+                PilotPortrait(isActive: isPlaying)
+                    .frame(width: 95, height: 127)
+            }
+            .padding(.top, 2)
+            .padding(.horizontal, 4)
+            .padding(.bottom, 2)
+            .frame(maxWidth: .infinity)
+        }
+        .frame(width: 104)
+    }
+}
+
+/// Instrument rail of the cover-first layout (prototype `.media.c .rail`): 104 pt wide with
+/// 4-pt gaps, holding the mini pilot card, the equalizer strip and the compact telemetry panel.
+private struct PixelInstrumentRail: View {
+    static let width: CGFloat = 104
+    /// 153 (pilot card) + 4 + 28 (equalizer) + 4 + 55 (telemetry) = 244.
+    static let minimumHeight: CGFloat = 244
+
+    let isPlaying: Bool
+    let height: CGFloat
+
+    var body: some View {
+        VStack(spacing: 4) {
+            PixelMiniPilotCard(isPlaying: isPlaying)
+            PixelEqualizerPanel(isPlaying: isPlaying, width: Self.width)
+            PixelRailTelemetryPanel(isPlaying: isPlaying)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .frame(width: Self.width, height: max(height, Self.minimumHeight), alignment: .top)
+    }
+}
+
+/// Compact 3-line telemetry of the cover-first rail (prototype `.rail-tel`): PILOT name, SYNC
+/// value and LINK dot, filling the rest of the rail below the equalizer.
+private struct PixelRailTelemetryPanel: View {
+    let isPlaying: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+
+    var body: some View {
+        let store = ThemeStore.shared
+        let palette = store.palette
+        let dim = Color(pixelHex: palette.dim)
+        let text = Color(pixelHex: palette.text)
+        let accent2 = Color(pixelHex: palette.accent2)
+        let live = isPlaying && !store.reduceMotion && !systemReduceMotion
+
+        TimelineView(.periodic(from: .now, by: 0.25)) { timeline in
+            let tick = Int(timeline.date.timeIntervalSinceReferenceDate / 0.25)
+            let syncValue = live ? "\(94 + ((tick % 5) + 5) % 5)%" : "--"
+            let linkDot = isPlaying ? "●" : "○"
+
+            PixelPanel(padding: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 4) {
+                        Text(verbatim: "PILOT")
+                            .foregroundStyle(dim)
+                        Text(verbatim: store.pilotDisplayName)
+                            .foregroundStyle(text)
+                            .lineLimit(1)
+                    }
+                    HStack(spacing: 4) {
+                        Text(verbatim: "SYNC")
+                            .foregroundStyle(dim)
+                        Text(verbatim: syncValue)
+                            .foregroundStyle(accent2)
+                    }
+                    HStack(spacing: 4) {
+                        Text(verbatim: "LINK")
+                            .foregroundStyle(dim)
+                        Text(verbatim: linkDot)
+                            .foregroundStyle(accent2)
+                    }
+                }
+                .pixelFont(.caption)
+                .textCase(.uppercase)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 2)
+                .padding(.horizontal, 5)
+                .frame(minHeight: 55, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
