@@ -1,0 +1,109 @@
+name: Release
+
+# Publishing a GitHub Release (tag "vX.Y.Z") builds the unsigned .ipa with that version, attaches it
+# to the Release as Lo-Bit-X.Y.Z.ipa, and adds the version to altstore-source.json on main, which
+# AltStore / SideStore read to install and update Lo-Bit.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to (re)build, e.g. v0.1.0"
+        required: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  PROJECT: LoBit.xcodeproj
+  SCHEME: LoBit
+  APP_BUNDLE: LoBit
+  IPA_NAME: Lo-Bit
+
+jobs:
+  release:
+    name: Build and attach the .ipa
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Resolve tag and version
+        run: |
+          TAG="${{ github.event.release.tag_name || inputs.tag }}"
+          VERSION="${TAG#v}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Cache Swift packages
+        uses: actions/cache@v6
+        with:
+          path: .spm
+          key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: Archive (Release, iphoneos, no signing)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            -clonedSourcePackagesDirPath .spm \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --renderer github-actions
+
+      - name: Package the .ipa
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/app.xcarchive/Products/Applications/$APP_BUNDLE.app"
+          test -d "$APP_PATH"
+          cd "$RUNNER_TEMP"
+          rm -rf Payload ipa && mkdir -p Payload ipa
+          cp -R "$APP_PATH" Payload/
+          zip -qry "ipa/$IPA_NAME-$VERSION.ipa" Payload
+          ls -lh ipa
+
+      - name: Attach the .ipa to the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP/ipa/$IPA_NAME-$VERSION.ipa" --clobber -R "$GITHUB_REPOSITORY"
+
+      - name: Add the version to the AltStore / SideStore source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout -B main origin/main
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/notes.md"
+          URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$IPA_NAME-$VERSION.ipa"
+          python3 tools/release/update-source.py "$VERSION" "$RUNNER_TEMP/ipa/$IPA_NAME-$VERSION.ipa" "$URL" "$RUNNER_TEMP/notes.md"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898783+github-actions[bot]@users.noreply.github.com"
+          git add altstore-source.json
+          git diff --cached --quiet || git commit -m "chore(release): add $VERSION to the AltStore / SideStore source"
+          git push origin main
+
+      - name: Upload raw build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-xcodebuild-log-${{ github.run_number }}
+          path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -12,6 +12,8 @@ on:
       - "docs/**"
       - "**/*.md"
       - ".claude/**"
+      - "altstore-source.json"
+      - "tools/release/**"
   workflow_dispatch: {}
 
 # A newer push to main makes an in-flight build pointless.

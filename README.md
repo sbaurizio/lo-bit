@@ -9,8 +9,8 @@ Lo-Bit is based on [**Cassette**](https://github.com/CassetteLab/cassette) by Ma
 Swift / SwiftUI Subsonic client released under the MPL-2.0. Lo-Bit keeps Cassette's engine and adds its
 own identity on top.
 
-> **Status: early development.** The app currently builds and runs with Cassette's original interface,
-> renamed. The pixel-art interface and the new features listed in the roadmap are being designed.
+> **Status: 0.1 — first public build.** The whole iPhone interface is pixel art; the iPad still uses
+> Cassette's original layout. Expect rough edges and report them in the issues.
 
 ---
 
@@ -59,18 +59,26 @@ Inherited from Cassette today:
 
 ## Installing
 
-Lo-Bit is not on the App Store. Every push to `main` builds an **unsigned `.ipa`** on GitHub Actions,
-which you install by sideloading with your own Apple ID (for example with
-[Sideloadly](https://sideloadly.io)):
+Lo-Bit is not on the App Store. It is distributed as an **unsigned `.ipa`** that you install with your
+own Apple ID (sideloading).
 
-1. Open the [Actions tab](https://github.com/sbaurizio/lo-bit/actions/workflows/build-ipa.yml), pick the
-   latest green run of **Build unsigned IPA**, and download the `Lo-Bit-…` artifact (you need to be
-   signed in to GitHub). Unzip it to get the `.ipa`.
-2. Install the `.ipa` with Sideloadly using your Apple ID.
+**From your iPhone, with AltStore or SideStore (updates included).** Add this source in the app's
+Sources tab, then install Lo-Bit from it:
 
-With a free Apple ID the app must be reinstalled every 7 days, you can have at most 3 sideloaded apps,
-and the widget extension uses one extra App ID. CarPlay needs an entitlement that sideloaded builds do
-not get.
+```
+https://raw.githubusercontent.com/sbaurizio/lo-bit/main/altstore-source.json
+```
+
+**From a computer, with [Sideloadly](https://sideloadly.io).** Download `Lo-Bit-<version>.ipa` from the
+[latest release](https://github.com/sbaurizio/lo-bit/releases/latest) and install it with your Apple ID.
+
+Development builds of every push to `main` are on the
+[Actions tab](https://github.com/sbaurizio/lo-bit/actions/workflows/build-ipa.yml) (sign in to GitHub,
+open the latest green run of **Build unsigned IPA**, download the `Lo-Bit-…` artifact and unzip it).
+
+With a free Apple ID the app must be refreshed every 7 days, you can have at most 3 sideloaded apps
+(AltStore / SideStore count as one), and the widget extension uses one extra App ID. CarPlay needs an
+entitlement that sideloaded builds do not get.
 
 ## Building
 
