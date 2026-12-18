@@ -98,6 +98,9 @@ Dependencies: [SwiftSonic](https://github.com/MathieuDubart/swiftsonic) (MIT),
 
 ## Acknowledgments
 
+- Lo-Bit is developed by [sbaurizio](https://github.com/sbaurizio) with the help of AI coding assistants:
+  [Claude](https://www.anthropic.com/claude) by Anthropic, which planned, reviewed and wrote much of the code,
+  and DeepSeek models run through [OpenCode](https://opencode.ai). Every change is reviewed before it lands.
 - [Mathieu Dubart](https://github.com/MathieuDubart) and the [Cassette](https://github.com/CassetteLab/cassette)
   contributors, for the client this project is built on
 - The [Navidrome](https://www.navidrome.org) team and the [OpenSubsonic](https://opensubsonic.netlify.app)
