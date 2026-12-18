@@ -100,6 +100,11 @@ struct MainTabView: View {
                                 .ignoresSafeArea(edges: .bottom)
                         }
                         .ignoresSafeArea(.container, edges: .bottom)
+                        // Pixel dialogs and action sheets are drawn inside the page, below these
+                        // bars: fade the bars out (layout unchanged) so the dialog stays reachable.
+                        .opacity(PixelOverlayTracker.shared.isOverlayActive ? 0 : 1)
+                        .allowsHitTesting(!PixelOverlayTracker.shared.isOverlayActive)
+                        .animation(.easeOut(duration: 0.16), value: PixelOverlayTracker.shared.isOverlayActive)
                     }
                 }
                 .environment(\.pixelBarsScrollMargin, barsScrollMargin)

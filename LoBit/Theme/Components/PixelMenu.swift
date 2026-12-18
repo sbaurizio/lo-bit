@@ -873,6 +873,7 @@ private struct PixelMenuActionSheetModifier: ViewModifier {
                 }
             }
             .animation(animation, value: isPresented)
+            .tracksPixelOverlay(isPresented: isPresented)
         #else
         content
             .confirmationDialog(title, isPresented: $isPresented, titleVisibility: .visible) {

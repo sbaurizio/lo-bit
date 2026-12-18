@@ -72,6 +72,7 @@ private struct PixelConfirmationDialogModifier: ViewModifier {
                 }
             }
             .animation(animation, value: isPresented)
+            .tracksPixelOverlay(isPresented: isPresented)
         #else
         let confirmRole: ButtonRole? = isDestructive ? .destructive : nil
         switch style {
