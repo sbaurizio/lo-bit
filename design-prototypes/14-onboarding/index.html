@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<!--
+  Lo-Bit design prototype 14 — First-launch onboarding.
+  Static HTML/CSS + vanilla JS, opens directly from the file system.
+  Screens from LoBit/Views/Onboarding: Welcome, Add Server sheet (empty, filled/focused,
+  keyboard open, testing connection, ConnectionErrorView errors, invalid URL, custom headers),
+  optional steps (cache, ListenBrainz, external providers + provider edit sheets), Complete.
+  Anna's 95x127 sprite, palette and drawing functions are copied verbatim from prototype 02;
+  pixel panels, fields, buttons, toggles, dialogs, context menu and provider sheets follow
+  prototypes 03, 06, 11 and 12. All art is original and drawn from code.
+  License: MPL-2.0 (see LICENSE in the repository root).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lo-Bit · Prototype 14 · First-launch onboarding</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #05060d; color: #d8def5; }
+  body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; padding: 24px 24px 64px; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+  .page-head { max-width: 1300px; margin: 0 auto 20px; }
+  .page-head h1 { font-size: 22px; margin: 0 0 4px; }
+  .page-head p { margin: 4px 0; color: #8a93b8; max-width: 960px; }
+  .page-head code { color: #9be8ff; font-size: 13px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .toolbar label, .toolbar button {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #2a3157;
+    border-radius: 8px; background: #0d1124; color: #d8def5; font: inherit; cursor: pointer;
+  }
+  .layout { display: flex; flex-wrap: wrap; gap: 54px 48px; justify-content: center; max-width: 1300px; margin: 0 auto; align-items: flex-start; }
+  .slot { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 390px; flex: none; }
+  .caption { min-height: 75px; max-width: 390px; text-align: center; color: #8a93b8; font-size: 13px; line-height: 1.4; }
+  .caption b { color: #d8def5; font-weight: 600; }
+  .caption code { color: #9be8ff; font-size: 12px; }
+
+  /* ---------- device + style C tokens (from prototypes 06 / 11 / 12) ---------- */
+  .phone {
+    position: relative; width: 390px; height: 844px; overflow: hidden; border-radius: 46px; flex: none;
+    box-shadow: 0 0 0 10px #15161c, 0 0 0 11px #2b2d36, 0 30px 60px #0008;
+    --px: 2px;
+    --bg: #080b20; --bg2: #1a2463; --panel: #1a2463; --line: #3348b8; --hi: #e6fbff;
+    --accent: #3fd9ff; --accent2: #ff5ac0; --text: #e6fbff; --dim: #3fd9ff; --grid: #121a4a;
+    --font: "VT323", monospace;
+    --title-size: 36px; --body-size: 24px; --label-size: 20px;
+    background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    -webkit-font-smoothing: none;
+  }
+  body.readable .phone { --font: system-ui, "Segoe UI", sans-serif; --title-size: 22px; --body-size: 16px; --label-size: 13px; }
+
+  .bg-grid {
+    position: absolute; inset: 0; pointer-events: none; opacity: .55;
+    background-image: linear-gradient(to right, var(--grid) var(--px), transparent var(--px)),
+      linear-gradient(to bottom, var(--grid) var(--px), transparent var(--px));
+    background-size: 32px 32px;
+  }
+  .screen {
+    position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: none; padding: 0 16px 48px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent calc(100% - 16px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent calc(100% - 16px));
+  }
+  .screen > * { flex: none; }
+  .screen::-webkit-scrollbar { display: none; }
+  .phone > .screen { z-index: 1; }
+  .statusbar { height: 48px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 14px 6px; font-size: var(--label-size); }
+  .status-icons { display: flex; gap: 8px; align-items: center; }
+  .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; }
+  .icon { display: block; shape-rendering: crispEdges; }
+
+  .pbox {
+    position: relative; background-color: var(--bg);
+    background-image: conic-gradient(var(--panel) 25%, transparent 0 50%, var(--panel) 0 75%, transparent 0);
+    background-size: 4px 4px;
+    box-shadow: inset 0 0 0 var(--px) var(--line);
+    clip-path: polygon(var(--px) 0, calc(100% - var(--px)) 0, 100% var(--px), 100% calc(100% - var(--px)),
+      calc(100% - var(--px)) 100%, var(--px) 100%, 0 calc(100% - var(--px)), 0 var(--px));
+  }
+  .brackets::before, .brackets::after { content: ""; position: absolute; width: 14px; height: 14px; pointer-events: none; z-index: 3; border: var(--px) solid var(--accent); }
+  .brackets::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
+  .brackets::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+
+  .home-ind { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--text); opacity: .7; z-index: 11; }
+  .scanlines { position: absolute; inset: 0; pointer-events: none; z-index: 10; background: repeating-linear-gradient(to bottom, transparent 0 2px, #00000038 2px 4px); }
+  .scanlines::after { content: ""; position: absolute; left: 0; right: 0; height: 40px; top: -40px; background: #3fd9ff10; animation: sweep 6s steps(40) infinite; }
+  @keyframes sweep { to { top: 844px; } }
+  body.still .scanlines::after { animation: none; display: none; }
+
+  /* ---------- shared bits from prototypes 06 / 11 ---------- */
+  .big { font-size: var(--title-size); text-shadow: 2px 2px 0 var(--accent2); font-weight: normal; margin: 6px 0 10px; line-height: 1.05; }
+  .sec {
+    display: flex; align-items: center; gap: 10px; margin: 18px 0 8px;
+    font-size: var(--label-size); font-weight: normal; color: var(--accent);
+    letter-spacing: .08em; text-transform: uppercase; line-height: 1.1;
+  }
+  .sec::after { content: ""; flex: 1; border-top: 2px dashed var(--line); }
+  [hidden] { display: none !important; }
+  .phone { transition: none; }
+  .phone > .home-ind { z-index: 11; }
+
+  .nav-row { height: 44px; display: flex; align-items: center; justify-content: space-between; }
+  .back-btn { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 6px 0 0; background: none; border: 0; cursor: pointer; color: var(--accent); font-family: var(--font); font-size: var(--body-size); }
+
+  .group { padding: 2px 0; }
+  .group > * + * { border-top: 2px solid var(--grid); }
+  .row {
+    width: 100%; min-height: 52px; display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: center;
+    padding: 6px 12px; background: none; border: 0; color: var(--text); font-family: var(--font); font-size: var(--body-size);
+    line-height: 1.1; text-align: left;
+  }
+  .row + .row { border-top: 2px solid var(--grid); }
+  button.row { cursor: pointer; }
+  button.row:hover, button.row:focus-visible { background: #3fd9ff12; outline: none; }
+  .row .ic { line-height: 0; color: var(--accent); }
+  .row .val { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: var(--label-size); white-space: nowrap; }
+  .row .val .chev, .row .chev { line-height: 0; color: var(--line); }
+  .row .sub { display: block; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.3; margin-top: 2px; }
+  .row.solo, .row.kv, .row.prov { grid-template-columns: 1fr auto; }
+  .row.act { color: var(--accent); }
+  .row.act .ic { color: var(--accent); }
+  .row.danger, .row.danger .ic { color: var(--accent2); }
+  .row.muted { color: var(--dim); font-size: var(--label-size); }
+  .foot { margin: 6px 4px 0; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.3; }
+
+  .switch {
+    position: relative; width: 44px; height: 24px; flex: none; border: 0; padding: 0; cursor: pointer;
+    background: var(--bg); box-shadow: inset 0 0 0 2px var(--line);
+  }
+  .switch::after { content: ""; position: absolute; top: 6px; left: 6px; width: 12px; height: 12px; background: var(--line); }
+  .switch[aria-checked="true"] { background: var(--accent); box-shadow: inset 0 0 0 2px var(--hi); }
+  .switch[aria-checked="true"]::after { left: 26px; background: var(--bg); }
+  .switch:focus-visible, .primary-btn:focus-visible, .back-btn:focus-visible, .danger-btn:focus-visible, .outline-btn:focus-visible,
+  .field-btn:focus-visible, .code-chip:focus-visible, .dialog-btn:focus-visible, .action-btn:focus-visible, .nav-text-btn:focus-visible,
+  .skip-btn:focus-visible, .pill:focus-visible, .count-btn:focus-visible, .add-provider:focus-visible, .prov-row:focus-visible {
+    outline: 2px solid var(--accent2); outline-offset: 2px;
+  }
+
+  .primary-btn {
+    width: 100%; height: 52px; margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 10px;
+    border: 0; cursor: pointer; font-family: var(--font); font-size: var(--body-size); background: var(--accent); color: var(--bg);
+    box-shadow: inset 0 0 0 3px var(--hi);
+    clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+  }
+  .primary-btn:active { transform: translateY(2px); }
+  .primary-btn[disabled], .primary-btn.disabled, .danger-btn[disabled], .danger-btn.disabled { opacity: .35; cursor: default; }
+  .danger-btn {
+    width: 100%; height: 52px; display: flex; align-items: center; justify-content: center; gap: 10px;
+    border: 0; padding: 0 12px; cursor: pointer; font-family: var(--font); font-size: var(--body-size); line-height: 1;
+    background: var(--bg); color: var(--accent2); box-shadow: inset 0 0 0 2px var(--accent2);
+    clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+  }
+  .danger-btn:active { transform: translateY(2px); }
+  .panel-pad { padding: 10px 12px; margin-top: 16px; }
+  .panel-pad .danger-btn { height: 46px; }
+
+  /* pixel text fields (prototype 11) */
+  .field-block { padding: 8px 12px 10px; }
+  .field-label { display: block; margin: 0 0 4px; color: var(--dim); font-size: calc(var(--label-size) * .8); line-height: 1.1; letter-spacing: .04em; text-transform: uppercase; }
+  .field {
+    min-height: 46px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 8px;
+    background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--body-size); line-height: 1;
+    box-shadow: inset 0 0 0 2px var(--line);
+    clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px);
+  }
+  .field input {
+    flex: 1; min-width: 0; height: 42px; padding: 0; background: transparent; border: 0; outline: none;
+    color: var(--text); font: inherit; caret-color: var(--accent2);
+  }
+  .field input::placeholder { color: var(--dim); opacity: .65; }
+  .field:focus-within, .field.focus { box-shadow: inset 0 0 0 2px var(--accent); }
+  .field.bad, .field.bad:focus-within { box-shadow: inset 0 0 0 2px var(--accent2); }
+  .field-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .field-text.placeholder { color: var(--dim); opacity: .65; }
+  .caret { display: inline-block; width: 8px; height: 20px; flex: none; background: var(--accent2); animation: caret-blink 1s steps(1) infinite; }
+  @keyframes caret-blink { 50% { opacity: 0; } }
+  body.still .caret { animation: none; }
+  .secure-value { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; height: 42px; }
+  .secure-value i { display: block; width: 7px; height: 7px; background: var(--text); }
+  .secure-value.revealed { display: block; line-height: 42px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .field-btn {
+    width: 34px; height: 34px; flex: none; display: grid; place-items: center; padding: 0; border: 0;
+    background: none; color: var(--dim); line-height: 0; cursor: pointer;
+  }
+  .field-btn:hover, .field-btn:focus-visible { color: var(--accent); outline: none; }
+  .field-btn.danger, .field-btn.danger:hover { color: var(--accent2); }
+  .field-btn:disabled, .field-btn.disabled { opacity: .35; cursor: default; }
+  .form-actions { padding: 8px 12px 12px; }
+  .form-actions .primary-btn { margin-top: 0; }
+  .form-error { padding: 0 12px 12px; }
+  .form-error .err { margin-top: 0; }
+  .err { display: flex; align-items: flex-start; gap: 6px; margin: 6px 2px 0; color: var(--accent2); font-size: calc(var(--label-size) * .85); line-height: 1.3; }
+  .err svg { flex: none; margin-top: 1px; }
+  .foot.error { color: var(--accent2); }
+  .hint { margin: 6px 2px 0; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.3; word-break: break-word; }
+
+  /* error panel + copyable technical code */
+  .pbox.danger-line { box-shadow: inset 0 0 0 var(--px) var(--accent2); }
+  .conn-error { padding: 12px; }
+  .conn-ic { display: block; margin-bottom: 6px; color: var(--accent2); line-height: 0; }
+  .conn-title { margin: 0 0 2px; font-weight: normal; font-size: var(--body-size); line-height: 1.05; color: var(--accent2); }
+  .conn-desc { margin: 0 0 10px; color: var(--dim); font-size: calc(var(--label-size) * .88); line-height: 1.35; }
+  .code-chip {
+    display: inline-flex; align-items: center; gap: 8px; padding: 5px 8px; border: 0; cursor: pointer;
+    background: var(--bg); color: var(--text); font-family: var(--font); font-size: calc(var(--label-size) * .85); line-height: 1;
+    box-shadow: inset 0 0 0 2px var(--line);
+    clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px);
+  }
+  .code-ic { display: grid; place-items: center; line-height: 0; color: var(--dim); }
+  .headers-body > * + * { border-top: 2px solid var(--grid); }
+  .header-item { padding: 8px 12px 12px; }
+  .header-item .field-block { padding: 0; }
+  .header-item .field-block + .field-block { margin-top: 8px; border-top: 0; }
+  .header-item .err { margin-top: 4px; }
+  .spinner { display: inline-block; width: 18px; height: 18px; flex: none; background: conic-gradient(currentColor 0 25%, transparent 25% 50%, currentColor 50% 75%, transparent 75% 100%); animation: spin 1s steps(4) infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  body.still .spinner { animation: none; }
+
+  /* pixel confirmation dialogs + context menu (prototype 11) */
+  .dialog-layer { position: absolute; inset: 0; z-index: 12; display: flex; background: #05060dd9; }
+  .dialog-layer.alert { align-items: center; justify-content: center; padding: 24px; }
+  .dialog-layer.action { align-items: flex-end; padding: 8px; }
+  .dialog-box { width: 100%; }
+  .alert-box { max-width: 322px; }
+  .dialog-head { padding: 16px 16px 12px; text-align: center; }
+  .dialog-icon { display: flex; justify-content: center; margin-bottom: 8px; color: var(--accent2); line-height: 0; }
+  .dialog-title { margin: 0; font-family: var(--font); font-weight: normal; font-size: calc(var(--title-size) * .68); line-height: 1.08; color: var(--text); }
+  .dialog-msg { margin: 8px 0 0; color: var(--dim); font-size: calc(var(--label-size) * .85); line-height: 1.3; }
+  .dialog-actions { display: flex; border-top: 2px solid var(--grid); }
+  .dialog-btn { flex: 1; height: 46px; padding: 0 10px; border: 0; background: none; cursor: pointer; color: var(--accent); font-family: var(--font); font-size: var(--body-size); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dialog-btn + .dialog-btn { border-left: 2px solid var(--grid); }
+  .dialog-btn.danger { color: var(--accent2); }
+  .dialog-btn:hover, .action-btn:hover { background: #3fd9ff12; }
+  .dialog-btn.danger:hover, .action-btn.danger:hover { background: #ff5ac012; }
+  .action-box { padding-bottom: 0; }
+  .action-head { padding: 14px 14px 12px; text-align: center; }
+  .action-btn { width: 100%; height: 48px; display: block; padding: 0 12px; border: 0; border-top: 2px solid var(--grid); background: none; cursor: pointer; color: var(--accent); font-family: var(--font); font-size: var(--body-size); line-height: 1; }
+  .action-btn.danger { color: var(--accent2); }
+
+  /* provider sheets (prototype 11) */
+  .sheet-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+  .sheet-nav .nav-title { text-align: center; font-size: var(--body-size); line-height: 1; white-space: nowrap; }
+  .nav-text-btn { justify-self: start; height: 40px; padding: 0 4px; border: 0; background: none; cursor: pointer; color: var(--accent); font-family: var(--font); font-size: var(--body-size); line-height: 1; }
+  .nav-text-btn:last-child { justify-self: end; }
+  .nav-text-btn[disabled], .nav-text-btn.disabled { opacity: .35; cursor: default; }
+  .ctx-dim { position: absolute; inset: 0; z-index: 7; background: #05060ddd; }
+  .ctx-lift { position: absolute; left: 12px; right: 12px; top: 374px; z-index: 8; filter: drop-shadow(5px 5px 0 #02030b); }
+  .ctx-lift .row { min-height: 54px; }
+  .ctx-menu { position: absolute; top: 436px; right: 16px; z-index: 9; min-width: 196px; padding: 2px 0; }
+  .menu-item { width: 100%; height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: none; border: 0; color: var(--text); font-family: var(--font); font-size: var(--body-size); line-height: 1; text-align: left; white-space: nowrap; cursor: pointer; }
+  .menu-item + .menu-item { border-top: 2px solid var(--grid); }
+  .menu-item:hover, .menu-item:focus-visible { background: var(--bg2); outline: none; }
+  .menu-item.danger { color: var(--accent2); }
+  .ctx-row { background: #3fd9ff12; }
+
+  /* ---------- prototype 14 additions: onboarding flow ---------- */
+  .phone.plain > .screen {
+    padding-bottom: 28px;
+    -webkit-mask-image: none; mask-image: none;
+  }
+  .phone.has-bar > .screen {
+    padding-bottom: 150px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 140px), transparent calc(100% - 104px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 140px), transparent calc(100% - 104px));
+  }
+  .bottom-bar { position: absolute; left: 16px; right: 16px; bottom: 28px; z-index: 5; display: flex; flex-direction: column; gap: 8px; }
+  .bottom-bar .primary-btn { margin-top: 0; }
+  .skip-btn {
+    display: block; margin: 0 auto; padding: 4px 14px; border: 0; background: none; cursor: pointer;
+    color: var(--dim); font-family: var(--font); font-size: calc(var(--body-size) * .82); line-height: 1;
+  }
+  .skip-btn:hover { color: var(--accent); }
+
+  /* pixel step indicator: "STEP 2/5" + 5-segment bar */
+  .steps { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; min-height: 22px; }
+  .steps-label { color: var(--text); font-size: calc(var(--label-size) * .8); letter-spacing: .08em; line-height: 1; white-space: nowrap; }
+  .steps-opt { color: var(--accent2); font-size: calc(var(--label-size) * .68); letter-spacing: .08em; line-height: 1; padding: 2px 5px; box-shadow: inset 0 0 0 2px var(--accent2); white-space: nowrap; }
+  .seg-bar { flex: 1; display: flex; gap: 4px; height: 8px; }
+  .seg-bar i { flex: 1; background: var(--bg2); }
+  .seg-bar i.on { background: var(--accent); }
+  .seg-bar i.head { background: var(--accent2); }
+
+  .sheet-handle { width: 42px; height: 5px; margin: 0 auto 4px; background: var(--line); }
+  .cta-row { margin-top: 16px; }
+  .cta-row .primary-btn { margin-top: 0; }
+
+  /* welcome */
+  .phone.welcome .screen > .welcome-body { flex: 1 1 auto; }
+  .welcome-body { display: flex; flex-direction: column; align-items: center; text-align: center; min-height: 0; padding-top: 2px; }
+  .wordmark {
+    margin: 4px 0 0; font-weight: normal; font-size: 98px; line-height: .9; letter-spacing: .03em;
+    color: var(--text); text-shadow: 4px 4px 0 var(--accent2), 8px 8px 0 var(--line);
+  }
+  .hero-anna { position: relative; width: 190px; height: 254px; margin-top: 12px; display: flex; align-items: flex-end; justify-content: center; }
+  .hero-anna::before {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 280px; height: 280px; margin: -140px 0 0 -140px;
+    border-radius: 50%; background: radial-gradient(circle, #3fd9ff26 0%, #3fd9ff0d 42%, transparent 68%);
+  }
+  .hero-anna canvas { position: relative; display: block; width: 190px; height: 254px; }
+  .tagline { margin: 12px 0 0; font-size: 26px; line-height: 1.05; color: var(--text); text-shadow: 2px 2px 0 var(--accent2); white-space: nowrap; }
+  .welcome-sub { margin: 8px 0 0; color: var(--dim); font-size: calc(var(--label-size) * .86); line-height: 1.3; }
+  .welcome-cta { width: 100%; margin-top: auto; padding-top: 14px; }
+  .welcome-cta .primary-btn { margin-top: 0; }
+
+  /* optional steps header */
+  .step-hero { padding: 2px 8px 14px; }
+  .step-title { margin: 6px 0 0; font-weight: normal; font-size: calc(var(--title-size) * .78); line-height: 1.05; color: var(--text); text-shadow: 2px 2px 0 var(--accent2); text-align: center; }
+  .step-desc { margin: 6px 0 0; color: var(--dim); font-size: calc(var(--label-size) * .86); line-height: 1.3; text-align: center; }
+  .center-err { margin: 10px 4px 0; text-align: center; color: var(--accent2); font-size: calc(var(--label-size) * .8); line-height: 1.3; }
+
+  /* cache step */
+  .wave { height: 90px; display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 2px; }
+  .wave i {
+    display: block; width: 9px; height: var(--h); opacity: var(--o); background: var(--accent); transform-origin: center;
+    animation-name: wave; animation-duration: var(--d); animation-timing-function: ease-in-out;
+    animation-delay: var(--delay); animation-iteration-count: infinite; animation-direction: alternate;
+  }
+  @keyframes wave { from { transform: scaleY(.28); } to { transform: scaleY(1); } }
+  body.still .wave i { animation: none; }
+  .cache-card { padding: 12px 12px 14px; text-align: center; }
+  .cache-label { color: var(--dim); font-size: calc(var(--label-size) * .82); letter-spacing: .06em; text-transform: uppercase; line-height: 1.1; }
+  .cache-count-row { display: flex; align-items: center; justify-content: center; gap: 26px; margin: 4px 0 2px; }
+  .count-btn { width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; line-height: 0; }
+  .count-btn:disabled { color: var(--line); cursor: default; }
+  .cache-num { min-width: 90px; text-align: center; font-size: 84px; line-height: .92; color: var(--text); }
+  .cache-hint { color: var(--dim); font-size: calc(var(--label-size) * .72); line-height: 1.2; }
+  .format-block { margin-top: 2px; }
+  .format-label { margin: 0 2px 6px; color: var(--dim); font-size: calc(var(--label-size) * .82); letter-spacing: .04em; text-transform: uppercase; line-height: 1.1; }
+  .pills { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 4px; }
+  .pills::-webkit-scrollbar { display: none; }
+  .pill {
+    flex: none; padding: 8px 14px; border: 0; cursor: pointer; background: var(--bg); color: var(--dim);
+    font-family: var(--font); font-size: calc(var(--body-size) * .88); line-height: 1; box-shadow: inset 0 0 0 2px var(--line);
+    clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+  }
+  .pill.on { background: var(--accent); color: var(--bg); box-shadow: none; }
+  .toggle-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-top: 2px; }
+  .toggle-card .t { flex: 1; min-width: 0; }
+  .toggle-card .t b { display: block; font-weight: normal; font-size: calc(var(--body-size) * .88); line-height: 1.1; color: var(--text); }
+  .toggle-card .t span { display: block; margin-top: 2px; color: var(--dim); font-size: calc(var(--label-size) * .78); line-height: 1.2; }
+
+  /* ListenBrainz step */
+  .lb-hero { display: block; width: 220px; height: 100px; margin: 0 auto 2px; }
+  .connected-card { display: flex; align-items: center; gap: 10px; padding: 12px; }
+  .connected-card .who { flex: 1; min-width: 0; }
+  .connected-card .who span { display: block; color: var(--dim); font-size: calc(var(--label-size) * .78); line-height: 1.2; }
+  .connected-card .who b { display: block; font-weight: normal; font-size: calc(var(--body-size) * .88); line-height: 1.15; color: var(--text); margin-top: 2px; }
+  .status-badge { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: var(--label-size); line-height: 1; white-space: nowrap; }
+  .status-badge .status-dot { margin: 0; background: currentColor; vertical-align: 0; }
+  .status-dot { display: inline-block; width: 8px; height: 8px; background: var(--accent); }
+  .field-block .err { margin-top: 6px; }
+
+  /* external providers step */
+  .prov-hero { position: relative; height: 110px; display: flex; align-items: center; justify-content: center; margin: 2px 0 0; }
+  .prov-hero::before { content: ""; position: absolute; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, #3fd9ff14 0%, transparent 68%); }
+  .bob-wrap {
+    position: relative; width: 96px; height: 96px; display: grid; place-items: center; color: var(--accent);
+    background: #3fd9ff1c; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+    animation: bob 1.1s ease-in-out infinite alternate;
+  }
+  @keyframes bob { from { transform: translateY(5px) scale(.94); } to { transform: translateY(-5px) scale(1.08); } }
+  body.still .bob-wrap { animation: none; }
+  .empty-card { padding: 22px 14px; text-align: center; }
+  .empty-card b { display: block; font-weight: normal; font-size: calc(var(--body-size) * .88); line-height: 1.1; color: var(--dim); }
+  .empty-card span { display: block; margin-top: 6px; color: var(--dim); opacity: .82; font-size: calc(var(--label-size) * .78); line-height: 1.3; }
+  .prov-list { display: flex; flex-direction: column; gap: 10px; }
+  .prov-list .row.kv.prov { min-height: 54px; }
+  .pbox.accent-line { box-shadow: inset 0 0 0 var(--px) var(--accent); }
+  .add-provider {
+    width: 100%; min-height: 54px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 0; cursor: pointer;
+    background: none; color: var(--accent); font-family: var(--font); font-size: var(--body-size); line-height: 1; text-align: left;
+  }
+  .add-provider .ic { color: var(--accent); line-height: 0; }
+  .add-provider:hover, .add-provider:focus-visible { background: #3fd9ff12; outline: none; }
+  .mt12 { margin-top: 12px; }
+
+  /* complete */
+  .phone.complete .screen > .done-body { flex: 1 1 auto; }
+  .done-body { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 0; }
+  .done-mark { position: relative; width: 72px; height: 72px; margin-bottom: 26px; }
+  .done-mark .disc { position: absolute; inset: 0; color: var(--accent); line-height: 0; }
+  .done-mark .disc svg { display: block; width: 72px; height: 72px; }
+  .done-mark .tick { position: absolute; left: 21px; top: 21px; color: var(--bg); line-height: 0; }
+  .done-title { margin: 0 0 12px; font-weight: normal; font-size: var(--title-size); line-height: 1.05; color: var(--text); text-shadow: 2px 2px 0 var(--accent2); }
+  .done-sub { margin: 0 0 10px; color: var(--dim); font-size: calc(var(--body-size) * .88); line-height: 1.35; }
+  .done-cta { width: 100%; }
+  .done-cta .primary-btn { margin-top: 0; }
+  .fade-black { position: absolute; inset: 0; z-index: 20; background: #000; opacity: 0; pointer-events: none; transition: opacity .4s linear; }
+  .fade-black.on { opacity: 1; }
+  body.still .fade-black { transition: none; }
+
+  /* keyboard-open variant (system keyboard stays system; schematic pixel keyboard) */
+  .phone.kb > .screen { bottom: 250px; padding-bottom: 8px; -webkit-mask-image: none; mask-image: none; overflow-y: auto; }
+  .phone.kb .statusbar { height: 42px; }
+  .phone.kb .sheet-handle { display: none; }
+  .phone.kb .nav-row { height: 32px; }
+  .phone.kb .steps { margin-bottom: 2px; }
+  .phone.kb .sec { margin: 7px 0 3px; }
+  .phone.kb .field-block { padding: 3px 10px 4px; }
+  .phone.kb .field-label { margin-bottom: 2px; }
+  .phone.kb .field { min-height: 38px; }
+  .phone.kb .field input, .phone.kb .secure-value { height: 34px; }
+  .phone.kb .secure-value.revealed { line-height: 34px; }
+  .phone.kb .row.kv { min-height: 44px; }
+  .phone.kb .foot { margin-top: 3px; }
+  .phone.kb .cta-row { margin-top: 6px; }
+  .phone.kb .primary-btn { height: 44px; }
+  .keyboard {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 250px; z-index: 8; display: flex; flex-direction: column;
+    gap: 6px; padding: 8px 5px 26px; background: var(--bg); box-shadow: inset 0 2px 0 var(--line);
+  }
+  .kb-row { flex: 1; display: flex; gap: 4px; justify-content: center; }
+  .kb-key {
+    flex: 1; max-width: 40px; display: flex; align-items: center; justify-content: center; background: var(--bg2);
+    color: var(--text); font-family: var(--font); font-size: 24px; line-height: 1; box-shadow: 0 2px 0 #04060f;
+  }
+  .kb-key.wide { flex: 1.5; max-width: 62px; }
+  .kb-key.fn { background: var(--line); color: var(--bg); font-size: 15px; }
+  .kb-key.space { flex: 5; max-width: none; font-size: 16px; }
+  .kb-key.go { background: var(--accent); color: var(--bg); font-size: 16px; }
+
+  /* notes (prototypes 11 / 12) */
+  .notes { max-width: 1300px; margin: 34px auto 0; color: #b9c1e0; font-size: 14px; }
+  .notes h2 { font-size: 18px; margin: 0 0 8px; color: #d8def5; }
+  .notes h3 { font-size: 15px; margin: 0 0 8px; color: #d8def5; }
+  .notes p { margin: 6px 0; }
+  .notes ul { margin: 0; padding-left: 20px; }
+  .notes li { margin: 4px 0; }
+  .notes code { color: #9be8ff; font-size: 12.5px; }
+  .notes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; margin-top: 16px; align-items: start; }
+  .note-card { background: #0b0f21; border: 1px solid #1d2344; border-radius: 10px; padding: 14px 16px; }
+  .note-card + .note-card { margin-top: 0; }
+  .note-card table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .note-card th, .note-card td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-top: 1px solid #1d2344; }
+  .note-card th { color: #d8def5; font-weight: 600; border-top: 0; }
+  .note-card td:last-child, .note-card th:last-child { padding-right: 0; }
+  .tag-keep { color: #ffd84a; }
+  .tag-replace { color: #3fd9ff; }
+</style>
+</head>
+<body>
+<header class="page-head">
+  <h1>Lo-Bit · Prototype 14 · First-launch onboarding</h1>
+  <p>Style <strong>C · Hybrid</strong>, theme <strong>Holographic Night</strong>. The complete first-launch flow from <code>LoBit/Views/Onboarding/</code>: welcome with the Lo-Bit wordmark and Anna, the Add Server sheet (empty, filled with focus, keyboard open, testing connection, ConnectionErrorView errors, invalid URL hint, HTTP warning, custom headers), the three optional steps (cache, ListenBrainz, external release providers with their edit sheets) and the complete screen. Pixel panels, fields, toggles, step indicator, buttons and dialogs follow prototypes 03, 06, 11 and 12; Anna is copied verbatim from prototype 02.</p>
+  <p>Try: type in the fields, toggle the password / header-value eyes, copy an error code or header value, add / remove custom headers, step “Tracks to cache” (1–10), pick a cache format pill, flip the cellular switch, cancel or confirm a dialog, tap Start Listening to see the 0.4 s fade-to-black handoff, or follow Connect a server / Add Provider / Edit.</p>
+  <div class="toolbar">
+    <label><input type="checkbox" id="readable"> Readable font</label>
+    <label><input type="checkbox" id="still"> Reduce motion</label>
+  </div>
+</header>
+
+<main class="layout" id="layout">
+  <div class="slot"><div class="caption"><b>Welcome · Step 1/5</b> — Lo-Bit pixel wordmark, Anna's 95×127 sprite (exact data from prototype 02, idle blink + sparkles), tagline, and the <code>Connect a server</code> primary button.</div><div class="phone" id="pWelcome"></div></div>
+
+  <div class="slot"><div class="caption"><b>Server form · empty</b> — Add Server sheet: Server URL, Username, Password, collapsed Custom Headers. <code>Connect &amp; Save</code> stays disabled until URL, username and password are filled.</div><div class="phone" id="pServerEmpty"></div></div>
+
+  <div class="slot"><div class="caption"><b>Server form · filled, Username focused</b> — pixel focus border + accent2 caret on Username; Password shows secure dots with the PixelTextField eye toggle; <code>Connect &amp; Save</code> enabled.</div><div class="phone" id="pServerFilled"></div></div>
+
+  <div class="slot"><div class="caption"><b>Server form · keyboard open</b> — focused field and <code>Connect &amp; Save</code> scroll above the system keyboard (the keyboard stays system; shown schematically here).</div><div class="phone" id="pServerKeyboard"></div></div>
+
+  <div class="slot"><div class="caption"><b>Server form · testing connection</b> — while the connection test runs, <code>Connect &amp; Save</code> becomes a disabled spinner + <code>Connecting…</code> button.</div><div class="phone" id="pServerLoading"></div></div>
+
+  <div class="slot"><div class="caption"><b>Connection error · cannot connect</b> — <code>ConnectionErrorView(.cannotConnect)</code>: warning glyph, <code>Connection Refused</code>, exact description and copyable technical code <code>cannot-connect</code>.</div><div class="phone" id="pErrorRefused"></div></div>
+
+  <div class="slot"><div class="caption"><b>Connection error · wrong credentials + HTTP warning</b> — <code>.unauthorized</code> uses the lock glyph and <code>Authentication Failed</code> / <code>Incorrect username or password.</code> / <code>unauthorized</code>; an <code>http://</code> URL adds the unencrypted-connection warning under the URL field.</div><div class="phone" id="pErrorAuth"></div></div>
+
+  <div class="slot"><div class="caption"><b>Server form · invalid URL hint</b> — URL missing its scheme (<code>music.local</code>) turns the field accent2 and shows <code>Enter a valid URL, including http:// or https://</code>; the error section is hidden for <code>.invalidURL</code>.</div><div class="phone" id="pErrorInvalid"></div></div>
+
+  <div class="slot"><div class="caption"><b>Server form · custom headers expanded</b> — DisclosureGroup open: Header name / Value fields (secure value with eye, copy, remove), RFC 7230 name/value validation errors and <code>Add Header</code>.</div><div class="phone" id="pServerHeaders"></div></div>
+
+  <div class="slot"><div class="caption"><b>Step 2/5 · Speed things up (cache, optional)</b> — animated waveform hero, Tracks to cache stepper (1–10, default 10), Cache format pills (Auto / FLAC / MP3 320 / MP3 192 / Opus, horizontal scroll), Use cellular data toggle, <code>Continue</code> + <code>Skip</code>.</div><div class="phone" id="pCache"></div></div>
+
+  <div class="slot"><div class="caption"><b>Step 3/5 · ListenBrainz, not connected</b> — merging-circles pixel hero, ListenBrainz username field, <code>Connect</code> (disabled while empty), bottom bar <code>Set Up Later</code> + <code>Skip</code>.</div><div class="phone" id="pLBEmpty"></div></div>
+
+  <div class="slot"><div class="caption"><b>Step 3/5 · ListenBrainz, validation error</b> — local username validation while typing (<code>pixel drifter</code>): exact message <code>That doesn't look like a username — check for spaces or a slash.</code>, accent2 border, Connect disabled.</div><div class="phone" id="pLBInvalid"></div></div>
+
+  <div class="slot"><div class="caption"><b>Step 3/5 · ListenBrainz, Connect failed</b> — server-side error <code>No ListenBrainz user found with this username.</code> under Connect; the bottom bar is still <code>Set Up Later</code> + <code>Skip</code>.</div><div class="phone" id="pLBFailed"></div></div>
+
+  <div class="slot"><div class="caption"><b>Step 3/5 · ListenBrainz connected</b> — “Connected as pixel_drifter” with <code>Active</code> badge, destructive outline <code>Disconnect</code> button; bottom bar becomes <code>Continue</code> + <code>Skip</code>.</div><div class="phone" id="pLBConnected"></div></div>
+
+  <div class="slot"><div class="caption"><b>Step 3/5 · Disconnect confirmation</b> — pixel alert <code>Disconnect from ListenBrainz?</code> / “Your username will be removed. You can reconnect anytime.” with destructive <code>Disconnect</code> and <code>Cancel</code>.</div><div class="phone" id="pLBDisconnect"></div></div>
+
+  <div class="slot"><div class="caption"><b>Step 4/5 · Open releases your way, empty</b> — bobbing external-link pixel hero, <code>No providers yet</code> card (“Releases open in ListenBrainz by default.”), <code>Add Provider</code> card, <code>Done</code> + <code>Skip</code>.</div><div class="phone" id="pProvEmpty"></div></div>
+
+  <div class="slot"><div class="caption"><b>Step 4/5 · providers + long-press menu</b> — provider cards open Edit on tap; long-press / right-click dims the screen, lifts the pressed row (SleeveScan) and reveals the pixel context menu <code>Edit</code> / <code>Delete</code>.</div><div class="phone" id="pProvList"></div></div>
+
+  <div class="slot"><div class="caption"><b>New Provider sheet</b> — <code>ExternalProviderEditView(.new)</code>: Cancel / New Provider / Save (disabled), Provider Name focused, URL Template placeholder and %s hint.</div><div class="phone" id="pProviderNew"></div></div>
+
+  <div class="slot"><div class="caption"><b>Edit Provider sheet</b> — valid name and URL template containing <code>%s</code>, example preview, <code>Delete Provider</code> destructive button, Save enabled.</div><div class="phone" id="pProviderEdit"></div></div>
+
+  <div class="slot"><div class="caption"><b>Edit Provider · URL template error</b> — template without <code>%s</code> shows <code>URL must contain a %s placeholder</code>, accent2 border and Save disabled.</div><div class="phone" id="pProviderError"></div></div>
+
+  <div class="slot"><div class="caption"><b>Delete provider confirmation</b> — bottom action dialog <code>Delete "SleeveScan"?</code> / “This action cannot be undone.” with destructive <code>Delete</code> and <code>Cancel</code>.</div><div class="phone" id="pProviderDelete"></div></div>
+
+  <div class="slot"><div class="caption"><b>Step 5/5 · Complete</b> — pixel check disc, “You're all set.”, “Your library is waiting. Time to press play.”, Settings footnote and <code>Start Listening</code> (tap to fade to black).</div><div class="phone" id="pComplete"></div></div>
+</main>
+
+<section class="notes">
+  <h2>Notes</h2>
+  <p>Every screen, field, button, error and option in <code>LoBit/Views/Onboarding/</code> is mapped below. Server host, username, ListenBrainz handle and provider names are invented placeholder data. Anna's 95×127 drawing, 32-colour palette, blink/sing/glow frames, sparkles and drawing functions are copied verbatim from <code>design-prototypes/02-player-anna/index.html</code> — she is never redrawn by hand.</p>
+
+  <div class="notes-grid">
+    <div class="note-card">
+      <h3><span class="tag-replace">SwiftUI → pixel counterpart</span></h3>
+      <table>
+        <tr><th>SwiftUI element (file)</th><th>Pixel counterpart · where shown</th></tr>
+        <tr>
+          <td><b>OnboardingView</b> — <code>OnboardingStep</code> (welcome, cache, listenBrainz, externalProviders, complete); asymmetric move transitions (0.3 s ease-in-out); <code>backgroundPrimary</code>; existing users skip when <code>activeServer != nil</code>; <code>preferredColorScheme(.dark)</code>.</td>
+          <td>Five flow phones with a shared pixel step indicator <code>STEP n/5</code> + 5-segment bar (<code>.steps</code>/<code>.seg-bar</code>, completed segments accent, current head accent2). Background becomes the pixel grid (<code>.bg-grid</code>) + scanlines. Existing-user skip is logic only (no screen).</td>
+        </tr>
+        <tr>
+          <td><b>OnboardingWelcomeView</b> — <code>AnimatedLoBitHero</code> (tape + spinning reels); title “Your music. Your rules.”; subtitle “Stream your library from your own server. No subscriptions. No big tech.”; <code>Get Started</code> borderedProminent button; sheet with <code>NavigationStack</code> + <code>ServerFormView</code>; disabled while <code>viewModel == nil</code>; haptic.</td>
+          <td>Hero slot becomes the <b>LO-BIT</b> pixel wordmark (<code>.wordmark</code>) + <b>Anna</b> hero (<code>canvas.anna-hero</code>, 95×127 at 2× from prototype 02, idle blink every 4 s + sparkles) per the design brief. Title → pixel tagline (<code>.tagline</code>); subtitle → two-line sub-caption (<code>.welcome-sub</code>); button → primary pixel button <code>Connect a server</code> (label per brief) that jumps to the server form phone; sheet → server form phones with sheet grabber and centred <code>Add Server</code> title. Transient disabled state before <code>viewModel</code> init not drawn (phone shows enabled ready state).</td>
+        </tr>
+        <tr>
+          <td><b>ServerFormView</b> — <code>Form</code> sections <code>Server</code> / <code>Credentials</code> / error section / <code>Custom Headers</code> / connect button; <code>TextField("https://music.example.com")</code> (URL keyboard, no autocorrect/autocap); <code>invalidURLHint</code>; <code>httpWarning</code> (<code>exclamationmark.triangle</code>); <code>TextField("Username")</code>; <code>SecureField("Password")</code>; <code>ConnectionErrorView</code> when error ≠ <code>.invalidURL</code>; <code>DisclosureGroup("Custom Headers")</code>; <code>CustomHeaderRowView</code> (Header name, <code>TextField("e.g. CF-Access-Client-Id")</code>, Value secure/text toggle with eye/eyeOff, copy <code>doc.on.doc</code>/<code>checkmark</code> disabled when empty, remove <code>minus.circle.fill</code>; RFC 7230 name &amp; value errors); <code>Add Header</code> (plus); footer text; <code>Connect &amp; Save</code> with <code>ProgressView</code> + <code>Connecting…</code>, disabled when loading or <code>!canSubmit</code>; <code>navigationTitle("Add Server")</code> inline.</td>
+          <td>Grouped sections → <code>sectionHead</code> + checkered <code>.pbox</code> panels; fields → PixelTextField-style <code>.field-block</code>/<code>.field</code> with placeholder, accent focus border + accent2 caret, accent2 error border, secure dots + eye toggle; hints/warnings → <code>.err</code> with warning glyph; error → <code>.pbox.danger-line</code> + <code>.conn-error</code>; custom headers → <code>disclosureRow</code> + <code>.headers-body</code>/<code>headerItem</code> with eye, copy (1.5 s check), remove, inline validation errors, <code>Add Header</code> row; footer → <code>.foot</code>; connect button → <code>.primary-btn</code>, loading → <code>.spinner</code> + <code>Connecting…</code>, gap between the fields and the button kept. Phones 2–9. Secure field uses the PixelTextField design-system eye toggle (as in prototype 11). Keyboard traits (URL/ASCII keyboard, no autocapitalization/autocorrect) are native input behaviour, not drawn.</td>
+        </tr>
+        <tr>
+          <td><b>ConnectionErrorView</b> — icon <code>lock.fill</code> for <code>.unauthorized</code> else <code>exclamationmark.triangle.fill</code>; <code>presentation.title</code>; <code>presentation.description</code>; <code>CopyableCodeLabel</code> (monospaced, tap to copy, 1.5 s checkmark + accent feedback).</td>
+          <td><code>.conn-ic</code> pixel <code>lock</code>/<code>warning</code> glyph; <code>.conn-title</code>; <code>.conn-desc</code>; <code>.code-chip</code> with copy icon → check feedback. Shown for <code>.cannotConnect</code> (phone 6) and <code>.unauthorized</code> (phone 7); invalid URL hint on phone 8. Every remaining case shares the same component with the exact strings from <code>ConnectionTestError.swift</code>: Invalid URL / <code>invalid-url</code>; Server Not Found / <code>dns-failure</code>; Connection Refused / <code>cannot-connect</code>; Connection Timed Out / <code>timeout</code>; Certificate Error / <code>certificate-error</code>; Connection Blocked / <code>ats-blocked</code>; Authentication Failed / <code>unauthorized</code>; HTTP Error / <code>http-&lt;status&gt;</code>; Server Error / <code>subsonic-&lt;code&gt;: message</code>; Not a Subsonic Server / <code>not-subsonic</code>; Configuration Error / <code>invalid-config</code>; Insecure Redirect / <code>insecure-redirect</code>; Unexpected Error / <code>&lt;domain&gt; &lt;code&gt;</code>.</td>
+        </tr>
+        <tr>
+          <td><b>OnboardingCacheStepView</b> — <code>WaveformHero</code> (7 bars, heights 28/52/38/72/44/56/30, opacities 0.35 + (i%3)·0.18, delays &amp; durations); <code>stepDots(current: 0, total: 3)</code>; “Speed things up” + description; <code>maxTracksCard</code> (“Tracks to cache”, minus/plus <code>minus.circle.fill</code>/<code>plus.circle.fill</code>, min 1 max 10, 80 pt number, “Oldest track replaced when limit is reached”); <code>formatPills</code> (“Cache format”: Auto / FLAC / MP3 320 / MP3 192 / Opus, horizontal scroll, default Auto); <code>cellularToggle</code> (“Use cellular data”, “Allow caching when not on Wi‑Fi”, default off); bottom bar <code>Continue</code> + <code>Skip</code> over <code>.regularMaterial</code>.</td>
+          <td><code>.wave</code> CSS bars with the same heights/opacities/delays/durations (frozen by Reduce motion); step dots → <code>STEP 2/5</code> with <code>OPTIONAL</code> badge (the 3 optional steps are flow steps 2–4 of 5); title/desc → <code>.step-title</code>/<code>.step-desc</code>; card → <code>.cache-card</code> with pixel <code>minusCircle</code>/<code>plusCircle</code> buttons, live 1–10 stepper (disabled at bounds) and same hint; pills → <code>.pill</code> pixel chips (live selection, horizontal scroll); toggle → pixel <code>.switch</code> in <code>.toggle-card</code>; bottom bar → fixed <code>.bottom-bar</code> with primary button + <code>.skip-btn</code> over the screen fade. Phone 10.</td>
+        </tr>
+        <tr>
+          <td><b>OnboardingListenBrainzStepView</b> — <code>MergingCirclesHero</code> (two circles merging, accent glow); <code>stepDots(current: 1, total: 3)</code>; “Track what you listen to” + description; <code>ProgressView</code> while <code>vm == nil</code>; <code>notConnectedCard</code> (label “ListenBrainz username”, <code>TextField("your-username")</code>, local validation “That doesn't look like a username — check for spaces or a slash.”, <code>Connect</code> button with spinner when processing, disabled when empty/invalid/processing, <code>userFacingError</code>); <code>connectedCard</code> (“Connected as”, username, green dot + <code>Active</code>, destructive <code>Disconnect</code>); alert “Disconnect from ListenBrainz?” / “Your username will be removed. You can reconnect anytime.” / Disconnect (destructive) + Cancel; bottom bar label <code>Continue</code> when connected else <code>Set Up Later</code>, plus <code>Skip</code>.</td>
+          <td>Hero → <code>canvas.lb-hero</code> two-tone pixel circles (accent2 + accent) merging with hi-colour overlap and dither halo (frozen merged by Reduce motion); step dots → <code>STEP 3/5</code> + <code>OPTIONAL</code>; texts → <code>.step-title</code>/<code>.step-desc</code>; loading <code>ProgressView</code> not a separate phone (same pixel <code>.spinner</code> as phone 5); username card → <code>.pbox</code> + field block with inline <code>.err</code> (phones 11–13 show empty, local validation error, server error “No ListenBrainz user found with this username.”); connected card → <code>.connected-card</code> + <code>.status-badge</code> (green → theme accent) + <code>.danger-btn</code> Disconnect (phone 14); alert → centred pixel <code>alertDialog</code> (phone 15); bottom bar <code>Set Up Later</code>/<code>Continue</code> + <code>Skip</code> reproduced exactly. The <code>Connect</code> processing spinner uses the same <code>.spinner</code> pattern (not a separate phone).</td>
+        </tr>
+        <tr>
+          <td><b>OnboardingExternalProvidersStepView</b> — <code>BouncingIconHero</code> (orange circle + <code>arrow.up.right.square.fill</code>); <code>stepDots(current: 2, total: 3)</code>; “Open releases your way” + description; <code>ProgressView</code> while <code>vm == nil</code>; <code>emptyState</code> (“No providers yet”, “Releases open in ListenBrainz by default.”); <code>providerRow</code> (name + <code>chevron.right</code>, tap to edit, context menu Edit / Delete); <code>Add Provider</code> button (plus.circle.fill + accent, accentBackground card); bottom bar <code>Done</code> + <code>Skip</code>. Sheets: <code>ExternalProviderEditView(mode: .new/.edit)</code> — Cancel / title / Save (disabled until valid); <code>Provider Name</code> field (<code>Name</code>, “Name must be 1–50 characters”); <code>URL Template</code> field (placeholder <code>https://example.com/search?q=%s</code>, errors “URL must contain a %s placeholder”, “Only one %s placeholder is allowed”, “URL must start with http:// or https://”, “URL is malformed”, <code>Example: …</code> preview); hint “Use %s as a placeholder — replaced by "Artist Album" when opening a release.”; <code>Delete Provider</code> with trash glyph; confirmation <code>Delete "name"?</code> / “This action cannot be undone.” / Delete + Cancel (action sheet).</td>
+          <td>Hero → <code>.prov-hero</code> + <code>.bob-wrap</code> pixel <code>external</code> glyph (frozen by Reduce motion); step dots → <code>STEP 4/5</code> + <code>OPTIONAL</code>; empty state → <code>.empty-card</code> (phone 16); provider cards → <code>.pbox</code> + <code>.row.kv.prov</code>, context menu → dim <code>.ctx-dim</code>, lifted bracketed row <code>.ctx-lift</code> and <code>.ctx-menu.pbox.brackets</code> (phone 17); Add Provider → <code>.pbox.accent-line</code> + <code>.add-provider</code> with <code>plusCircle</code> (jumps to New Provider); bottom bar <code>Done</code> + <code>Skip</code>. Provider sheets reuse prototype 11's pixel nav bar, field blocks, hint and danger button: phones 18–21. Loading spinner while <code>vm == nil</code> not a separate phone. Other URL/name validation strings share the same <code>.err</code> style. Swipe-to-delete exists only in Settings' <code>ExternalProvidersSettingsView</code>, not in this onboarding step, so it is not drawn here.</td>
+        </tr>
+        <tr>
+          <td><b>OnboardingCompleteView</b> — <code>checkmark.circle.fill</code> (80 pt accent); “You're all set.”; “Your library is waiting.\nTime to press play.”; “You can adjust everything anytime in Settings.”; <code>Start Listening</code> primary button; 0.4 s fade-to-black overlay before <code>onComplete()</code>.</td>
+          <td>Pixel check disc (<code>.done-mark</code>: 16×16 filled disc glyph + check glyph in bg colour); texts → <code>.done-title</code>/<code>.done-sub</code>/<code>.foot</code>; button → <code>.primary-btn</code>; fade → <code>.fade-black</code> overlay triggered by tapping <code>Start Listening</code> (0.4 s, instant with Reduce motion); step indicator <code>STEP 5/5</code>. Phone 22.</td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="note-card">
+      <h3><span class="tag-keep">Left out / stays system</span></h3>
+      <ul>
+        <li><b>Nothing functional dropped.</b> Every screen, section, field, button, validation rule, error presentation and dialog in the seven Swift files is present. Per the design brief the welcome's animated tape hero is replaced by the Lo-Bit wordmark + Anna sprite and “Get Started” is labelled “Connect a server”; the welcome title and subtitle are kept as tagline + sub-caption.</li>
+        <li><b>System keyboard:</b> iOS keyboard, dictation, autofill and input traits (URL keyboard, ASCII keyboard, no autocapitalization/autocorrection) stay system. Phone 4 draws an original schematic pixel keyboard only to show the form scrolling above it; tapping keys does nothing.</li>
+        <li><b>System sheet gestures and haptics:</b> swipe-down sheet dismissal, <code>enableSwipeBack()</code>, spring appear animations and <code>UIImpactFeedbackGenerator</code> are interactions, not static UI; the sheet grabber, pixel transitions and dialogs stand in visually.</li>
+        <li><b>System Form/List chrome and <code>.regularMaterial</code>:</b> replaced with pixel panels, rows, bottom bars and pixel dialogs (same approach as prototypes 11 and 12); <code>.preferredColorScheme(.dark)</code> becomes the dark style C palette.</li>
+        <li><b>Transient loading states not drawn as extra phones:</b> the welcome button before <code>viewModel</code> is created, the <code>ProgressView</code> while the ListenBrainz / external-providers view models are nil, and the <code>Connect</code> button spinner while processing; they use the same pixel <code>.spinner</code> shown on phone 5.</li>
+        <li><b>Existing-user skip:</b> <code>OnboardingView.task</code> sets <code>onboardingComplete</code> when a server is already active; no screen is shown for it (same as the app).</li>
+        <li><b>Toolbar:</b> “Readable font” and “Reduce motion” mirror the app's settings (prototype 06) and freeze Anna's blink/sparkles, the waveform, the merging circles, the bobbing hero, the scanline sweep, carets and spinners.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="notes-grid">
+    <div class="note-card">
+      <h3>Interactions in this prototype</h3>
+      <ul>
+        <li><b>Fields:</b> real inputs accept text; focused examples show the accent border + blinking accent2 caret. Eye buttons reveal/hide password and custom header values; copy buttons show a 1.5 s checkmark.</li>
+        <li><b>Custom headers:</b> <code>Add Header</code> appends a blank header row, the red <code>minusCircle</code> removes one.</li>
+        <li><b>Cache step:</b> <code>minusCircle</code> / <code>plusCircle</code> step 1–10 with disabled bounds; format pills switch selection; cellular switch toggles.</li>
+        <li><b>Dialogs and menus:</b> Cancel / confirm closes the dialog; the provider context menu is shown revealed on phone 17 (long-press / right-click state), its Edit row jumps to the Edit Provider phone.</li>
+        <li><b>Navigation:</b> <code>Connect a server</code> scrolls to the empty server form; <code>Add Provider</code> scrolls to the New Provider sheet. <code>Start Listening</code> fades the complete screen to black for 1.3 s to show the handoff.</li>
+      </ul>
+    </div>
+    <div class="note-card">
+      <h3>Flow order (from <code>OnboardingView</code>)</h3>
+      <ol>
+        <li>Welcome (STEP 1/5) → Add Server sheet → <code>addServer()</code> tests and saves → step becomes cache.</li>
+        <li>Speed things up (STEP 2/5, optional) → Continue or Skip → ListenBrainz.</li>
+        <li>ListenBrainz (STEP 3/5, optional) → Continue / Set Up Later or Skip → external providers.</li>
+        <li>Open releases your way (STEP 4/5, optional) → Done or Skip → complete.</li>
+        <li>You're all set (STEP 5/5) → Start Listening → fades to black, <code>onboardingComplete = true</code>.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- palettes (style C UI + Anna portrait)
+const UI_PAL = { w: "#e6fbff", m: "#ff5ac0" };
+
+// ---------------------------------------------------------------- Anna, 95x127 (original character)
+const ANNA_PAL = ["080d22", "15204b", "471b39", "1c2f72", "5f2d6d", "9a2739", "244483", "334a53", "2a559b", "a23a85", "5c627c", "626a4d", "3470a8", "d4499d", "46914a", "f85969", "ac7071", "538dc6", "279dc5", "65a04d", "ba998f", "a2b344", "53cd47", "e3aca4", "5bd2e3", "89e041", "bddd3a", "b3d4d2", "bcec7b", "f1ee3d", "fdeadd", "fcf679"];   // 32 hex strings like "080d22", index = position in ANNA_CHARS
+const ANNA_CHARS = "0123456789abcdefghijklmnopqrstuv";
+const ANNA = [
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000000000100000000000000000000000000000000000000000000000000000002200000000000000000000",
+  "00000000000001100100100000000000000000000000000000000000000000000000000000000000000000000000000",
+  "00000000000100000100001100000200000000000000000000000000000000000000000000000000000000000000000",
+  "00000000010000000100000010000200000000017emmmmme77000000000000000000000000000000000000000000000",
+  "0000000070000110000011000000000000001lsmmmmmmmmmmmmmmme7700000000000000000000000000000000000000",
+  "0000000100010000010000100000000000jpsmememmmeemmmeeeemmmmm7000000000000000000000000000000000000",
+  "00000010000000000000000000010000jspmmmmmmmeemeeeeeemmmmmmmme70000000000000000000000000000000000",
+  "0000000001000000000000000000007smmmmmmmmmmmmeeemmmmmmmmmmmmmme000000000000000000000000000000000",
+  "00000600700000000000000001000lsmmmmmeeeeeemmmmmmmmmemmmmmmmmmmm10000000000000000000000000000000",
+  "0000000000000000000000000001spmmmmmeemmmmmmmmmmmmmmmmmmmmmmmmmms7000000000000000000000000000000",
+  "00001001000000000000000000esmmmmmjemmmmeemmmmmmmmmmmmmmmmmmmmmmms100000000000000000000000000000",
+  "0000100100000000000000000ssmmmmmemmmmmemmmmmmmmeeemmmmmemmmmemmmms10000000000000000000000000000",
+  "0000000000000000000000007ssmmmmemmmmmemmmmmmmmmmeeemmmmmemmmmmmmmps0000000000000000000000000000",
+  "000000000000000000000007ssmmmmmmmmmmmmmmmmmmmmmmmmemmmmmmmmmmmmmmmss000000000002000000000000000",
+  "00016111000000000000000ssmmmmmmmmmmmmmmmmmmmmmmmmmmemmmmmsmmmmmmsmss700000000004000000000000000",
+  "0000000000000000000000sssmmsmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmsmssss00000000009200000000000000",
+  "000000000000000000000ssssssmmmmmmmmmmmmmmmmmmmmmmmmmemmmmmsmmmmpssssss0000000000000000001000101",
+  "00001000000000000000bsssssppmsmmmmmmmmmmmmmmmmmmmmmmmepmmpsjmpmsspsmss0000000000000001011110000",
+  "00001001000000000007ssspsmsmsssspmeppmmmmmmmmmemmmmsmesmmsssmmpppssmmse000000000000000000000010",
+  "0000000000000000000sspmppsmssssppmmmsmmmmmsmmmemmpmmsmmsssssmmpmmsmpmps000000000000000101101001",
+  "000003001000000000jsmsmsmsmspsssmjppssssssmmsm7emmspspjssssssmmsmmmmmms700000001001001001010010",
+  "000000000100000001smmmmmmmsmmsmpmmpsssssssmmsmbemmspssmpsmmssjmmmmmmmmmj00000000010111111111111",
+  "00000010000000000smjmmmmppmmmppmemmspspmpsmmpmgemmmmmmmmsmmmsemmmmmmmmms11010010010111111111101",
+  "0000000100010000epmmmmmmmmmmmmmmemmpmmmmmmmmmenemmmmmmmepmmmpemmmmmmmmmp70010101101011111111111",
+  "0000000010001100smemmmmmmmmmmmmeemmmmmmmmmemmbngmmmmmmmmmmmmmmmmjmmmpppp71111011111111111111111",
+  "000000000100000apemmmmmmmmmmmmmemmmmmmmmmmemmgunemmmmmmmmmmmmpemjmmmppppp1111111111111111111111",
+  "000000000011000sm1mmmmmmmmmmmme7mmmmmmmmmmemmnunemmmpmmempmmmmempjppppppp1111111111111111111111",
+  "000002200000117p71ppmmmmpemmmpekmmpmmmpjpjmpjnuunmpemmmeeppmppeepepppppjp7111111111111111313313",
+  "00000000000000kp0jppmppppepmppbkpjppppmjpeppnuuunbpejppeepppppeepeppppppm7111111113113131131111",
+  "00000000000000se1sppmppppjpepjnkpeppppjppkpjnuuuunppbjpmeppppppeejppppppje131111111111311131111",
+  "00000000000001p01sppmpppejmepbnrpeppppepjjpbnuuuuujpjejpepppppp7ejepppppje131111131311331313333",
+  "00000000000007p07pppmpppejejpknrpeppppppkppnuuuuuunepkjjepppppp6eeeppppppj311313113113331333333",
+  "0000000100000je07pppjpppeeejpnurjeppp7pklpkuuuuukkkajjgeemppppp8oc7ppppppj131131133333333313333",
+  "0011000000100j717pmpjpppeegjknukjeppjbpupjnurjjeejuunpjbejppppp8io8ppppppp711113313333333333333",
+  "0000101101001j117pjpjpppeeb7ekuu7eppbpkulnreebruuuuuunjnbjppppp38iopppppppe33333333333333333333",
+  "1010111011111b117pjpjpppebnabeejgepjlnukknjuuuuuuuuuuunkneppppp38cieppppppp13333333333333333333",
+  "1011011010111b117pjpjpppeknknuuneepnkuunuuunngknnkkkguunneppppp37uubppppppp73333333333333333333",
+  "01011111111111111pjpjppp7nuunnnnnjnbuuruuuungu20000000guneppppp1unnupppppppj3333333333333333333",
+  "10110661111111111pjpjmpp7n2b000annuuuuuuuunnk002b2221000gjpppppannnubpqpqqqq7333333333333333333",
+  "10110111111111711pjjjjpp2n201k000nuuuuuuuuuukar2u2252r0nujpppppagnnulqqpqqlqj333333333333333333",
+  "111118611111111317j7qjqqe207rau220uuuuuuuuuunru252252r2uuqppqqq6cknulqqqqqqqq733333333333333333",
+  "111113211111111111e1qjeqe22aua5222uuuuuuuuuuuuu5f52fgnuuuqjqqqq8ohnulqqqqqq7qj33333333333334333",
+  "111111113113131133731qeqqbnguk5225uuuuuuuuuuuuuu5ffuuuuukqpqqqqchonujqqqqqqjbt33333333333333333",
+  "111111111311113313371jjeqenuuu5ffkuuuuuuuuuuuuuuk55bkuuulqpqqqjihonujqqqqqql7tb3333333333333333",
+  "111111113133133131373sjjeqlunuu55nuuuuuuuuuuuuuuuuuuuuuuqbqqqeocccubjqqqqqqt3jt3333333333333333",
+  "111131331313313331333qjejbluuuuuuuuuuuuuuuuuuuuuuuuuuuurteqqeoic6uujjqtqqttt77t7333333333333333",
+  "111311131313333333333tpjjj7auuuuuuuuuuuuuuuuuuuuuuuuuuulleqeoiikuubjjtttqvqtb3vb333333333333333",
+  "113131333333333333337qqjeeenuuuuuuuuuuuuuuuuuuuuuuuuuuujnbcoi8lnubejjtttltttt3bl333333333333333",
+  "33131113333333333333bqqjeeeguuuuuuukuuuuuuuuuuuuuuuuuuanncoi6ltgbeejjtttlqtqt37l333333333333333",
+  "33333333333333333333tqtleeeguuuuuunguuuuuuuuuuuuuuuuururriicltqejjeljttvlqtlt33l333333333333333",
+  "33333333333333333337tltqeee2uuuuuuuguuuuuuuuuuuuuuuurrrrr8jlttteejjljttvlqtlq33l333333333333333",
+  "3333333333333333333ltlttjjebuuuuuuuukuuuuuuuuuuuurrrrrrrkllttqteeljljvtvlltlq33l333333333333333",
+  "3333333333333433333vtqttjjjeuuuuuuuuuuuuuuuuuuuuuorrornnnqtttqtjelllltttlltbl337333333333333333",
+  "3333333333333333337vbvttjljebuuuuuuuuuuuuuuuuuuuuuunnnunnttttttjjltlqqttqltbb3b3333333333333333",
+  "333333333333333443bt7uttjlljeuuuuuuuuuuuuuuuuuuuuuuuuuungtvvtttjlltlqqttqqtb3373333333333333333",
+  "333333333333333363bq3uttlllljbuuuuuunnnnnnknuuuuuuuuuungbtvuqtejlltlqqtqlqtb3733333333333333333",
+  "333333333333333333vl3vtvtqlleebuuuuuunnnnnnuuuuuuuuuunkkkvvvqtellqllqqtqblt33333333333333333333",
+  "333333333333333333tb3vtvtqlleeebuuuuuunnnuuuuuuuuuuuugkntvttqtjjltlbqqtq7lt33333333333333333333",
+  "333333333386668833t73vlvtqlljeeebuuuuuunnnuuuuuuuuuugknnttttltjjltlbqtql3q733333333333333333333",
+  "333333336333633333t73tqttqllljeee2uuuuuuuuuuuuuuuunggnnkttttjlljlllbqtq73t333333333343333333333",
+  "333333383363333633l73lltttlljjjeeebuuuuuuuuuuuuuugggnnnbtttltbllll7qqqb3773333333334d4333333333",
+  "333333836333333333373blqttll7ljjjeebuuuuuuuuuuungggnnnnlttt7qjlllb3qql3373333333333343333333333",
+  "3333363633333333333b33tbttlj3lj7jjjeeuuuuuuuuubgggnnnnntttt7ljlll37ll33333333333333333333333333",
+  "3333363633333333333733q7tttj3bl3ljejejkuuuuugggggnnnnnqtttbb71lj33lb333333333333333333333333333",
+  "333338333333333333337377lttb33j37l7jeejbgg5gggggnnnnnuqttlnl1b733b73333333333333333333333333333",
+  "33333863333333333333833j3ttj337b3bj3jbe075gggggnnnnnuutttnb011116333333333333333333333333333333",
+  "33336cc6333333333366c3363btt3333337731610bgggnnnnnnuulttnuk011133633333333333333333333333333333",
+  "33333833333333333333833333lt7333333163111bkgnnnnnnuuuttkukng11161613333333333333333333333333333",
+  "333338333333333333833333333tl3333316011112nnnnnnnuuuqtuuuunn01833313333333333333333333333333333",
+  "3333333333333333333833333333b7333881111112nnnnnnuuukquuuuuuk78833133333333333333333333333333331",
+  "33333363333333333633333333333333c811111112nnnnnuuuuuuuuuuua886833381333333333333333333333333313",
+  "3333333336633338336333333333333cc111111114uuuuuuuuuuuuuuu68hc8831381333333333333333333333311111",
+  "3333333383368633363333333333331h81111110bguuuuuuuuuuuuu78hcc88833330111133333333333333331331111",
+  "3333333333838368333333333333300o1111110ggguuuuuuuuuuuukooc8888833311333880133333333333333113113",
+  "33333333333333333333333333318618111110gnnkuuuuuuuuuuuu3cc88888831113333336813333333331313131311",
+  "3333333333333333333331181163331811110knnnnuuuuuuuuuuuu1838c888831166333333331101333311131111111",
+  "333333333333333333318hc13166630h1111gnnnnnuuuuuunuuuuu68c8c888610888866833000668301313111111111",
+  "333333333333333331ch88310c88830h6111knnnuuuuuuunnuuuuu88c8cc8801c88888c330118333388111111111101",
+  "33333333333333331h88h3308888130h811bnnnnuuuuuuunuuuuua868838810cd8888h3301h88883333881111111111",
+  "3333333333333331h88hc300iiio3113810nukknuuuuuunnuunkk2838888013ic8dac33016888888863338111011010",
+  "33333333333333168hhh3113c133101181gnuuuunuuuungnuuuuu18688301013chc833010h8hhc88888631600110000",
+  "33333394333333h3h88830131011111131nnuuuunuuunnuuuuuuu18683011113333h3011c888chhc883663680111000",
+  "33333344333331c3866130107771111117nnnuuuuuuuuuuuunnnn1630111107711333010888888hh6c8883366100000",
+  "3333333333333h816c830110aa7003331nuuuuuuuuuuuuuuuuuu13301111117aa7130111888888c6hh8888338000000",
+  "3333333333331c6h8881111101003i810nuuuuuuuuuuuuuuuuuu3i3311311aaa7710111h3366386hhh8888338300000",
+  "333333333333h6688881111cc136c331kuuuuuuuuuuuuuuuuuu133i3111111aa7a01111838c33638ch8888633800000",
+  "131333333331c688388310h133i33331nuuuuuuuuuuuuuuuuu13333o301ch11a711111388888ch688hc888833800000",
+  "1113313333378386a7860113i3333312nuuuuuuuuuuuuuuuu033333383088chc111111868888888888h888833600000",
+  "31333333331c388371630d3i3333331kuuuuuuuuuuuuuuuuk33333333831888chc111c6886688881888888833330000",
+  "13133133333c338818601dc33333331nuuuuuuuuuuuuuuuu333333333383088c3c111c8867h188838888888333c0000",
+  "11111331331h338881301d333333311uuuuuuuuuuuuuuuu133333333336331888c111368777a888c3888888333c0000",
+  "11111113111833363603393c333333kuuuuuuuuuuuuuuu1333333333333i33388c01108816aa88883888883333c0000",
+  "1111111111163313100c323i333331nuuuuuuuuuuuuuu1333333333333i36d188c11106337718888c688883113c0000",
+  "111111111116313010c8323i333331nuuuuuuuuuuuuu1333333333338639d1688811111686688888838883133160000",
+  "1111011111163101118310di333331uuuuuuuunnuuu033333333333i63d233688801110668888888883881133110000",
+  "00101001111333011611119333333buuuuuuunnuuu73333333333i33990368838801111166688888888c31111360000",
+  "0010011111c311110111314333333auuuuuuukuuu1333333333i8349003188668c110110013666888h8886633380000",
+  "0000010000c3301106633314c3333buuuuuunuuu7333333336c36d001113388861110101100036666c8883333380000",
+  "00000000006330108633331d833334uuuuunuuu333333333i33d21111663036130010101111103666c8883333380000",
+  "000000000033110831333312383331uuuuuuuu73333333i33920113166663033171001011111106666c883311060000",
+  "0000000000011133333333314i3331uuuukuun333333i63940113333636663017aa000110111113668c883199410000",
+  "000000000001108313366331933331uuunnuu333338839911133333339666311aaa0001011111106688883333310000",
+  "0000000000811c663336833303c331nunkuu13336i39d0113333333333666631aaa7000011111101688883633360000",
+  "000000000081083133333333193333nungu0333c6491113333333883366666311a77000111111110383881333360000",
+  "000000000181c13333333333313c334nnng336i39011333333338833386666130777000111111112016830333110000",
+  "000000000611cc13333333333143331ggk13i3420133333333333333366661333171100111111141110361110100000",
+  "000000000c108863333333333304i30gg03i34011333333333333333333386333011100111111113333111111110000",
+  "00000000081066c13333333333123c1g03c320133333333333333333838683333111110011111213333c11111110000",
+  "000000003310368833333333333148101i4011333333333333333366c88863333111110011111043333o33311130000",
+  "000000006110333333333333333101c0840113333333333333331c38888633333101111011117193333i33311110000",
+  "0000000031103331111333333333126020113333333333333333c68888633333313011110177a7d1333833311110000",
+  "000000033110333311111133313310460113333333333333333336886333333331331111117aaa243333i1311111000",
+  "000000081110333111111111331111210111111333333333333c66333333333331333010117aaa193333c3631113000",
+  "000000061101033111111111113111021111333333111111111333333333313313333333011aaa7d3333i3331113000",
+  "0000000311110633111111111111110411111111111111111111333333331436131333330117a104133336331113000",
+  "0000006111111133101111111111110411111111111111111131333333314360311133600110111144333i331111000",
+  "0000003111111033311111111111100401111111111111111113333333311331311333600011111112933i331111300",
+  "00000031101111063111111111111112011101111111111111333333333336031131360000111111112138331111300",
+];                                  // 127 strings of 95 chars each
+const ANNA_W = 95, ANNA_H = 127;
+
+function annaFrame({ blink = false, sing = false } = {}) {
+  const m = ANNA.map((r) => [...r]);
+  if (blink) {
+    // happy closed eyes: clear both eye boxes with skin, then draw the "^ ^" lids
+    for (let y = 47; y <= 52; y++) for (let x = 26; x <= 33; x++) m[y][x] = "u";
+    for (let y = 46; y <= 52; y++) for (let x = 45; x <= 56; x++) m[y][x] = "u";
+    for (let x = 28; x <= 31; x++) m[49][x] = "0";
+    m[50][27] = "0"; m[50][32] = "0";
+    m[51][26] = "0"; m[51][33] = "0";
+    for (let x = 48; x <= 53; x++) m[48][x] = "0";
+    m[49][46] = "0"; m[49][47] = "0"; m[49][54] = "0"; m[49][55] = "0";
+    m[50][45] = "0"; m[50][56] = "0";
+  }
+  if (sing) {
+    // open mouth
+    m[64][37] = "k"; for (let x = 38; x <= 41; x++) m[64][x] = "2"; m[64][42] = "k";
+    m[65][38] = "2"; m[65][39] = "5"; m[65][40] = "5"; m[65][41] = "2";
+    m[66][39] = "n"; m[66][40] = "n";
+  }
+  return m.map((r) => r.join(""));
+}
+const SPARKLES = [{ x: 6, y: 18 }, { x: 86, y: 24 }, { x: 84, y: 60 }, { x: 10, y: 30 }, { x: 80, y: 10 }];
+function drawSparkle(ctx, { x, y }, phase) {
+  if (phase === 0) return;
+  ctx.fillStyle = UI_PAL.w; ctx.fillRect(x, y, 1, 1);
+  if (phase === 2) { ctx.fillStyle = UI_PAL.m; for (const [ax, ay] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.fillRect(x + ax, y + ay, 1, 1); }
+}
+function drawAnna(ctx, rows, { glow = false } = {}) {
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const GLOW = { o: "#e6fbff", i: "#5bd2e3", c: "#279dc5", h: "#5bd2e3" };
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const ch = row[x], idx = ANNA_CHARS.indexOf(ch);
+      let hex = idx >= 0 && ANNA_PAL[idx] ? "#" + ANNA_PAL[idx] : null;
+      if (glow && x >= 58 && x <= 68 && y >= 40 && y <= 60 && GLOW[ch]) hex = GLOW[ch];
+      if (!hex) continue;
+      ctx.fillStyle = hex; ctx.fillRect(x, y, 1, 1);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- icons (16x16, original; copied from prototype 11, plus two new glyphs)
+function grid() { return Array.from({ length: 16 }, () => Array(16).fill(0)); }
+function fromRows(rows) { const full = rows.concat(Array(Math.max(0, 16 - rows.length)).fill("")).slice(0, 16); return full.map((r) => [...r.padEnd(16, ".").slice(0, 16)].map((c) => (c === "x" ? 1 : 0))); }
+function plot(g, x, y) { if (x >= 0 && x < 16 && y >= 0 && y < 16) g[y][x] = 1; }
+const ICONS = {};
+ICONS.signal = fromRows(["", "", "", "", "", "", "", "", "............xx..", "............xx..", ".........xx.xx..", ".........xx.xx..", "......xx.xx.xx..", "......xx.xx.xx..", "...xx.xx.xx.xx..", "...xx.xx.xx.xx.."]);
+ICONS.battery = fromRows(["", "", "", "", "", "xxxxxxxxxxxxx...", "x...........x...", "x.xxxxxxxx..xx..", "x.xxxxxxxx..xx..", "x.xxxxxxxx..xx..", "x...........x...", "xxxxxxxxxxxxx..."]);
+ICONS.chevronDown = (() => { const g = grid(); for (let i = 0; i < 6; i++) { plot(g, 2 + i, 5 + i); plot(g, 3 + i, 5 + i); plot(g, 13 - i, 5 + i); plot(g, 12 - i, 5 + i); } return g; })();
+ICONS.chevronRight = (() => { const g = grid(); for (let i = 0; i < 6; i++) { plot(g, 5 + i, 2 + i); plot(g, 5 + i, 3 + i); plot(g, 5 + i, 13 - i); plot(g, 5 + i, 12 - i); } return g; })();
+ICONS.check = fromRows(["", "", "", "", "............xx..", "...........xx...", "..........xx....", "..xx.....xx.....", "...xx...xx......", "....xx.xx.......", ".....xxx........", "......x........."]);
+ICONS.minusCircle = fromRows(["", ".....xxxxxx.....", "...xx......xx...", "..x..........x..", ".x............x.", ".x............x.", "x..............x", "x..xxxxxxxxxx..x", "x..xxxxxxxxxx..x", "x..............x", ".x............x.", ".x............x.", "..x..........x..", "...xx......xx...", ".....xxxxxx....."]);
+ICONS.plusCircle = fromRows([
+  "................",
+  ".....xxxxxx.....",
+  "...xx......xx...",
+  "..x..........x..",
+  ".x............x.",
+  ".x.....xx.....x.",
+  "x......xx......x",
+  "x...xxxxxxxx...x",
+  "x...xxxxxxxx...x",
+  "x......xx......x",
+  ".x.....xx.....x.",
+  ".x............x.",
+  "..x..........x..",
+  "...xx......xx...",
+  ".....xxxxxx.....",
+  "................"
+]);
+ICONS.circle = fromRows([
+  "................",
+  ".....xxxxxx.....",
+  "...xxxxxxxxxx...",
+  "..xxxxxxxxxxxx..",
+  ".xxxxxxxxxxxxxx.",
+  ".xxxxxxxxxxxxxx.",
+  "xxxxxxxxxxxxxxxx",
+  "xxxxxxxxxxxxxxxx",
+  "xxxxxxxxxxxxxxxx",
+  "xxxxxxxxxxxxxxxx",
+  ".xxxxxxxxxxxxxx.",
+  ".xxxxxxxxxxxxxx.",
+  "..xxxxxxxxxxxx..",
+  "...xxxxxxxxxx...",
+  ".....xxxxxx.....",
+  "................"
+]);
+ICONS.eye = fromRows([
+  "................",
+  "................",
+  ".....xxxxxx.....",
+  "...xx......xx...",
+  "..x...xxxx...x..",
+  ".x...xx..xx...x.",
+  "x...xx.xx.xx...x",
+  "x...xx.xx.xx...x",
+  ".x...xx..xx...x.",
+  "..x...xxxx...x..",
+  "...xx......xx...",
+  ".....xxxxxx.....",
+  "................",
+  "................",
+  "................",
+  "................"
+]);
+ICONS.eyeOff = (() => {
+  const g = ICONS.eye.map((r) => r.slice());
+  for (let i = 0; i < 14; i++) { plot(g, 1 + i, 1 + i); plot(g, 2 + i, 1 + i); }
+  return g;
+})();
+ICONS.copy = fromRows([
+  "................",
+  "................",
+  ".....xxxxxxxxx..",
+  ".....x.......x..",
+  ".....x.......x..",
+  "..xxxxxxxxx..x..",
+  "..x.......x..x..",
+  "..x.......x..x..",
+  "..x.......x..x..",
+  "..x.......x..x..",
+  "..x.......xxxx..",
+  "..x.......x.....",
+  "..x.......x.....",
+  "..x.......x.....",
+  "..xxxxxxxxx.....",
+  "................"
+]);
+ICONS.plus = fromRows([
+  "................",
+  "................",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  "...xxxxxxxxxx...",
+  "...xxxxxxxxxx...",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  ".......xx.......",
+  "................",
+  "................"
+]);
+ICONS.trash = fromRows([
+  "................",
+  "......xxxx......",
+  ".....x....x.....",
+  "..xxxxxxxxxxxx..",
+  "...x........x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x..x..x..x...",
+  "...x........x...",
+  "....xxxxxxxx....",
+  "................",
+  "................",
+  "................"
+]);
+ICONS.warning = fromRows([
+  "................",
+  ".......xx.......",
+  "......xxxx......",
+  "......x..x......",
+  ".....xx..xx.....",
+  ".....x....x.....",
+  "....xx.xx.xx....",
+  "....x..xx..x....",
+  "...xx..xx..xx...",
+  "...x...xx...x...",
+  "..xx...xx...xx..",
+  "..x....xx....x..",
+  ".xx...xxxx...xx.",
+  ".x............x.",
+  "xxxxxxxxxxxxxxxx",
+  "................"
+]);
+ICONS.lock = fromRows([
+  "................",
+  "................",
+  ".....xxxxxx.....",
+  "....xx....xx....",
+  "...xx......xx...",
+  "...xx......xx...",
+  "...xx......xx...",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "..xxx......xxx..",
+  "..xxx..xx..xxx..",
+  "..xxx..xx..xxx..",
+  "..xxx......xxx..",
+  "..xxxxxxxxxxxx..",
+  "..xxxxxxxxxxxx..",
+  "................"
+]);
+ICONS.external = fromRows([
+  "................",
+  ".xxxxxxxxxxxxx..",
+  ".x...........x..",
+  ".x...........x..",
+  ".x.....xxxxx.x..",
+  ".x........xx.x..",
+  ".x.......x.x.x..",
+  ".x......x..x.x..",
+  ".x.....x...x.x..",
+  ".x....x......x..",
+  ".x...x.......x..",
+  ".x..x........x..",
+  ".x.x.........x..",
+  ".x...........x..",
+  ".xxxxxxxxxxxxx..",
+  "................"
+]);
+function iconSVG(g, size) {
+  let rects = "";
+  for (let y = 0; y < 16; y++) { let x = 0; while (x < 16) { if (!g[y][x]) { x++; continue; } let run = 1; while (x + run < 16 && g[y][x + run]) run++; rects += `<rect x="${x}" y="${y}" width="${run}" height="1"/>`; x += run; } }
+  return `<svg class="icon" viewBox="0 0 16 16" width="${size}" height="${size}" fill="currentColor" aria-hidden="true">${rects}</svg>`;
+}
+const ic = (name, size = 32) => iconSVG(ICONS[name], size);
+
+// ---------------------------------------------------------------- HTML helpers (from prototype 11)
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function statusBar() {
+  return `<div class="statusbar"><span>21:47</span><span class="status-icons">${ic("signal", 20)}${ic("battery", 20)}</span></div>`;
+}
+function stepsHTML(step, { optional = false } = {}) {
+  let segs = "";
+  for (let i = 0; i < 5; i++) {
+    const cls = i < step - 1 ? "on" : i === step - 1 ? "head" : "";
+    segs += `<i class="${cls}"></i>`;
+  }
+  return `<div class="steps" role="group" aria-label="Step ${step} of 5">` +
+    `<span class="steps-label">STEP ${step}/5</span>` +
+    (optional ? `<span class="steps-opt">OPTIONAL</span>` : "") +
+    `<span class="seg-bar" aria-hidden="true">${segs}</span></div>`;
+}
+const sectionHead = (title) => `<h3 class="sec">${title}</h3>`;
+const panel = (inner, cls = "") => `<div class="group pbox${cls ? " " + cls : ""}">${inner}</div>`;
+const foot = (text, cls = "") => `<p class="foot${cls ? " " + cls : ""}">${text}</p>`;
+const errText = (text) => `<p class="err">${ic("warning", 16)}<span>${text}</span></p>`;
+
+function fieldBlock(label, fieldHTML, extra = "") {
+  return `<div class="field-block">${label ? `<label class="field-label">${label}</label>` : ""}${fieldHTML}${extra}</div>`;
+}
+function textInput(value, { placeholder = "", focus = false, bad = false, aria = "" } = {}) {
+  const cls = "field" + (focus ? " focus" : "") + (bad ? " bad" : "");
+  if (focus) {
+    return `<div class="${cls}"><span class="field-text${value ? "" : " placeholder"}">${esc(value || placeholder)}</span><span class="caret" aria-hidden="true"></span></div>`;
+  }
+  return `<div class="${cls}"><input type="text" value="${esc(value)}" placeholder="${esc(placeholder)}" aria-label="${esc(aria || placeholder || "Text")}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;
+}
+function secureInput(value, { dots = 8, placeholder = "", eye = false, buttons = "" } = {}) {
+  let content;
+  if (value) {
+    content = `<span class="secure-value" data-secret>${Array.from({ length: dots }, () => "<i></i>").join("")}</span><span class="secure-value revealed" data-plain hidden>${esc(value)}</span>`;
+  } else {
+    content = `<span class="field-text placeholder">${esc(placeholder)}</span>`;
+  }
+  const btns = [];
+  if (buttons) btns.push(buttons);
+  if (eye) btns.push(`<button class="field-btn eye" type="button" aria-label="Show password" data-toggle-secret>${ic("eye", 16)}</button>`);
+  return `<div class="field secure">${content}${btns.join("")}</div>`;
+}
+function headerValueButtons(hasValue = true) {
+  return `<button class="field-btn eye" type="button" aria-label="Show value" data-toggle-secret>${ic("eye", 16)}</button>` +
+    `<button class="field-btn" type="button" aria-label="Copy value" data-copy${hasValue ? "" : " disabled"}>${ic("copy", 16)}</button>` +
+    `<button class="field-btn danger" type="button" aria-label="Remove header" data-remove-header>${ic("minusCircle", 16)}</button>`;
+}
+function headerItem({ key = "", value = "", dots = 10, nameError = "", valueError = "", focus = false } = {}) {
+  const keyField = textInput(key, { placeholder: "e.g. CF-Access-Client-Id", aria: "Header name", focus });
+  const valField = secureInput(value, { dots, placeholder: "Value", buttons: headerValueButtons(!!value) });
+  return `<div class="header-item">
+    ${fieldBlock("Header name", keyField, nameError ? errText(nameError) : "")}
+    ${fieldBlock("Value", valField, valueError ? errText(valueError) : "")}
+  </div>`;
+}
+function primaryBtn(label, { disabled = false, iconName = "" } = {}) {
+  return `<button class="primary-btn${disabled ? " disabled" : ""}" type="button"${disabled ? " disabled" : ""}>${iconName ? ic(iconName, 24) : ""}${label}</button>`;
+}
+function loadingBtn(label) {
+  return `<button class="primary-btn" type="button" disabled><span class="spinner" aria-hidden="true"></span>${label}</button>`;
+}
+function dangerBtn(label, { iconName = "", disabled = false } = {}) {
+  return `<button class="danger-btn${disabled ? " disabled" : ""}" type="button"${disabled ? " disabled" : ""}>${iconName ? ic(iconName, 24) : ""}${label}</button>`;
+}
+const skipBtn = () => `<button class="skip-btn" type="button">Skip</button>`;
+function sheetNav(title, { saveDisabled = false } = {}) {
+  return `<div class="nav-row sheet-nav"><button class="nav-text-btn" type="button">Cancel</button><span class="nav-title">${title}</span><button class="nav-text-btn${saveDisabled ? " disabled" : ""}" type="button"${saveDisabled ? " disabled" : ""}>Save</button></div>`;
+}
+function alertDialog({ iconName = "warning", title, message, cancel = "Cancel", confirm }) {
+  return `<div class="dialog-layer alert"><div class="dialog-box alert-box pbox brackets" role="alertdialog" aria-label="${esc(title)}">
+    <div class="dialog-head"><div class="dialog-icon">${ic(iconName, 32)}</div><h2 class="dialog-title">${title}</h2><p class="dialog-msg">${message}</p></div>
+    <div class="dialog-actions"><button class="dialog-btn" type="button" data-dialog-cancel>${cancel}</button><button class="dialog-btn danger" type="button" data-dialog-confirm>${confirm}</button></div>
+  </div></div>`;
+}
+function actionSheetDialog({ title, message, confirm, cancel = "Cancel" }) {
+  return `<div class="dialog-layer action"><div class="dialog-box action-box pbox brackets" role="alertdialog" aria-label="${title}">
+    <div class="action-head"><h2 class="dialog-title">${title}</h2><p class="dialog-msg">${message}</p></div>
+    <button class="action-btn danger" type="button" data-dialog-confirm>${confirm}</button>
+    <button class="action-btn" type="button" data-dialog-cancel>${cancel}</button>
+  </div></div>`;
+}
+function disclosureRow(label, expanded, iconName = null) {
+  const chev = ic(expanded ? "chevronDown" : "chevronRight", 16);
+  if (iconName) {
+    return `<button class="row disclosure" type="button" aria-expanded="${expanded}"><span class="ic">${ic(iconName, 32)}</span><span>${label}</span><span class="val"><span class="chev">${chev}</span></span></button>`;
+  }
+  return `<button class="row kv" type="button" aria-expanded="${expanded}"><span>${label}</span><span class="val"><span class="chev">${chev}</span></span></button>`;
+}
+function connErrorHTML(iconName, title, desc, code) {
+  return `<div class="conn-error"><span class="conn-ic">${ic(iconName, 32)}</span><h3 class="conn-title">${title}</h3><p class="conn-desc">${desc}</p><button class="code-chip" type="button" data-copy-code><span>${esc(code)}</span><span class="code-ic">${ic("copy", 16)}</span></button></div>`;
+}
+function providerBody({ mode = "new", name = "", url = "", nameFocus = false, nameError = "", urlError = "", preview = "", urlFocus = false, urlBad = false } = {}) {
+  let h = sectionHead("Provider Name") + panel(fieldBlock("", textInput(name, { placeholder: "Name", aria: "Name", focus: nameFocus, bad: !!nameError }), nameError ? errText(nameError) : ""));
+  let urlExtra = "";
+  if (urlError) urlExtra += errText(urlError);
+  if (preview) urlExtra += `<p class="hint">Example: ${esc(preview)}</p>`;
+  h += sectionHead("URL Template") + panel(fieldBlock("", textInput(url, { placeholder: "https://example.com/search?q=%s", focus: urlFocus, bad: urlBad, aria: "URL Template" }), urlExtra)) +
+    foot('Use %s as a placeholder — replaced by "Artist Album" when opening a release.');
+  if (mode === "edit") h += `<div class="group pbox panel-pad">${dangerBtn("Delete Provider", { iconName: "trash" })}</div>`;
+  return h;
+}
+function mountPhone(id, { header = "", content = "", bar = "", footer = "", overlay = "", cls = "", scroll = "", fade = false } = {}) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (cls) cls.split(" ").forEach((c) => el.classList.add(c));
+  el.innerHTML = `<div class="bg-grid"></div><div class="screen">${statusBar()}${header}${content}</div>${bar ? `<div class="bottom-bar">${bar}</div>` : ""}${footer}${overlay}${fade ? `<div class="fade-black" aria-hidden="true"></div>` : ""}<div class="scanlines"></div><div class="home-ind"></div>`;
+  if (scroll) el.dataset.scroll = scroll;
+}
+
+// ---------------------------------------------------------------- server form (OnboardingWelcomeView sheets → ServerFormView)
+const serverHeadersFooter = "Optional headers sent with every request — useful for Cloudflare Access or other reverse-proxy authentication.";
+const serverSheetHeader = `<div class="sheet-handle"></div><div class="nav-row sheet-nav"><span></span><span class="nav-title">Add Server</span><span></span></div>` + stepsHTML(1);
+
+function serverFields({
+  url = "", username = "", password = "",
+  urlFocus = false, urlBad = false, urlError = "", warn = "",
+  usernameFocus = false, headersOpen = false, headerItems = "", connError = ""
+} = {}) {
+  let h = sectionHead("Server");
+  const urlField = textInput(url, { placeholder: "https://music.example.com", focus: urlFocus, bad: urlBad, aria: "Server URL" });
+  let urlExtra = "";
+  if (urlError) urlExtra += errText(urlError);
+  if (warn) urlExtra += errText(warn);
+  h += panel(fieldBlock("Server URL", urlField, urlExtra));
+  const creds = fieldBlock("Username", textInput(username, { placeholder: "Username", focus: usernameFocus, aria: "Username" })) +
+    fieldBlock("Password", secureInput(password, { dots: 8, placeholder: "Password", eye: true }));
+  h += sectionHead("Credentials") + panel(creds);
+  if (connError) h += panel(connError, "danger-line");
+  if (headersOpen) {
+    const headers = disclosureRow("Custom Headers", true) +
+      `<div class="headers-body">${headerItems}<button class="row act add-header" type="button" data-add-header><span class="ic">${ic("plus", 32)}</span><span>Add Header</span><span></span></button></div>`;
+    h += sectionHead("Custom Headers") + panel(headers) + foot(serverHeadersFooter);
+  } else {
+    h += sectionHead("Custom Headers") + panel(disclosureRow("Custom Headers", false)) + foot(serverHeadersFooter);
+  }
+  return h;
+}
+const ctaRow = (inner) => `<div class="cta-row">${inner}</div>`;
+
+function keyboardHTML() {
+  const rows = [
+    ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+    ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
+    [["SHIFT", "fn wide"], "Z", "X", "C", "V", "B", "N", "M", ["DEL", "fn wide"]],
+    [["123", "fn wide"], ["", "space"], ["return", "fn wide go"]]
+  ];
+  return `<div class="keyboard" aria-hidden="true">${rows.map((row) => `<div class="kb-row">${row.map((k) => {
+    if (Array.isArray(k)) return `<span class="kb-key ${k[1]}">${k[0]}</span>`;
+    return `<span class="kb-key">${k}</span>`;
+  }).join("")}</div>`).join("")}</div>`;
+}
+
+mountPhone("pWelcome", {
+  cls: "plain welcome",
+  content: stepsHTML(1) + `<div class="welcome-body">
+    <h1 class="wordmark">LO-BIT</h1>
+    <div class="hero-anna"><canvas class="anna-hero" width="95" height="127" aria-label="Anna, Lo-Bit's pilot"></canvas></div>
+    <p class="tagline">Your music. Your rules.</p>
+    <p class="welcome-sub">Stream your library from your own server.<br>No subscriptions. No big tech.</p>
+    <div class="welcome-cta"><button class="primary-btn" type="button" data-goto="pServerEmpty">Connect a server</button></div>
+  </div>`
+});
+
+mountPhone("pServerEmpty", {
+  header: serverSheetHeader,
+  content: serverFields() + ctaRow(primaryBtn("Connect &amp; Save", { disabled: true }))
+});
+mountPhone("pServerFilled", {
+  header: serverSheetHeader,
+  content: serverFields({ url: "https://music.local", username: "demo", usernameFocus: true, password: "demo-pass" }) + ctaRow(primaryBtn("Connect &amp; Save"))
+});
+mountPhone("pServerKeyboard", {
+  cls: "kb",
+  header: serverSheetHeader,
+  content: serverFields({ url: "https://music.local", username: "demo", usernameFocus: true, password: "demo-pass" }) + ctaRow(primaryBtn("Connect &amp; Save")),
+  footer: keyboardHTML()
+});
+mountPhone("pServerLoading", {
+  header: serverSheetHeader,
+  content: serverFields({ url: "https://music.local", username: "demo", password: "demo-pass" }) + ctaRow(loadingBtn("Connecting…"))
+});
+mountPhone("pErrorRefused", {
+  header: serverSheetHeader,
+  content: serverFields({
+    url: "https://music.local", username: "demo", password: "demo-pass",
+    connError: connErrorHTML("warning", "Connection Refused", "The server is not accepting connections. Check the port and whether your server is running.", "cannot-connect")
+  }) + ctaRow(primaryBtn("Connect &amp; Save")),
+  scroll: "bottom"
+});
+mountPhone("pErrorAuth", {
+  header: serverSheetHeader,
+  content: serverFields({
+    url: "http://music.local", username: "demo", password: "demo-pass",
+    warn: "Unencrypted connection — make sure you are on a trusted network.",
+    connError: connErrorHTML("lock", "Authentication Failed", "Incorrect username or password.", "unauthorized")
+  }) + ctaRow(primaryBtn("Connect &amp; Save")),
+  scroll: "bottom"
+});
+mountPhone("pErrorInvalid", {
+  header: serverSheetHeader,
+  content: serverFields({
+    url: "music.local", urlFocus: true, urlBad: true,
+    urlError: "Enter a valid URL, including http:// or https://",
+    username: "demo", password: "demo-pass"
+  }) + ctaRow(primaryBtn("Connect &amp; Save"))
+});
+mountPhone("pServerHeaders", {
+  header: serverSheetHeader,
+  content: serverFields({
+    url: "https://music.local", username: "demo", password: "demo-pass",
+    headersOpen: true,
+    headerItems: headerItem({ key: "CF-Access-Client-Id", value: "proxy-secret-9f2a", dots: 10 }) +
+      headerItem({
+        key: "X Bad Header", value: "line1", dots: 6,
+        nameError: "Name 'X Bad Header' contains characters not allowed by RFC 7230.",
+        valueError: "Value contains CR, LF, or NUL — not allowed in HTTP headers."
+      })
+  }) + ctaRow(primaryBtn("Connect &amp; Save")),
+  scroll: "bottom"
+});
+
+// ---------------------------------------------------------------- cache step (OnboardingCacheStepView)
+const WAVE = [[28, .35, .72, 0], [52, .53, .65, .12], [38, .71, .78, .22], [72, .35, .60, .06], [44, .53, .70, .17], [56, .71, .68, .09], [30, .35, .75, .20]];
+const waveBars = WAVE.map(([h, o, d, delay]) => `<i style="--h:${h}px;--o:${o};--d:${d}s;--delay:${delay}s"></i>`).join("");
+const cacheFormats = ["Auto", "FLAC", "MP3 320", "MP3 192", "Opus"];
+mountPhone("pCache", {
+  cls: "has-bar",
+  content: stepsHTML(2, { optional: true }) + `
+    <div class="step-hero">
+      <div class="wave" aria-hidden="true">${waveBars}</div>
+      <h2 class="step-title">Speed things up</h2>
+      <p class="step-desc">Keep your recent tracks ready instantly,<br>even on a slow connection.</p>
+    </div>
+    <div class="group pbox cache-card">
+      <div class="cache-label">Tracks to cache</div>
+      <div class="cache-count-row">
+        <button class="count-btn" type="button" data-tracks-step="-1" aria-label="Fewer tracks">${ic("minusCircle", 48)}</button>
+        <span class="cache-num" data-tracks-out>10</span>
+        <button class="count-btn" type="button" data-tracks-step="1" aria-label="More tracks" disabled>${ic("plusCircle", 48)}</button>
+      </div>
+      <div class="cache-hint">Oldest track replaced when limit is reached</div>
+    </div>
+    <div class="format-block">
+      <div class="format-label">Cache format</div>
+      <div class="pills" role="radiogroup" aria-label="Cache format">
+        ${cacheFormats.map((f, i) => `<button class="pill${i === 0 ? " on" : ""}" type="button" role="radio" aria-checked="${i === 0}">${f}</button>`).join("")}
+      </div>
+    </div>
+    <div class="group pbox toggle-card">
+      <div class="t"><b>Use cellular data</b><span>Allow caching when not on Wi‑Fi</span></div>
+      <button class="switch" type="button" role="switch" aria-checked="false" aria-label="Use cellular data"></button>
+    </div>`,
+  bar: primaryBtn("Continue") + skipBtn()
+});
+
+// ---------------------------------------------------------------- ListenBrainz step (OnboardingListenBrainzStepView)
+const lbHeading = `<div class="step-hero">
+  <canvas class="lb-hero" width="55" height="25" aria-hidden="true"></canvas>
+  <h2 class="step-title">Track what you listen to</h2>
+  <p class="step-desc">Connect your ListenBrainz account to log your plays and discover your listening stats.</p>
+</div>`;
+function lbField(value, opts = {}, error = "") {
+  return panel(fieldBlock("ListenBrainz username", textInput(value, { placeholder: "your-username", aria: "ListenBrainz username", ...opts }), error ? errText(error) : ""));
+}
+mountPhone("pLBEmpty", {
+  cls: "has-bar",
+  content: stepsHTML(3, { optional: true }) + lbHeading + lbField("") + ctaRow(primaryBtn("Connect", { disabled: true })),
+  bar: primaryBtn("Set Up Later") + skipBtn()
+});
+mountPhone("pLBInvalid", {
+  cls: "has-bar",
+  content: stepsHTML(3, { optional: true }) + lbHeading +
+    lbField("pixel drifter", { focus: true, bad: true }, "That doesn't look like a username — check for spaces or a slash.") +
+    ctaRow(primaryBtn("Connect", { disabled: true })),
+  bar: primaryBtn("Set Up Later") + skipBtn()
+});
+mountPhone("pLBFailed", {
+  cls: "has-bar",
+  content: stepsHTML(3, { optional: true }) + lbHeading + lbField("ghost_listener") +
+    ctaRow(primaryBtn("Connect")) +
+    `<p class="center-err">No ListenBrainz user found with this username.</p>`,
+  bar: primaryBtn("Set Up Later") + skipBtn()
+});
+const lbConnectedContent = stepsHTML(3, { optional: true }) + lbHeading +
+  panel(`<div class="connected-card">
+    <div class="who"><span>Connected as</span><b>pixel_drifter</b></div>
+    <span class="status-badge"><i class="status-dot"></i>Active</span>
+  </div>`) +
+  ctaRow(dangerBtn("Disconnect"));
+mountPhone("pLBConnected", {
+  cls: "has-bar",
+  content: lbConnectedContent,
+  bar: primaryBtn("Continue") + skipBtn()
+});
+mountPhone("pLBDisconnect", {
+  cls: "has-bar",
+  content: lbConnectedContent,
+  bar: primaryBtn("Continue") + skipBtn(),
+  overlay: alertDialog({
+    title: "Disconnect from ListenBrainz?",
+    message: "Your username will be removed. You can reconnect anytime.",
+    cancel: "Cancel", confirm: "Disconnect"
+  })
+});
+
+// ---------------------------------------------------------------- external providers step (OnboardingExternalProvidersStepView + ExternalProviderEditView)
+const provHeading = `<div class="step-hero">
+  <div class="prov-hero"><span class="bob-wrap">${ic("external", 48)}</span></div>
+  <h2 class="step-title">Open releases your way</h2>
+  <p class="step-desc">Add a provider to look up albums on Discogs,<br>MusicBrainz, or anywhere you like.</p>
+</div>`;
+const addProviderBtn = (attrs = "") => `<div class="pbox accent-line mt12"><button class="add-provider" type="button"${attrs}><span class="ic">${ic("plusCircle", 32)}</span><span>Add Provider</span></button></div>`;
+mountPhone("pProvEmpty", {
+  cls: "has-bar",
+  content: stepsHTML(4, { optional: true }) + provHeading +
+    `<div class="group pbox empty-card"><b>No providers yet</b><span>Releases open in ListenBrainz by default.</span></div>` +
+    addProviderBtn(` data-goto="pProviderNew"`),
+  bar: primaryBtn("Done") + skipBtn()
+});
+const provRow = (name, cls = "") => `<div class="pbox"><button class="row kv prov${cls ? " " + cls : ""}" type="button"><span>${name}</span><span class="val"><span class="chev">${ic("chevronRight", 16)}</span></span></button></div>`;
+mountPhone("pProvList", {
+  cls: "has-bar",
+  content: stepsHTML(4, { optional: true }) + provHeading +
+    `<div class="prov-list">${provRow("Shelf Search")}${provRow("SleeveScan", "ctx-row")}</div>` +
+    addProviderBtn(` data-goto="pProviderNew"`),
+  bar: primaryBtn("Done") + skipBtn(),
+  overlay: `<div class="ctx-dim" aria-hidden="true"></div>
+    <div class="ctx-lift pbox brackets" aria-hidden="true"><div class="row kv prov"><span>SleeveScan</span><span class="val"><span class="chev">${ic("chevronRight", 16)}</span></span></div></div>
+    <div class="ctx-menu pbox brackets" role="menu" aria-label="Provider actions"><button class="menu-item" type="button" data-goto="pProviderEdit">Edit</button><button class="menu-item danger" type="button">Delete</button></div>`
+});
+mountPhone("pProviderNew", {
+  header: sheetNav("New Provider", { saveDisabled: true }),
+  content: providerBody({ mode: "new", nameFocus: true })
+});
+mountPhone("pProviderEdit", {
+  header: sheetNav("Edit Provider", { saveDisabled: false }),
+  content: providerBody({ mode: "edit", name: "SleeveScan", url: "https://shelf.example/?q=%s", urlFocus: true, preview: "https://shelf.example/?q=Orbit%20Static%20Neon%20Hangar" })
+});
+mountPhone("pProviderError", {
+  header: sheetNav("Edit Provider", { saveDisabled: true }),
+  content: providerBody({ mode: "edit", name: "SleeveScan", url: "https://shelf.example/?q=", urlBad: true, urlError: "URL must contain a %s placeholder" })
+});
+mountPhone("pProviderDelete", {
+  header: sheetNav("Edit Provider", { saveDisabled: false }),
+  content: providerBody({ mode: "edit", name: "SleeveScan", url: "https://shelf.example/?q=%s", preview: "https://shelf.example/?q=Orbit%20Static%20Neon%20Hangar" }),
+  overlay: actionSheetDialog({ title: "Delete &quot;SleeveScan&quot;?", message: "This action cannot be undone.", confirm: "Delete", cancel: "Cancel" })
+});
+
+// ---------------------------------------------------------------- complete (OnboardingCompleteView)
+mountPhone("pComplete", {
+  cls: "plain complete",
+  content: stepsHTML(5) + `<div class="done-body">
+      <div class="done-mark" aria-hidden="true"><span class="disc">${ic("circle", 72)}</span><span class="tick">${ic("check", 30)}</span></div>
+      <h2 class="done-title">You're all set.</h2>
+      <p class="done-sub">Your library is waiting.<br>Time to press play.</p>
+      <p class="done-foot foot">You can adjust everything anytime in Settings.</p>
+    </div>
+    <div class="done-cta"><button class="primary-btn" type="button" data-start-listening>Start Listening</button></div>`,
+  fade: true
+});
+
+// ---------------------------------------------------------------- Anna hero (prototype 02 idle: blink every 4 s, sparkles)
+const annaCtx = document.querySelector("#pWelcome canvas.anna-hero")?.getContext("2d");
+function drawWelcomeAnna(tick) {
+  if (!annaCtx) return;
+  const still = document.body.classList.contains("still");
+  const blink = !still && tick % 16 === 0;
+  drawAnna(annaCtx, annaFrame({ blink }), { glow: false });
+  if (!still) SPARKLES.forEach((sp, k) => { const ph = (tick + k * 2) % 6; drawSparkle(annaCtx, sp, ph < 2 ? 2 : ph < 4 ? 1 : 0); });
+}
+function drawWelcomeAnnaStill() {
+  if (!annaCtx) return;
+  drawAnna(annaCtx, annaFrame({}), { glow: false });
+}
+
+// ---------------------------------------------------------------- ListenBrainz merging circles hero (pixel canvas)
+const lbCtx = document.querySelector("#pLBEmpty canvas.lb-hero")?.getContext("2d") ||
+  document.querySelector("canvas.lb-hero")?.getContext("2d");
+const lbCtxs = [...document.querySelectorAll("canvas.lb-hero")].map((c) => c.getContext("2d"));
+function drawLBHero(tick) {
+  const still = document.body.classList.contains("still");
+  const w = 55, h = 25, cy = 12.5, r = 9.6;
+  const t = still ? 1 : (Math.sin(tick * 0.49) + 1) / 2;
+  const sep = 11 - t * 6;
+  const ax = 27.5 - sep, bx = 27.5 + sep;
+  lbCtxs.forEach((ctx) => {
+    ctx.clearRect(0, 0, w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const px = x + 0.5, py = y + 0.5;
+        const da = Math.hypot(px - ax, py - cy), db = Math.hypot(px - bx, py - cy);
+        const inA = da <= r, inB = db <= r;
+        let color = null;
+        if (inA && inB) color = "#e6fbff";
+        else if (inA) color = da > r - 3 ? (x + y) % 2 ? "#c9469b" : "#ff5ac0" : "#ff5ac0";
+        else if (inB) color = db > r - 3 ? (x + y) % 2 ? "#2fa8cc" : "#3fd9ff" : "#3fd9ff";
+        else if (t > .55) {
+          const dc = Math.hypot(px - 27.5, py - cy), gr = 6 + t * 4;
+          if (dc < gr && (x + y) % 2 === 0) color = dc < gr * .45 ? "#e6fbff" : "#3fd9ff";
+        }
+        if (color) { ctx.fillStyle = color; ctx.fillRect(x, y, 1, 1); }
+      }
+    }
+    if (!still) {
+      const sparkle = t > .78 ? [[27, 4], [28, 20], [22, 7], [33, 18]] : [];
+      sparkle.forEach(([sx, sy]) => { ctx.fillStyle = "#e6fbff"; ctx.fillRect(sx, sy, 1, 1); });
+    }
+  });
+}
+
+// ---------------------------------------------------------------- interactions
+let tick = 0;
+let cacheTracks = 10;
+const cachePhone = document.getElementById("pCache");
+function updateCacheTracks() {
+  if (!cachePhone) return;
+  const out = cachePhone.querySelector("[data-tracks-out]");
+  if (out) out.textContent = cacheTracks;
+  cachePhone.querySelectorAll("[data-tracks-step]").forEach((b) => {
+    const step = Number(b.dataset.tracksStep);
+    b.disabled = (step < 0 && cacheTracks <= 1) || (step > 0 && cacheTracks >= 10);
+  });
+}
+updateCacheTracks();
+
+document.addEventListener("click", (e) => {
+  const sw = e.target.closest(".switch");
+  if (sw) {
+    sw.setAttribute("aria-checked", sw.getAttribute("aria-checked") === "true" ? "false" : "true");
+    return;
+  }
+  const eye = e.target.closest("[data-toggle-secret]");
+  if (eye) {
+    const field = eye.closest(".field");
+    if (field) {
+      const secret = field.querySelector("[data-secret]");
+      const plain = field.querySelector("[data-plain]");
+      if (secret && plain) {
+        const reveal = plain.hidden;
+        plain.hidden = !reveal;
+        secret.hidden = reveal;
+        eye.innerHTML = ic(reveal ? "eyeOff" : "eye", 16);
+        if (eye.classList.contains("eye")) eye.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
+      }
+    }
+    return;
+  }
+  const copy = e.target.closest("[data-copy]");
+  if (copy) {
+    if (copy.disabled) return;
+    copy.innerHTML = ic("check", 16);
+    clearTimeout(copy._copyTimer);
+    copy._copyTimer = setTimeout(() => { copy.innerHTML = ic("copy", 16); }, 1500);
+    return;
+  }
+  const copyCode = e.target.closest("[data-copy-code]");
+  if (copyCode) {
+    const holder = copyCode.querySelector(".code-ic");
+    if (holder) {
+      holder.innerHTML = ic("check", 16);
+      clearTimeout(copyCode._copyTimer);
+      copyCode._copyTimer = setTimeout(() => { holder.innerHTML = ic("copy", 16); }, 1500);
+    }
+    return;
+  }
+  const addHeader = e.target.closest("[data-add-header]");
+  if (addHeader) {
+    const body = addHeader.closest(".headers-body");
+    if (body) {
+      const temp = document.createElement("div");
+      temp.innerHTML = headerItem({});
+      body.insertBefore(temp.firstElementChild, addHeader);
+    }
+    return;
+  }
+  const removeHeader = e.target.closest("[data-remove-header]");
+  if (removeHeader) {
+    const item = removeHeader.closest(".header-item");
+    if (item) item.remove();
+    return;
+  }
+  const pill = e.target.closest(".pill");
+  if (pill) {
+    const group = pill.closest(".pills");
+    if (group) group.querySelectorAll(".pill").forEach((p) => {
+      const on = p === pill;
+      p.classList.toggle("on", on);
+      p.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    return;
+  }
+  const tracksStep = e.target.closest("[data-tracks-step]");
+  if (tracksStep) {
+    cacheTracks = Math.max(1, Math.min(10, cacheTracks + Number(tracksStep.dataset.tracksStep)));
+    updateCacheTracks();
+    return;
+  }
+  const dialogBtn = e.target.closest("[data-dialog-cancel], [data-dialog-confirm]");
+  if (dialogBtn) {
+    const layer = dialogBtn.closest(".dialog-layer");
+    if (layer) layer.remove();
+    return;
+  }
+  const startListening = e.target.closest("[data-start-listening]");
+  if (startListening) {
+    const phone = startListening.closest(".phone");
+    const fade = phone && phone.querySelector(".fade-black");
+    if (fade) {
+      fade.classList.add("on");
+      clearTimeout(fade._fadeTimer);
+      fade._fadeTimer = setTimeout(() => fade.classList.remove("on"), 1300);
+    }
+    return;
+  }
+  const goto = e.target.closest("[data-goto]");
+  if (goto) {
+    const target = document.getElementById(goto.dataset.goto);
+    if (target) {
+      const behavior = document.body.classList.contains("still") ? "auto" : "smooth";
+      (target.closest(".slot") || target).scrollIntoView({ behavior, block: "center", inline: "center" });
+    }
+    return;
+  }
+});
+
+document.getElementById("readable").addEventListener("change", (e) => {
+  document.body.classList.toggle("readable", e.target.checked);
+  setTimeout(applyScrolls, 0);
+});
+document.getElementById("still").addEventListener("change", (e) => {
+  document.body.classList.toggle("still", e.target.checked);
+  drawWelcomeAnnaStill();
+  drawLBHero(tick);
+});
+
+function renderAnimations() {
+  drawWelcomeAnna(tick);
+  drawLBHero(tick);
+}
+renderAnimations();
+setInterval(() => { tick++; renderAnimations(); }, 250);
+
+// ---------------------------------------------------------------- scroll states into view
+function applyScrolls() {
+  document.querySelectorAll('.phone[data-scroll="bottom"]').forEach((p) => {
+    const screen = p.querySelector(".screen");
+    if (screen) screen.scrollTop = screen.scrollHeight;
+  });
+}
+applyScrolls();
+setTimeout(applyScrolls, 60);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(applyScrolls);
+</script>
+</body>
+</html>
