@@ -10,25 +10,28 @@ struct RootView: View {
     @AppStorage("onboardingComplete") private var onboardingComplete = false
 
     var body: some View {
-        if let serverState = container?.serverState {
-            if serverState.isLoadingPersistedState {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if serverState.activeServer != nil && onboardingComplete {
-                #if os(macOS)
-                RootViewMacOS()
-                    .accentColor(.loBitAccent)
-                    .launchedScreen("root.main")
-                #else
-                MainTabView()
-                    .accentColor(.loBitAccent)
-                    .launchedScreen("root.main")
-                #endif
-            } else {
-                OnboardingView()
-                    .launchedScreen("root.onboarding")
+        Group {
+            if let serverState = container?.serverState {
+                if serverState.isLoadingPersistedState {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if serverState.activeServer != nil && onboardingComplete {
+                    #if os(macOS)
+                    RootViewMacOS()
+                        .accentColor(.loBitAccent)
+                        .launchedScreen("root.main")
+                    #else
+                    MainTabView()
+                        .accentColor(.loBitAccent)
+                        .launchedScreen("root.main")
+                    #endif
+                } else {
+                    OnboardingView()
+                        .launchedScreen("root.onboarding")
+                }
             }
         }
+        .dismissesKeyboardOnTapOutside()
     }
 }
 
