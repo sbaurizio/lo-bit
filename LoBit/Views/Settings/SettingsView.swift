@@ -4,6 +4,9 @@
 // See LICENSE file in the project root for full license information.
 
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct SettingsView: View {
     @Environment(\.appContainer) private var container
@@ -355,6 +358,16 @@ struct SettingsView: View {
 
 /// First section of the iOS Settings screen: readability switches and the pixel theme gallery.
 private struct AppearanceSettingsSection: View {
+    @Environment(\.openURL) private var openURL
+
+    /// Name of the language the app is running in, in that language (e.g. "Italiano").
+    private static var currentLanguageName: String {
+        let code = Bundle.main.preferredLocalizations.first ?? "en"
+        let locale = Locale(identifier: code)
+        let name = locale.localizedString(forIdentifier: code) ?? code
+        return name.prefix(1).uppercased() + name.dropFirst()
+    }
+
     var body: some View {
         @Bindable var store = ThemeStore.shared
         PixelSettingsSection(
@@ -398,6 +411,33 @@ private struct AppearanceSettingsSection: View {
                     .lineLimit(1)
                 }
             }
+            .pixelSettingsRow()
+            .pixelSettingsRowDivider()
+
+            Button {
+                // iOS shows its per-app language picker on the app's Settings page.
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    openURL(url)
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    PixelSettingsRowLabel(
+                        "Language",
+                        icon: .textA,
+                        systemImage: "globe",
+                        legacyColor: .blue,
+                        subtitle: "Opens iOS Settings for Lo-Bit"
+                    )
+                    Spacer(minLength: 8)
+                    PixelSettingsValue(macStyle: .secondary) {
+                        Text(verbatim: Self.currentLanguageName)
+                    }
+                    .lineLimit(1)
+                    PixelIcon(.chevronRight, size: 16, color: Color(pixelHex: store.palette.line))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             .pixelSettingsRow()
             .pixelSettingsRowDivider()
 
