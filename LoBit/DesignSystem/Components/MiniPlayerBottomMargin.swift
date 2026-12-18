@@ -21,12 +21,18 @@ nonisolated enum PixelBottomBarsMetrics {
     /// inset while the keyboard animates away can never throw the bars off screen.
     static let maxHomeIndicatorInset: CGFloat = 34
 
+    /// Side inset of the bars. Together with `bottomOffset` it keeps the tab bar's square bottom
+    /// corners inside the display's rounded corners (radius ~55-62 pt on home-indicator iPhones):
+    /// at 10 pt from the bottom and 12 pt from the side they were cut off.
+    static let horizontalInset: CGFloat = 16
+
     /// Distance from the physical screen bottom to the tab bar's bottom edge. With a home indicator
-    /// (inset 34) the bars overlap 24 pt of the safe area and keep 10 pt at the bottom; phones
-    /// without one (SE, inset 0) keep a 6 pt gap.
+    /// (inset 34) the bars overlap 12 pt of the safe area and keep 22 pt at the bottom, the lowest
+    /// they can sit without the rounded display corners clipping them; phones without one
+    /// (SE, inset 0) keep a 6 pt gap.
     static func bottomOffset(forSafeAreaInset inset: CGFloat) -> CGFloat {
         let homeIndicatorInset = min(max(inset, 0), maxHomeIndicatorInset)
-        return max(homeIndicatorInset - 24, 6)
+        return max(homeIndicatorInset - 12, 6)
     }
 
     /// Extra bottom content margin (on top of the scroll view's own bottom safe area) so content

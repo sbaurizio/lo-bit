@@ -146,7 +146,7 @@ struct MainTabView: View {
                             }
                             PixelTabBar(selection: pixelTabSelection)
                         }
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, PixelBottomBarsMetrics.horizontalInset)
                         .padding(.bottom, barsBottomPadding)
                         .background {
                             Color(pixelHex: ThemeStore.shared.palette.bg)
