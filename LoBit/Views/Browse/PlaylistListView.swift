@@ -161,13 +161,10 @@ struct PlaylistListView: View {
 
     @ViewBuilder
     private func content(_ vm: PlaylistListViewModel) -> some View {
-        if vm.isLoading && vm.playlists.isEmpty {
-            #if os(iOS)
-            PixelPlaylistListLoadingState()
-            #else
-            LoadingStateView()
-            #endif
-        } else if container?.serverState.isOnline == false && vm.playlists.isEmpty {
+        // Offline first, whatever the view model still holds: a list loaded before the server went
+        // away would open playlists that can no longer be fetched, and a load stuck waiting on the
+        // unreachable server would keep the spinner up.
+        if container?.serverState.isOnline == false {
             if let serverId = container?.serverState.activeServer?.id {
                 OfflinePlaylistContent(serverId: serverId)
             } else {
@@ -185,6 +182,12 @@ struct PlaylistListView: View {
                 )
                 #endif
             }
+        } else if vm.isLoading && vm.playlists.isEmpty {
+            #if os(iOS)
+            PixelPlaylistListLoadingState()
+            #else
+            LoadingStateView()
+            #endif
         } else if let error = vm.error, vm.playlists.isEmpty {
             #if os(iOS)
             PixelPlaylistListEmptyState(
