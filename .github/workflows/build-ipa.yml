@@ -2,7 +2,6 @@ name: Build unsigned IPA
 
 # Builds an unsigned iOS .ipa for sideloading (Sideloadly re-signs it with the user's Apple ID).
 
-
 on:
   push:
     branches: [main]

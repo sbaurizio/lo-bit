@@ -31,9 +31,8 @@ pilot, or both. This page is the entry point for people and AI agents who want t
   `python tools/pilots/make-sprite.py --help` for every option and the Susie example. Write
   output to `theme-packs/build/` (gitignored) or a scratch folder — never commit generated
   frames.
-- **[Theme system in Swift](../theme-system.md)** (`docs/theme-system.md`) and
-  **[Handoff](../HANDOFF.md)** (`docs/HANDOFF.md`): how the pixel skin is built, current state and
-  compile pitfalls. For maintainers only, `tools/pilots/make-pilot-data.js` turns the approved
+- **[Theme system in Swift](../theme-system.md)** (`docs/theme-system.md`): how the pixel skin is
+  built. For maintainers only, `tools/pilots/make-pilot-data.js` turns the approved
   prototype sprite JSON into the generated built-in pilot data Swift file.
 
 ## Rules in one place
@@ -98,8 +97,8 @@ pilot, or both. This page is the entry point for people and AI agents who want t
 - **Do not ship invalid frames**: no transparency/alpha, no non-PNG files, not other sizes than
   95 × 127, not over 256 KiB, and never more than 8 sparkles or points outside the frame.
 - **Do not edit app Swift files or `LoBit/Localizable.xcstrings` when authoring a pack.** If you
-  are changing app code (for example built-in themes/pilots), follow `CLAUDE.md`,
-  `CONTRIBUTING.md` and the compile pitfalls in `docs/HANDOFF.md`, touch only the files your
+  are changing app code (for example built-in themes/pilots), follow
+  `CONTRIBUTING.md`, touch only the files your
   task lists, and leave choices to the maintainer.
 - **Do not rely on undocumented keys or future formats**: `format` must be `1`; unknown keys are
   ignored and other formats are rejected.
