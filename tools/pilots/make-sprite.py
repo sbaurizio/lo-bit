@@ -12,7 +12,8 @@ dither) -> base.png.  Optional options derive the animation frames from that
 same 32-colour sprite:
 
   blink.png  --eyes (and --skin-sample)  closed eyes with a 1-px lash line
-  sing.png   --mouth                      dark open-mouth row
+  sing.png   --jaw (recommended)          mouth opens wider: lower lip/tongue drop
+             --mouth                      older mode: one dark row across the mouth
   glow.png   --glow (optional --glow-colors)  brightened accessory lights
   preview.png always written: every frame at 4x plus a zoomed face strip
 
@@ -23,6 +24,10 @@ of detail, eyes shrink to 1-2 px and the blink/sing patches have nothing to
 work with.  Cropping to a head-and-shoulders portrait lets every output pixel
 show a bigger piece of the drawing, so outlines stay crisp and the eyes and
 mouth stay several pixels wide - the same pixel density as Anna.
+
+A source that is already 95x127 (for example the base.png of an existing pack)
+is used as base.png as-is, so you can add or redo animation frames for a pilot
+you already made without re-cropping the drawing.
 """
 
 import argparse
@@ -141,7 +146,7 @@ def darkest_reddish_colour(palette):
     candidates = []
     for colour in palette:
         hue, saturation = hue_saturation(colour)
-        if 0.0 <= hue <= 30.0 and saturation >= 0.35:
+        if (hue <= 30.0 or hue >= 330.0) and saturation >= 0.35:
             candidates.append(colour)
     if not candidates:
         candidates = [
@@ -240,6 +245,25 @@ def parse_mouth(text):
             % (text, FRAME_W, FRAME_H)
         )
     return (x0, x1, y)
+
+
+def parse_jaw(text):
+    parts = [part.strip() for part in text.split(",")]
+    if len(parts) not in (4, 5):
+        raise SpriteError("--jaw expects x0,x1,ysplit,y1 or x0,x1,ysplit,y1,drop, got %r" % text)
+    try:
+        values = [int(part) for part in parts]
+    except ValueError:
+        raise SpriteError("--jaw expects whole numbers, got %r" % text)
+    x0, x1, ysplit, y1 = values[:4]
+    drop = values[4] if len(values) == 5 else 2
+    if not (0 <= x0 <= x1 < FRAME_W and 0 <= ysplit <= y1 < FRAME_H):
+        raise SpriteError(
+            "--jaw %r is outside the %dx%d sprite (expected x0,x1,ysplit,y1)" % (text, FRAME_W, FRAME_H)
+        )
+    if not 1 <= drop <= 4:
+        raise SpriteError("--jaw drop must be 1 to 4 pixels, got %d" % drop)
+    return (x0, x1, ysplit, y1, drop)
 
 
 def parse_glow(text):
@@ -464,6 +488,39 @@ def make_sing(base, palette, mouth):
     return out, colour
 
 
+def make_sing_jaw(base, palette, jaw):
+    """Open the mouth wider: every non-skin pixel of the lower mouth (rows ysplit..y1 in the
+    box: lower lip, tongue) moves down by `drop` rows, and the gap it leaves becomes the
+    mouth interior (the darkest red-ish palette colour). Skin is the most common colour in
+    the box. Nothing is drawn over the upper lip or teeth."""
+    x0, x1, ysplit, y1, drop = jaw
+    counts = {}
+    for y in range(ysplit - 3 if ysplit >= 3 else 0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            colour = base.getpixel((x, y))
+            counts[colour] = counts.get(colour, 0) + 1
+    skin = max(counts, key=counts.get)
+    # Prefer the darkest red already used around the mouth (lip shadow, inner mouth).
+    mouth_colours = [c for c in counts if rgb_distance(c, skin) > 24]
+    interior = darkest_reddish_colour(mouth_colours) if mouth_colours else darkest_reddish_colour(palette)
+    lower = [(x, y) for y in range(ysplit, y1 + 1) for x in range(x0, x1 + 1)
+             if rgb_distance(base.getpixel((x, y)), skin) > 24]
+    if not lower:
+        raise SpriteError("--jaw found no mouth pixels below row %d in the box (only skin)" % ysplit)
+    moved = {}
+    for (x, y) in lower:
+        if y + drop < FRAME_H:
+            moved[(x, y + drop)] = base.getpixel((x, y))
+    for (x, y) in lower:
+        for step in range(drop):
+            if (x, y + step) not in moved:
+                moved[(x, y + step)] = interior
+    out = base.copy()
+    for (x, y), colour in moved.items():
+        out.putpixel((x, y), colour)
+    return out, interior
+
+
 def make_glow(base, palette, glow_box, glow_colours):
     """Brighten the lit accessory pixels inside the box 45% toward white."""
     x0, x1, y0, y1 = glow_box
@@ -666,11 +723,18 @@ def run(args):
     eye_boxes = parse_eye_boxes(args.eyes) if args.eyes is not None else None
     skin_sample = parse_skin_sample(args.skin_sample) if args.skin_sample is not None else None
     mouth = parse_mouth(args.mouth) if args.mouth is not None else None
+    jaw = parse_jaw(args.jaw) if args.jaw is not None else None
+    if mouth is not None and jaw is not None:
+        raise SpriteError("use either --jaw or --mouth, not both")
     glow_box = parse_glow(args.glow) if args.glow is not None else None
     if args.glow_colors is not None and glow_box is None:
         raise SpriteError("--glow-colors needs --glow x0,x1,y0,y1")
 
-    base = build_base(image, crop_box, args.saturation)
+    if image.size == (FRAME_W, FRAME_H) and args.crop is None:
+        # Already a sprite (e.g. an existing pack's base.png): keep it exactly.
+        base = image.convert("RGB")
+    else:
+        base = build_base(image, crop_box, args.saturation)
     palette = sprite_palette(base)
 
     frames = [("base", base)]
@@ -680,6 +744,9 @@ def run(args):
         frames.append(("blink", blink))
     if mouth is not None:
         sing, mouth_colour = make_sing(base, palette, mouth)
+        frames.append(("sing", sing))
+    if jaw is not None:
+        sing, mouth_colour = make_sing_jaw(base, palette, jaw)
         frames.append(("sing", sing))
     if glow_box is not None:
         glow, glow_targets, glow_note = make_glow(base, palette, glow_box, args.glow_colors)
@@ -698,7 +765,10 @@ def run(args):
         size = save_frame(frame, os.path.join(out_dir, name + ".png"))
         written.append((name, size))
     preview_path = os.path.join(out_dir, "preview.png")
-    write_preview(preview_path, frames, preview_face_box(eye_boxes, mouth, glow_box))
+    face_boxes = list(eye_boxes or [])
+    if jaw is not None:
+        face_boxes.append((jaw[0], jaw[1], max(0, jaw[2] - 3), min(FRAME_H - 1, jaw[3] + jaw[4])))
+    write_preview(preview_path, frames, preview_face_box(face_boxes or None, mouth, glow_box))
 
     # Mention stale frames from a previous run with different options.
     produced = {name for name, _ in frames}
@@ -717,7 +787,7 @@ def run(args):
     print("  %-12s %d bytes" % ("preview.png", os.path.getsize(preview_path)))
     if eye_boxes is not None:
         print("Blink skin: #%02x%02x%02x" % skin_base)
-    if mouth is not None:
+    if mouth is not None or jaw is not None:
         print("Sing mouth colour: #%02x%02x%02x" % mouth_colour)
     if glow_box is not None:
         if glow_targets is None:
@@ -780,6 +850,14 @@ def build_parser():
         help="inclusive mouth columns x0..x1 and row y in sprite pixels, e.g. 36,44,69 "
              "(the row sits one pixel below the mouth line). Enables sing.png: paints that "
              "row with the darkest red-ish palette colour.",
+    )
+    parser.add_argument(
+        "--jaw",
+        metavar="x0,x1,ysplit,y1[,drop]",
+        help="box around the mouth in sprite pixels, split at the row where the lower lip / "
+             "tongue starts, e.g. 33,47,68,74. Enables sing.png: the lower part of the mouth "
+             "drops by drop rows (default 2) and the gap becomes the dark mouth interior, so "
+             "the mouth opens wider instead of showing a dark line. Replaces --mouth.",
     )
     parser.add_argument(
         "--glow",

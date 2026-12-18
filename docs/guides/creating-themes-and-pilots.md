@@ -62,7 +62,7 @@ pilot, or both. This page is the entry point for people and AI agents who want t
 2. For a pilot, prepare a character drawing (head-and-shoulders or waist-up, 3/4 view, plain
    dark background, bold outlines, big simple shapes; pixel-art-style sources are crispest) and
    run `tools/pilots/make-sprite.py` with `--out theme-packs/build/<name>`. Open `preview.png`
-   and adjust `--crop`, `--eyes`, `--skin-sample`, `--mouth`, `--glow` until the frames look
+   and adjust `--crop`, `--eyes`, `--skin-sample`, `--jaw`, `--glow` until the frames look
    right (details and the Susie example command: README → Pilots).
 3. Copy only the frames you need (`base.png` and optionally `blink.png`, `sing.png`, `glow.png`
    — not `preview.png`) into `<pack>/pilot/` and add the `"pilot"` object to `theme.json`

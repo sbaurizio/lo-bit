@@ -270,9 +270,13 @@ gitignored — **do not commit generated frames**).
      common colour is the skin tone used to erase the eyes. If omitted, the tool samples the
      most common colour inside the eye boxes themselves; giving an explicit cheek sample is
      safer on unusual art.
-   - **Mouth:** the columns of the open mouth and the row one pixel below the mouth line:
-     `--mouth x0,x1,y` inclusive, for example `--mouth 36,44,69`. The tool paints that row with
-     the darkest warm red in the palette, turning the smile into a singing mouth.
+   - **Mouth (recommended: `--jaw`):** a box around the whole mouth, split at the row where the
+     lower lip / tongue starts: `--jaw x0,x1,ysplit,y1` inclusive, for example
+     `--jaw 33,47,68,74`. For `sing.png` the lower part of the mouth drops by 2 rows (add a fifth
+     number, 1–4, to change it) and the gap becomes the dark mouth interior, so the mouth opens
+     wider. This works best when `base.png` has a closed or slightly open mouth.
+     The older `--mouth x0,x1,y` only paints one dark row across the mouth; on a drawing whose
+     mouth is already open it looks like a black line flickering on and off.
    - **Glow:** a box around the lit accessory (for example her headset ear cup):
      `--glow x0,x1,y0,y1` inclusive, for example `--glow 62,86,30,66`. The tool brightens the
      yellow and cyan/teal light colours inside the box 45 % toward white (like the built-in
@@ -286,7 +290,7 @@ gitignored — **do not commit generated frames**).
    concept art in `design-prototypes/_refs/`; it is not committed to the repository):
 
    ```
-   python tools/pilots/make-sprite.py design-prototypes/_refs/susie-concept-03.png --out theme-packs/build/susie --crop 190,75,760,835 --eyes "21,34,47,58;43,56,44,53" --skin-sample 28,38,58,64 --mouth 36,44,69 --glow 62,86,30,66
+   python tools/pilots/make-sprite.py design-prototypes/_refs/susie-concept-03.png --out theme-packs/build/susie --crop 190,75,760,835 --eyes "21,34,47,58;43,56,44,53" --skin-sample 28,38,58,64 --jaw 33,47,68,74 --glow 62,86,30,66
    ```
 
    On Windows Command Prompt you can split a long command with `^` at the end of each line, or
@@ -299,7 +303,8 @@ gitignored — **do not commit generated frames**).
      becomes the sampled skin colour, then a 1-px lash line in the darkest palette colour is
      drawn across the lower-middle of the box with its ends raised 1 px. Skin colours close to
      the sample and hair-like colours that continue from outside the box are kept.
-   - `sing.png` (with `--mouth`) — that row is painted with the darkest red-ish palette colour.
+   - `sing.png` (with `--jaw`) — the lower lip and tongue move down and the gap is filled with the
+     darkest red already used around the mouth (with `--mouth`: one row painted dark red).
    - `glow.png` (with `--glow`) — the accessory lights in the box are brightened 45 % toward
      white.
    - `preview.png` — always written: all generated frames side by side at 4×, plus a zoomed
@@ -312,8 +317,14 @@ gitignored — **do not commit generated frames**).
      outside the boxes where possible.
    - *Skin tone looks wrong (blink patch a different colour from the face):* move
      `--skin-sample` onto plain cheek/forehead skin.
-   - *Sing row erases the lip or tongue instead of the mouth interior:* adjust `--mouth`
-     `x0,x1` and `y` by a pixel and rerun.
+   - *Sing moves the chin or misses part of the lip:* adjust the `--jaw` box and the split row by
+     a pixel and rerun.
+
+   **Redoing the frames of a pilot you already made.** Give the tool your existing `base.png`
+   (95 × 127) instead of the drawing: it is used exactly as it is, and only the frames you ask
+   for are generated, for example
+   `python tools/pilots/make-sprite.py mypack\pilot\base.png --out theme-packs/build/fix --jaw 33,47,68,74`.
+   Copy the new `sing.png` into the pack's `pilot/` folder and zip the pack again.
    - *Glow has a visible bright rectangle or too little change:* tighten `--glow` to the
      accessory; or use `--glow-colors` to pick the lit palette colours.
    - *Colours look muddy:* try `--saturation 1.2` or `1.3`.
