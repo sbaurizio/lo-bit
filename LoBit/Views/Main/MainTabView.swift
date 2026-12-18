@@ -74,6 +74,17 @@ struct MainTabView: View {
         }
     }
 
+    private static let trackedTabs: [AppTab] = [
+        .home, .discover, .search, .playlists, .settings, .albums, .artists, .songs, .favorites, .downloads
+    ]
+
+    /// Depth of every tab's stack, watched as one value to reopen the player (see below).
+    private var pathCounts: [AppTab: Int] {
+        var counts: [AppTab: Int] = [:]
+        for tab in Self.trackedTabs { counts[tab] = pathCount(for: tab) }
+        return counts
+    }
+
     /// Reopens the full player when the page opened from it is popped directly (back button or
     /// swipe); any other path change past the marked position just clears the marker.
     private func handlePathCountChange(for tab: AppTab, oldCount: Int, newCount: Int) {
@@ -424,38 +435,12 @@ struct MainTabView: View {
         .onChange(of: hasTrack) { _, isPlaying in
             if !isPlaying { playerReturnMarker = nil }
         }
-        .onChange(of: homePath.count) { oldCount, newCount in
-            handlePathCountChange(for: .home, oldCount: oldCount, newCount: newCount)
-        }
-        .onChange(of: discoverPath.count) { oldCount, newCount in
-            handlePathCountChange(for: .discover, oldCount: oldCount, newCount: newCount)
-        }
-        .onChange(of: searchPath.count) { oldCount, newCount in
-            handlePathCountChange(for: .search, oldCount: oldCount, newCount: newCount)
-        }
-        .onChange(of: playlistsPath.count) { oldCount, newCount in
-            handlePathCountChange(for: .playlists, oldCount: oldCount, newCount: newCount)
-        }
-        .onChange(of: settingsPath.count) { oldCount, newCount in
-            handlePathCountChange(for: .settings, oldCount: oldCount, newCount: newCount)
-        }
-        .onChange(of: libraryPaths[.playlists]?.count ?? 0) { oldCount, newCount in
-            handlePathCountChange(for: .playlists, oldCount: oldCount, newCount: newCount)
-        }
-        .onChange(of: libraryPaths[.albums]?.count ?? 0) { oldCount, newCount in
-            handlePathCountChange(for: .albums, oldCount: oldCount, newCount: newCount)
-        }
-        .onChange(of: libraryPaths[.artists]?.count ?? 0) { oldCount, newCount in
-            handlePathCountChange(for: .artists, oldCount: oldCount, newCount: newCount)
-        }
-        .onChange(of: libraryPaths[.songs]?.count ?? 0) { oldCount, newCount in
-            handlePathCountChange(for: .songs, oldCount: oldCount, newCount: newCount)
-        }
-        .onChange(of: libraryPaths[.favorites]?.count ?? 0) { oldCount, newCount in
-            handlePathCountChange(for: .favorites, oldCount: oldCount, newCount: newCount)
-        }
-        .onChange(of: libraryPaths[.downloads]?.count ?? 0) { oldCount, newCount in
-            handlePathCountChange(for: .downloads, oldCount: oldCount, newCount: newCount)
+        // One watcher over every tab's depth: eleven separate `.onChange` modifiers made this body
+        // too slow for the type checker.
+        .onChange(of: pathCounts) { old, new in
+            for (tab, newCount) in new {
+                handlePathCountChange(for: tab, oldCount: old[tab] ?? 0, newCount: newCount)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .loBitNavigateToArtist)) { note in
             guard let id   = note.userInfo?["artistId"]   as? String,
