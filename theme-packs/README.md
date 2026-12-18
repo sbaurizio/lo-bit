@@ -46,7 +46,7 @@ them.
 | Key | Type | Required | Rules |
 |---|---|---|---|
 | `format` | integer | yes | Must be `1`. Any other value fails with `Theme pack format <n> is not supported (only format 1 is supported).` |
-| `id` | string | yes | 1–40 characters, only lowercase letters `a`–`z`, digits `0`–`9` and `-`. Used as the folder name under `Application Support/Lo-Bit/Themes/`. The ids of the built-in themes (`holographic-night`, `hero-pop`, `ember-dusk`) are reserved. Keep it stable across releases so re-importing replaces the old pack. |
+| `id` | string | yes | 1–40 characters, only lowercase letters `a`–`z`, digits `0`–`9` and `-`. Used as the folder name under `Application Support/Lo-Bit/Themes/`. The ids of the built-in themes (`holographic-night`, `hero-pop`, `ember-dusk`, `sunset-shore`) are reserved. Keep it stable across releases so re-importing replaces the old pack. |
 | `name` | string | yes | Display name shown on the Theme screen. |
 | `author` | string | yes | Author name; shown on the Theme screen under "Pack contents". |
 | `version` | string | yes | Free-form version string (for example `"1.0"`); shown as `Imported pack · v<version>`. |
@@ -480,7 +480,7 @@ removed.
 | `theme.json has an invalid palette colour (expected #rrggbb).` | A palette value is not `#` + 6 hex digits. |
 | `Theme pack format <n> is not supported (only format 1 is supported).` | `format` is not `1`. |
 | `theme.json has an invalid theme id.` | `id` is empty, longer than 40 characters, or contains anything other than `a`–`z`, `0`–`9`, `-`. |
-| `The theme id "<id>" is reserved for the built-in theme.` | `id` is the id of a built-in theme (`holographic-night`, `hero-pop`, `ember-dusk`). |
+| `The theme id "<id>" is reserved for the built-in theme.` | `id` is the id of a built-in theme (`holographic-night`, `hero-pop`, `ember-dusk`, `sunset-shore`). |
 | `theme.json references an unsafe font path: <path>` | `font.file` escapes `fonts/` or contains `..` / `\`. |
 | `The theme pack is missing the font file <path>.` | `font.file` is not present in the archive. |
 | `The font "<name>" could not be registered.` | CoreText rejected the font file (corrupt or unsupported). |

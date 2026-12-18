@@ -62,8 +62,18 @@ nonisolated struct PixelTheme: Codable, Sendable, Equatable, Identifiable {
         isBuiltIn: true
     )
 
+    static let sunsetShore = PixelTheme(
+        id: "sunset-shore",
+        name: "Sunset Shore",
+        author: "Lo-Bit",
+        version: "1",
+        palette: .sunsetShore,
+        fontPostScriptName: nil,
+        isBuiltIn: true
+    )
+
     /// Every theme that ships inside the app, in display order. Their ids are reserved:
     /// theme packs cannot use them, and they cannot be removed.
-    static let builtIns: [PixelTheme] = [.holographicNight, .heroPop, .emberDusk]
+    static let builtIns: [PixelTheme] = [.holographicNight, .heroPop, .emberDusk, .sunsetShore]
     static let builtInIDs: Set<String> = Set(builtIns.map(\.id))
 }

@@ -57,6 +57,20 @@ nonisolated struct PixelPalette: Codable, Sendable, Equatable {
         grid: "#2e1e29"
     )
 
+    /// Dusk plum with sunset peach and pink.
+    static let sunsetShore = PixelPalette(
+        bg: "#1c1220",
+        bg2: "#3c2733",
+        panel: "#2e1d2c",
+        line: "#7e567e",
+        hi: "#fdfade",
+        accent: "#ffb183",
+        accent2: "#f09fd0",
+        text: "#fbe9ef",
+        dim: "#c9a2c4",
+        grid: "#29192a"
+    )
+
     var isValid: Bool {
         for hex in colors {
             guard hex.count == 7, hex.hasPrefix("#"), PixelRGB(hex: hex) != nil else {
