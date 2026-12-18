@@ -21,6 +21,8 @@ struct MainTabView: View {
     /// Settings pages are pushed with destination links, which `settingsPath` does not hold:
     /// a new id rebuilds the Settings stack at its root when the Settings tab is tapped again.
     @State private var settingsStackID = UUID()
+    /// False while a settings page is pushed over the Settings root.
+    @State private var settingsAtRoot = true
     /// Navigation paths of the iPad sidebar library tabs, keyed by tab. `LibraryNavigationView`
     /// binds to its entry so the full player can push an album or artist on whichever tab the
     /// user is on.
@@ -233,9 +235,10 @@ struct MainTabView: View {
                     if selectedTab == .search { searchPath = NavigationPath() }
                     selectedTab = .search
                 case .settings:
-                    if selectedTab == .settings {
+                    if selectedTab == .settings, !settingsAtRoot || !settingsPath.isEmpty {
                         settingsPath = NavigationPath()
-                        withAnimation(.easeOut(duration: 0.2)) { settingsStackID = UUID() }
+                        settingsStackID = UUID()
+                        settingsAtRoot = true
                     }
                     selectedTab = .settings
                 }
@@ -340,6 +343,8 @@ struct MainTabView: View {
                                 HomeDestinationView(destination: destination)
                             }
                             .enableSwipeBack()
+                            .onAppear { settingsAtRoot = true }
+                            .onDisappear { settingsAtRoot = false }
                     }
                     .id(settingsStackID)
                     .toolbar(.hidden, for: .tabBar)
