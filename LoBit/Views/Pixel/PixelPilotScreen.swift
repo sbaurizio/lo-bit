@@ -42,7 +42,8 @@ struct PixelPilotScreen: View {
                 selectedPreview(
                     pilotOnLeft: $store.pilotOnLeft,
                     pilotSings: $store.pilotSings,
-                    pilotBlinks: $store.pilotBlinks
+                    pilotBlinks: $store.pilotBlinks,
+                    pilotAnimates: $store.pilotAnimates
                 )
 
                 Button {
@@ -170,7 +171,8 @@ struct PixelPilotScreen: View {
     private func selectedPreview(
         pilotOnLeft: Binding<Bool>,
         pilotSings: Binding<Bool>,
-        pilotBlinks: Binding<Bool>
+        pilotBlinks: Binding<Bool>,
+        pilotAnimates: Binding<Bool>
     ) -> some View {
         let store = ThemeStore.shared
         let palette = store.palette
@@ -275,7 +277,28 @@ struct PixelPilotScreen: View {
                         .frame(minHeight: 52)
                     }
                     PixelDivider()
-                    Toggle(isOn: pilotSingsBinding(pilotSings, isEnabled: store.showsPilot)) {
+                    Toggle(isOn: pilotSingsBinding(pilotAnimates, isEnabled: store.showsPilot)) {
+                        HStack(spacing: 10) {
+                            PixelIcon(.motion, size: 32, color: accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Animate pilot")
+                                    .pixelFont(.body)
+                                    .foregroundStyle(text)
+                                Text("Off: the portrait stays completely still")
+                                    .pixelFont(.caption)
+                                    .foregroundStyle(dim)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .toggleStyle(.pixel)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 52)
+                    .disabled(!store.showsPilot)
+                    .opacity(store.showsPilot ? 1 : 0.4)
+                    PixelDivider()
+                    Toggle(isOn: pilotSingsBinding(pilotSings, isEnabled: store.showsPilot && store.pilotAnimates)) {
                         HStack(spacing: 10) {
                             PixelIcon(.mic, size: 32, color: accent)
                             VStack(alignment: .leading, spacing: 2) {
@@ -293,10 +316,10 @@ struct PixelPilotScreen: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .frame(minHeight: 52)
-                    .disabled(!store.showsPilot)
-                    .opacity(store.showsPilot ? 1 : 0.4)
+                    .disabled(!(store.showsPilot && store.pilotAnimates))
+                    .opacity(store.showsPilot && store.pilotAnimates ? 1 : 0.4)
                     PixelDivider()
-                    Toggle(isOn: pilotSingsBinding(pilotBlinks, isEnabled: store.showsPilot)) {
+                    Toggle(isOn: pilotSingsBinding(pilotBlinks, isEnabled: store.showsPilot && store.pilotAnimates)) {
                         HStack(spacing: 10) {
                             PixelIcon(.face, size: 32, color: accent)
                             VStack(alignment: .leading, spacing: 2) {
@@ -314,8 +337,8 @@ struct PixelPilotScreen: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .frame(minHeight: 52)
-                    .disabled(!store.showsPilot)
-                    .opacity(store.showsPilot ? 1 : 0.4)
+                    .disabled(!(store.showsPilot && store.pilotAnimates))
+                    .opacity(store.showsPilot && store.pilotAnimates ? 1 : 0.4)
                 }
             }
         }

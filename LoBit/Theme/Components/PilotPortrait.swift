@@ -372,7 +372,7 @@ struct PilotPortrait: View {
     var body: some View {
         let store = ThemeStore.shared
         let pilot = PilotCatalog.pilot(id: store.pilotId)
-        let motionAllowed = !store.reduceMotion && !systemReduceMotion
+        let motionAllowed = !store.reduceMotion && !systemReduceMotion && store.pilotAnimates
         let live = isActive && motionAllowed
         let sings = store.pilotSings
         let blinks = store.pilotBlinks

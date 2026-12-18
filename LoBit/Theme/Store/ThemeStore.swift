@@ -55,6 +55,12 @@ final class ThemeStore {
             UserDefaults.standard.set(pilotSings, forKey: Self.pilotSingsKey)
         }
     }
+    /// False keeps the pilot portrait completely still: no blink, sing, glow or sparkles.
+    var pilotAnimates: Bool {
+        didSet {
+            UserDefaults.standard.set(pilotAnimates, forKey: Self.pilotAnimatesKey)
+        }
+    }
     /// True when the pilot blinks (closed-eyes frame every few seconds).
     var pilotBlinks: Bool {
         didSet {
@@ -107,6 +113,7 @@ final class ThemeStore {
     private static let pilotOnLeftKey = "pixelTheme.pilotOnLeft"
     private static let pilotSingsKey = "pixelTheme.pilotSings"
     private static let pilotBlinksKey = "pixelTheme.pilotBlinks"
+    private static let pilotAnimatesKey = "pixelTheme.pilotAnimates"
     private static let playerCoverFirstKey = "pixelTheme.playerCoverFirst"
 
     init() {
@@ -147,6 +154,7 @@ final class ThemeStore {
         pilotOnLeft = (defaults.object(forKey: Self.pilotOnLeftKey) as? Bool) ?? true
         pilotSings = (defaults.object(forKey: Self.pilotSingsKey) as? Bool) ?? true
         pilotBlinks = (defaults.object(forKey: Self.pilotBlinksKey) as? Bool) ?? true
+        pilotAnimates = (defaults.object(forKey: Self.pilotAnimatesKey) as? Bool) ?? true
         playerCoverFirst = defaults.bool(forKey: Self.playerCoverFirstKey)
     }
 
