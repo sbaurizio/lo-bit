@@ -37,3 +37,6 @@ altstore-adp/
 design-prototypes/_refs/
 
 theme-packs/build/
+
+# Local delegation briefs (may name local paths)
+docs/briefs-wip/
