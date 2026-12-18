@@ -4,6 +4,9 @@
 // See LICENSE file in the project root for full license information.
 
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct MainTabView: View {
     @Environment(\.appContainer) private var container
@@ -22,6 +25,11 @@ struct MainTabView: View {
     @State private var homeScrollToTopToken = 0
     @State private var selectedTab: AppTab = .home
     @State private var showingFullPlayer = false
+    #if os(iOS)
+    /// True while the software keyboard is on screen: the iPhone pixel bottom bars are hidden so
+    /// they never ride up above the keyboard (kept below, covered by the keyboard).
+    @State private var isKeyboardVisible = false
+    #endif
     /// Set when the full player pushes an album or artist on a tab's stack: remembers which tab
     /// and how deep the marked page is, so popping it directly reopens the full player.
     @State private var playerReturnMarker: PlayerReturnMarker?
@@ -120,19 +128,27 @@ struct MainTabView: View {
     private var iPhoneLayout: some View {
         tabs
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 8) {
-                    if hasTrack {
-                        PixelMiniPlayer(showingFullPlayer: $showingFullPlayer)
-                            .loBitMatchedTransitionSource(id: fullPlayerZoomID, in: playerZoom)
+                if !isKeyboardVisible {
+                    VStack(spacing: 8) {
+                        if hasTrack {
+                            PixelMiniPlayer(showingFullPlayer: $showingFullPlayer)
+                                .loBitMatchedTransitionSource(id: fullPlayerZoomID, in: playerZoom)
+                        }
+                        PixelTabBar(selection: pixelTabSelection)
                     }
-                    PixelTabBar(selection: pixelTabSelection)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 4)
+                    .background {
+                        Color(pixelHex: ThemeStore.shared.palette.bg)
+                            .ignoresSafeArea(edges: .bottom)
+                    }
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 4)
-                .background {
-                    Color(pixelHex: ThemeStore.shared.palette.bg)
-                        .ignoresSafeArea(edges: .bottom)
-                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                isKeyboardVisible = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                isKeyboardVisible = false
             }
             .fullScreenCover(isPresented: $showingFullPlayer) {
                 PixelPlayerView()
@@ -196,6 +212,31 @@ struct MainTabView: View {
                         .environment(\.pixelPlayerNavigation, playerNavigation)
                 }
         }
+    }
+
+    /// Search tab navigation stack. iPhone hides the system navigation bar because SearchView
+    /// draws the pixel title and search field itself; iPad and macOS keep the system title.
+    private var searchTabStack: some View {
+        NavigationStack(path: $searchPath) {
+            #if os(iOS)
+            if Self.usesSidebarLayout {
+                SearchView(searchQuery: $searchText, path: $searchPath)
+                    .navigationTitle("Search")
+                    .enableSwipeBack()
+            } else {
+                SearchView(searchQuery: $searchText, path: $searchPath)
+                    .toolbar(.hidden, for: .navigationBar)
+                    .enableSwipeBack()
+            }
+            #else
+            SearchView(searchQuery: $searchText, path: $searchPath)
+                .navigationTitle("Search")
+                .enableSwipeBack()
+            #endif
+        }
+        #if os(iOS)
+        .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
+        #endif
     }
 
     private var pixelTabSelection: Binding<PixelTab> {
@@ -403,20 +444,22 @@ struct MainTabView: View {
             #endif
 
             Tab(value: AppTab.search, role: .search) {
-                NavigationStack(path: $searchPath) {
-                    SearchView(searchQuery: $searchText, path: $searchPath)
-                        .navigationTitle("Search")
-                        .enableSwipeBack()
-                }
                 #if os(iOS)
-                .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
-                .searchable(
-                    text: $searchText,
-                    placement: Self.usesSidebarLayout ? .automatic : .navigationBarDrawer(displayMode: .always),
-                    prompt: "Artists, albums, songs\u{2026}"
-                )
+                if Self.usesSidebarLayout {
+                    // iPad keeps the system navigation title and `.searchable` field.
+                    searchTabStack
+                        .searchable(
+                            text: $searchText,
+                            placement: .automatic,
+                            prompt: "Artists, albums, songs\u{2026}"
+                        )
+                } else {
+                    // iPhone: SearchView draws the pixel title and pixel search field instead.
+                    searchTabStack
+                }
                 #else
-                .searchable(text: $searchText, prompt: "Artists, albums, songs\u{2026}")
+                searchTabStack
+                    .searchable(text: $searchText, prompt: "Artists, albums, songs\u{2026}")
                 #endif
             }
         }

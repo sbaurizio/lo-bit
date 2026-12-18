@@ -62,6 +62,7 @@ struct PixelTabBar: View {
                     .textCase(.uppercase)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
+                    .padding(.horizontal, 4)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())

@@ -7,6 +7,9 @@ import SwiftUI
 import SwiftSonic
 import SwiftData
 import OSLog
+#if os(iOS)
+import UIKit
+#endif
 
 // MARK: - WARNING — DO NOT add @Observable / @Query / @Bindable observations to SearchView's body
 //
@@ -88,6 +91,7 @@ struct SearchView: View {
     @State private var viewModel: SearchViewModel?
     @Namespace private var albumZoomNamespace
     @State private var songToAddToPlaylist: DisplayableSong?
+    @State private var showClearConfirm = false
 
     init(searchQuery: Binding<String>, path: Binding<NavigationPath>) {
         self._searchQuery = searchQuery
@@ -104,48 +108,37 @@ struct SearchView: View {
         let _ = Logger.ui.debug("[SEARCH-OPEN] SearchView.body — query='\(searchQuery, privacy: .public)'")
         let trimmed = searchQuery.trimmingCharacters(in: .whitespaces)
         Group {
-            if trimmed.isEmpty {
-                SearchHistoryListView(
-                    serverId: serverId,
-                    path: $path
-                )
-            } else if let vm = viewModel, !vm.isSearching,
-                      let results = vm.searchResults, !hasAnyResults(results) {
-                #if os(iOS)
-                PixelSearchScrollContainer {
-                    PixelSearchEmptyState(
-                        icon: .search,
-                        title: "No results",
-                        subtitle: "Try a different search term."
-                    )
+            #if os(iOS)
+            if UIDevice.current.userInterfaceIdiom != .pad {
+                // iPhone: pixel title + pinned pixel search field; tapping the content dismisses
+                // the keyboard (removing focus) while buttons and navigation links keep working.
+                VStack(alignment: .leading, spacing: 0) {
+                    PixelSearchHeader(query: $searchQuery)
+                    searchResultsContent(trimmed: trimmed)
+                        .simultaneousGesture(TapGesture().onEnded {
+                            PixelSearchKeyboard.dismiss()
+                        })
                 }
-                #else
-                EmptyStateView(
-                    systemImage: "magnifyingglass",
-                    title: "No results",
-                    subtitle: "Try a different search term."
-                )
-                #endif
             } else {
-                #if os(iOS)
-                PixelSearchScrollContainer {
-                    if let vm = viewModel {
-                        activeSearchContent(vm)
-                    }
-                }
-                #else
-                List {
-                    if let vm = viewModel {
-                        activeSearchContent(vm)
-                    }
-                }
-                .listStyle(.plain)
-                .miniPlayerBottomMargin()
-                #endif
+                searchResultsContent(trimmed: trimmed)
             }
+            #else
+            searchResultsContent(trimmed: trimmed)
+            #endif
         }
         #if os(iOS)
         .pixelScreenBackground()
+        .overlay {
+            if showClearConfirm {
+                PixelSearchClearHistoryAlert(
+                    onCancel: { showClearConfirm = false },
+                    onClear: {
+                        showClearConfirm = false
+                        Task { await container?.searchHistoryService.clear(serverId: serverId) }
+                    }
+                )
+            }
+        }
         #endif
         .navigationDestination(for: ArtistID3.self) { artist in
             HistoryRecordingView {
@@ -263,6 +256,54 @@ struct SearchView: View {
             AddToPlaylistSheet(song: song)
         }
         .loBitContentWidth()
+    }
+
+    // MARK: - Results / history content
+
+    /// History or result content below the optional iPhone pixel header. Keeps the exact branch
+    /// order the screen had inline.
+    @ViewBuilder
+    private func searchResultsContent(trimmed: String) -> some View {
+        if trimmed.isEmpty {
+            SearchHistoryListView(
+                serverId: serverId,
+                path: $path,
+                showClearConfirm: $showClearConfirm
+            )
+        } else if let vm = viewModel, !vm.isSearching,
+                  let results = vm.searchResults, !hasAnyResults(results) {
+            #if os(iOS)
+            PixelSearchScrollContainer {
+                PixelSearchEmptyState(
+                    icon: .search,
+                    title: "No results",
+                    subtitle: "Try a different search term."
+                )
+            }
+            #else
+            EmptyStateView(
+                systemImage: "magnifyingglass",
+                title: "No results",
+                subtitle: "Try a different search term."
+            )
+            #endif
+        } else {
+            #if os(iOS)
+            PixelSearchScrollContainer {
+                if let vm = viewModel {
+                    activeSearchContent(vm)
+                }
+            }
+            #else
+            List {
+                if let vm = viewModel {
+                    activeSearchContent(vm)
+                }
+            }
+            .listStyle(.plain)
+            .miniPlayerBottomMargin()
+            #endif
+        }
     }
 
     // MARK: - Active search state
@@ -592,18 +633,19 @@ struct SearchView: View {
     private struct SearchHistoryListView: View {
         let serverId: String
         @Binding var path: NavigationPath
+        @Binding var showClearConfirm: Bool
 
         @Environment(\.appContainer) private var container
         @Query private var historyEntries: [SearchHistoryEntry]
-        @State private var showClearConfirm = false
 
-        init(serverId: String, path: Binding<NavigationPath>) {
+        init(serverId: String, path: Binding<NavigationPath>, showClearConfirm: Binding<Bool>) {
             // [DIAG] Time the Query descriptor construction.
             // Note: the actual SwiftData fetch executes later on the main thread
             // when SwiftUI first renders this view — its cost will not appear here.
             let t0 = Date()
             self.serverId = serverId
             self._path = path
+            self._showClearConfirm = showClearConfirm
             var descriptor = FetchDescriptor<SearchHistoryEntry>(
                 sortBy: [SortDescriptor(\.visitedAt, order: .reverse)]
             )
@@ -646,41 +688,28 @@ struct SearchView: View {
                     )
                 }
             } else {
-                ZStack {
-                    PixelSearchScrollContainer {
-                        recentHeader
-                        PixelPanel(padding: 0) {
-                            VStack(spacing: 0) {
-                                ForEach(Array(rowsData.enumerated()), id: \.element.id) { index, rowData in
-                                    Button {
-                                        openHistory(rowData)
-                                    } label: {
-                                        PixelSearchHistoryRow(data: rowData)
-                                    }
-                                    .buttonStyle(.plain)
-                                    if index < rowsData.count - 1 {
-                                        PixelDivider()
-                                    }
+                PixelSearchScrollContainer {
+                    recentHeader
+                    PixelPanel(padding: 0) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(rowsData.enumerated()), id: \.element.id) { index, rowData in
+                                Button {
+                                    openHistory(rowData)
+                                } label: {
+                                    PixelSearchHistoryRow(data: rowData)
+                                }
+                                .buttonStyle(.plain)
+                                if index < rowsData.count - 1 {
+                                    PixelDivider()
                                 }
                             }
                         }
                     }
-                    // [DIAG] Fires after the scroll content is on-screen — gap between body log and this
-                    // log is the main-thread cost of the @Query fetch + SwiftUI layout pass.
-                    .onAppear {
-                        Logger.ui.debug("[SEARCH-OPEN] SearchHistoryListView appeared — \(history.count) row(s) visible")
-                    }
-                    if showClearConfirm {
-                        // Clearing search history is destructive with no undo, so gate it behind a
-                        // confirmation; the clear runs ONLY on confirm, Cancel leaves the history intact.
-                        PixelSearchClearHistoryAlert(
-                            onCancel: { showClearConfirm = false },
-                            onClear: {
-                                showClearConfirm = false
-                                Task { await container?.searchHistoryService.clear(serverId: serverId) }
-                            }
-                        )
-                    }
+                }
+                // [DIAG] Fires after the scroll content is on-screen — gap between body log and this
+                // log is the main-thread cost of the @Query fetch + SwiftUI layout pass.
+                .onAppear {
+                    Logger.ui.debug("[SEARCH-OPEN] SearchHistoryListView appeared — \(history.count) row(s) visible")
                 }
             }
         }

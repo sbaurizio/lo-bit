@@ -8,6 +8,122 @@ import OSLog
 import SwiftData
 import SwiftSonic
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
+
+// MARK: - Focus helper
+
+/// Resigns the keyboard of the pixel search field when the user taps outside it. No-op on macOS.
+enum PixelSearchKeyboard {
+    static func dismiss() {
+        #if os(iOS)
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder),
+            to: nil,
+            from: nil,
+            for: nil
+        )
+        #endif
+    }
+}
+
+// MARK: - Header and search field
+
+/// Pixel title + search field pinned above the iPhone Search content (prototype `.big` + `.search`):
+/// the title matches the other pixel tab roots, the field is a 44-pt checkered panel with a dim
+/// magnifier, dim placeholder, `.body` text, an `accent2` border while focused and a pixel clear
+/// button only while there is text.
+struct PixelSearchHeader: View {
+    @Binding var query: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PixelBigTitle("Search")
+                .simultaneousGesture(TapGesture().onEnded {
+                    PixelSearchKeyboard.dismiss()
+                })
+            PixelSearchField(query: $query)
+                .padding(.bottom, 8)
+        }
+        .padding(.horizontal, 16)
+    }
+}
+
+/// Prototype `.search`: 44-pt checkered panel field with a 24-pt dim magnifier icon, VT323 input
+/// text, full-strength `dim` placeholder, `accent2` inset border while focused, no autocorrection
+/// or autocapitalization, the keyboard's search key, and a 28-pt pixel clear button while non-empty.
+struct PixelSearchField: View {
+    @Binding var query: String
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        let palette = ThemeStore.shared.palette
+        let text = Color(pixelHex: palette.text)
+        let dim = Color(pixelHex: palette.dim)
+        let accent2 = Color(pixelHex: palette.accent2)
+
+        PixelPanel(padding: 0) {
+            HStack(spacing: 8) {
+                PixelIcon(.search, size: 24, color: dim)
+
+                searchInput(text: text, dim: dim, accent2: accent2)
+
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                    } label: {
+                        PixelIcon(.close, size: 16, color: dim)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Clear search"))
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 44)
+        }
+        .overlay {
+            if isFocused {
+                PixelClippedRectangle(cut: 2)
+                    .stroke(accent2, lineWidth: 2)
+                    .padding(1)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func searchInput(text: Color, dim: Color, accent2: Color) -> some View {
+        let field = TextField(
+            LocalizedStringKey(""),
+            text: $query,
+            prompt: Text("Artists, albums, songs\u{2026}").foregroundColor(dim)
+        )
+        .accessibilityLabel(Text("Search"))
+        #if os(iOS)
+        field
+            .textInputAutocapitalization(.never)
+            .pixelFont(.body)
+            .foregroundStyle(text)
+            .tint(accent2)
+            .focused($isFocused)
+            .autocorrectionDisabled()
+            .submitLabel(.search)
+            .onSubmit { isFocused = false }
+        #else
+        field
+            .pixelFont(.body)
+            .foregroundStyle(text)
+            .tint(accent2)
+            .focused($isFocused)
+            .autocorrectionDisabled()
+            .submitLabel(.search)
+            .onSubmit { isFocused = false }
+        #endif
+    }
+}
 
 // MARK: - Scroll container
 
@@ -30,6 +146,7 @@ struct PixelSearchScrollContainer<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.immediately)
         .miniPlayerBottomMargin()
     }
 }
