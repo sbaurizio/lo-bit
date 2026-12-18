@@ -125,42 +125,55 @@ struct MainTabView: View {
 
     #if os(iOS)
     /// iPhone: system tab bar hidden, pixel mini player and pixel tab bar in a bottom safe-area inset.
+    /// The bars extend into the bottom safe area so the tab bar sits close to the home indicator;
+    /// their bottom padding is computed from the real safe-area inset.
     private var iPhoneLayout: some View {
-        tabs
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !isKeyboardVisible {
-                    VStack(spacing: 8) {
-                        if hasTrack {
-                            PixelMiniPlayer(showingFullPlayer: $showingFullPlayer)
-                                .loBitMatchedTransitionSource(id: fullPlayerZoomID, in: playerZoom)
+        GeometryReader { proxy in
+            let bottomSafeAreaInset = min(max(proxy.safeAreaInsets.bottom, 0), PixelBottomBarsMetrics.maxHomeIndicatorInset)
+            let barsBottomPadding = PixelBottomBarsMetrics.bottomOffset(forSafeAreaInset: bottomSafeAreaInset)
+            let barsScrollMargin = PixelBottomBarsMetrics.scrollMargin(
+                forSafeAreaInset: bottomSafeAreaInset,
+                hasTrack: hasTrack
+            )
+
+            tabs
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !isKeyboardVisible {
+                        VStack(spacing: PixelBottomBarsMetrics.miniPlayerSpacing) {
+                            if hasTrack {
+                                PixelMiniPlayer(showingFullPlayer: $showingFullPlayer)
+                                    .loBitMatchedTransitionSource(id: fullPlayerZoomID, in: playerZoom)
+                            }
+                            PixelTabBar(selection: pixelTabSelection)
                         }
-                        PixelTabBar(selection: pixelTabSelection)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 4)
-                    .background {
-                        Color(pixelHex: ThemeStore.shared.palette.bg)
-                            .ignoresSafeArea(edges: .bottom)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, barsBottomPadding)
+                        .background {
+                            Color(pixelHex: ThemeStore.shared.palette.bg)
+                                .ignoresSafeArea(edges: .bottom)
+                        }
+                        .ignoresSafeArea(.container, edges: .bottom)
                     }
                 }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                isKeyboardVisible = true
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                isKeyboardVisible = false
-            }
-            .fullScreenCover(isPresented: $showingFullPlayer) {
-                PixelPlayerView()
-                    .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
-                    .environment(\.pixelPlayerNavigation, playerNavigation)
-            }
-            .onChange(of: selectedTab) { _, newTab in
-                // Discover is not a tab on iPhone: any selection of .discover is pushed inside Home.
-                guard newTab == .discover else { return }
-                selectedTab = .home
-                homePath.append(HomeDiscoverRoute())
-            }
+                .environment(\.pixelBarsScrollMargin, barsScrollMargin)
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                    isKeyboardVisible = true
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                    isKeyboardVisible = false
+                }
+                .fullScreenCover(isPresented: $showingFullPlayer) {
+                    PixelPlayerView()
+                        .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
+                        .environment(\.pixelPlayerNavigation, playerNavigation)
+                }
+                .onChange(of: selectedTab) { _, newTab in
+                    // Discover is not a tab on iPhone: any selection of .discover is pushed inside Home.
+                    guard newTab == .discover else { return }
+                    selectedTab = .home
+                    homePath.append(HomeDiscoverRoute())
+                }
+        }
     }
 
     /// iPad: today's system tab bar / sidebar layout and mini player accessory, unchanged.

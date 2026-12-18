@@ -6,6 +6,54 @@
 import SwiftUI
 
 #if os(iOS)
+/// Shared measurements of the iPhone pixel bottom bars (`MainTabView`) and the scroll margin
+/// screens reserve so their last rows can scroll fully above them (`miniPlayerBottomMargin`).
+nonisolated enum PixelBottomBarsMetrics {
+    /// Height of `PixelTabBar`'s panel.
+    static let tabBarHeight: CGFloat = 62
+    /// Height of `PixelMiniPlayer`'s panel.
+    static let miniPlayerHeight: CGFloat = 60
+    /// Vertical gap between the mini player and the tab bar.
+    static let miniPlayerSpacing: CGFloat = 8
+    /// Breathing room kept between scroll content and the top of the bars.
+    static let scrollBreathingRoom: CGFloat = 12
+    /// Largest bottom safe-area inset a home-indicator iPhone reports. Clamped so a keyboard-height
+    /// inset while the keyboard animates away can never throw the bars off screen.
+    static let maxHomeIndicatorInset: CGFloat = 34
+
+    /// Distance from the physical screen bottom to the tab bar's bottom edge. With a home indicator
+    /// (inset 34) the bars overlap 24 pt of the safe area and keep 10 pt at the bottom; phones
+    /// without one (SE, inset 0) keep a 6 pt gap.
+    static func bottomOffset(forSafeAreaInset inset: CGFloat) -> CGFloat {
+        let homeIndicatorInset = min(max(inset, 0), maxHomeIndicatorInset)
+        return max(homeIndicatorInset - 24, 6)
+    }
+
+    /// Extra bottom content margin (on top of the scroll view's own bottom safe area) so content
+    /// clears the bars' real height plus their bottom offset, with breathing room above.
+    static func scrollMargin(forSafeAreaInset inset: CGFloat, hasTrack: Bool) -> CGFloat {
+        let homeIndicatorInset = min(max(inset, 0), maxHomeIndicatorInset)
+        let barsAboveSafeArea = bottomOffset(forSafeAreaInset: homeIndicatorInset)
+            + tabBarHeight
+            + (hasTrack ? miniPlayerHeight + miniPlayerSpacing : 0)
+            - homeIndicatorInset
+        return max(barsAboveSafeArea + scrollBreathingRoom, 0)
+    }
+}
+
+/// Scroll margin computed by `MainTabView` from the current bottom safe area and mini-player
+/// visibility; `miniPlayerBottomMargin` applies it to every scrolling screen.
+private nonisolated struct PixelBarsScrollMarginKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    var pixelBarsScrollMargin: CGFloat {
+        get { self[PixelBarsScrollMarginKey.self] }
+        set { self[PixelBarsScrollMarginKey.self] = newValue }
+    }
+}
+
 /// Reserves bottom scroll-content space so the mini player never overlaps the last, tappable rows.
 ///
 /// The space needed differs by OS, because the mini player is hosted differently:
@@ -18,26 +66,23 @@ import SwiftUI
 /// Mirrors `MainTabView.hasTrack` so the margin only exists while the bar is shown.
 private struct MiniPlayerBottomMargin: ViewModifier {
     @Environment(\.appContainer) private var container
+    @Environment(\.pixelBarsScrollMargin) private var pixelBarsScrollMargin
     let bleedsToBottom: Bool
 
     private var isMiniPlayerVisible: Bool {
         container?.playerState.currentTrack != nil || container?.playerState.isLiveStream == true
     }
 
-    /// iPhone pixel bars (MainTabView): the 62-pt PixelTabBar plus its 4-pt bottom padding, and the 60-pt
-    /// PixelMiniPlayer with its 8-pt gap when a track is loaded, plus breathing room above them.
-    private static let pixelTabBarReserve: CGFloat = 62 + 4 + 12
-    private static let pixelMiniPlayerReserve: CGFloat = 60 + 8
-
     @ViewBuilder
     func body(content: Content) -> some View {
         if UIDevice.current.userInterfaceIdiom == .phone {
             // The pixel bars sit in a safeAreaInset on the TabView, which reserves no scroll space inside the
-            // tabs, so every scroll view reserves it here, on every iOS version.
+            // tabs, so every scroll view reserves it here, on every iOS version. MainTabView computes the
+            // margin from the real bottom safe-area inset and the bars' lowered bottom offset.
             content
                 .contentMargins(
                     .bottom,
-                    Self.pixelTabBarReserve + (isMiniPlayerVisible ? Self.pixelMiniPlayerReserve : 0),
+                    pixelBarsScrollMargin,
                     for: .scrollContent
                 )
         } else if #available(iOS 26.0, *) {
