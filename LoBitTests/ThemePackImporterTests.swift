@@ -22,6 +22,29 @@ private let validPaletteJSON: [String: String] = [
     "grid": "#121a4a"
 ]
 
+// Mirrors theme-packs/examples/ember-dusk/theme.json (test bundles do not see repo files).
+private let emberDuskManifestData = Data("""
+{
+  "format": 1,
+  "id": "ember-dusk",
+  "name": "Ember Dusk",
+  "author": "Lo-Bit",
+  "version": "1.0",
+  "palette": {
+    "bg": "#1a1218",
+    "bg2": "#3d2835",
+    "panel": "#35222e",
+    "line": "#6e4a5a",
+    "hi": "#fff1d6",
+    "accent": "#ffb347",
+    "accent2": "#ff7a6b",
+    "text": "#f5e6cf",
+    "dim": "#d9b08c",
+    "grid": "#2e1e29"
+  }
+}
+""".utf8)
+
 private func manifestJSON(
     format: Int = 1,
     id: String = "test-pack",
@@ -263,5 +286,38 @@ struct ThemePackImporterTests {
         } catch {
             Issue.record("Expected ThemePackError, got \(error)")
         }
+    }
+
+    @Test("Example pack ember-dusk validates through the importer")
+    func exampleEmberDuskPackValidates() throws {
+        let archive = makeStoredZip(entries: [
+            ("theme.json", emberDuskManifestData)
+        ])
+        let manifest = try ThemePackImporter().validate(data: archive)
+        #expect(manifest.format == 1)
+        #expect(manifest.id == "ember-dusk")
+        #expect(manifest.name == "Ember Dusk")
+        #expect(manifest.author == "Lo-Bit")
+        #expect(manifest.version == "1.0")
+        #expect(manifest.font == nil)
+        #expect(manifest.palette == PixelPalette(
+            bg: "#1a1218",
+            bg2: "#3d2835",
+            panel: "#35222e",
+            line: "#6e4a5a",
+            hi: "#fff1d6",
+            accent: "#ffb347",
+            accent2: "#ff7a6b",
+            text: "#f5e6cf",
+            dim: "#d9b08c",
+            grid: "#2e1e29"
+        ))
+        let theme = manifest.makeTheme()
+        #expect(theme.id == "ember-dusk")
+        #expect(theme.name == "Ember Dusk")
+        #expect(theme.author == "Lo-Bit")
+        #expect(theme.version == "1.0")
+        #expect(theme.isBuiltIn == false)
+        #expect(theme.fontPostScriptName == nil)
     }
 }
