@@ -28,6 +28,24 @@ enum PixelSearchKeyboard {
     }
 }
 
+// MARK: - Local song filter
+
+/// Case- and diacritic-insensitive local song filter shared by the pixel playlist and the song
+/// lists: matches the track title, artist or album name using `localizedStandardContains`.
+nonisolated enum PixelSongFilter {
+    static func normalizedQuery(_ query: String) -> String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func matches(_ song: DisplayableSong, query: String) -> Bool {
+        let trimmed = normalizedQuery(query)
+        guard !trimmed.isEmpty else { return true }
+        return song.title.localizedStandardContains(trimmed)
+            || (song.artist?.localizedStandardContains(trimmed) ?? false)
+            || (song.albumName?.localizedStandardContains(trimmed) ?? false)
+    }
+}
+
 // MARK: - Header and search field
 
 /// Pixel title + search field pinned above the iPhone Search content (prototype `.big` + `.search`):
@@ -55,6 +73,8 @@ struct PixelSearchHeader: View {
 /// or autocapitalization, the keyboard's search key, and a 28-pt pixel clear button while non-empty.
 struct PixelSearchField: View {
     @Binding var query: String
+    var placeholder: LocalizedStringKey = "Artists, albums, songs…"
+    var accessibilityLabel: LocalizedStringKey = "Search"
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -99,9 +119,9 @@ struct PixelSearchField: View {
         let field = TextField(
             LocalizedStringKey(""),
             text: $query,
-            prompt: Text("Artists, albums, songs\u{2026}").foregroundColor(dim)
+            prompt: Text(placeholder).foregroundColor(dim)
         )
-        .accessibilityLabel(Text("Search"))
+        .accessibilityLabel(Text(accessibilityLabel))
         #if os(iOS)
         field
             .textInputAutocapitalization(.never)

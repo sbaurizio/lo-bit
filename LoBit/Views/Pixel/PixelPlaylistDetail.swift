@@ -386,6 +386,18 @@ struct PixelPlaylistDetailEmptyState: View {
     }
 }
 
+/// Small centered dim line shown under a filter field when no song matches the query.
+struct PixelNoMatchingSongsLine: View {
+    var body: some View {
+        Text("No matching songs")
+            .pixelFont(.label)
+            .foregroundStyle(Color(pixelHex: ThemeStore.shared.palette.dim))
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.vertical, 16)
+    }
+}
+
 // MARK: - Download progress
 
 /// Pixel version of `DownloadProgressView`: segmented bar + dim label, counted live from SwiftData.

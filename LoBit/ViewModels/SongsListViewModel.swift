@@ -32,8 +32,14 @@ final class SongsListViewModel {
     /// not populate this: there, rows flip as each file lands, through the list's `@Query` — the
     /// same behaviour the album and playlist lists have.
     private(set) var downloadingIds: Set<String> = []
+    /// Songs returned by the server's search for the active filter query — supplements the loaded
+    /// pages so the filter covers the whole library. Empty when no server search is active.
+    private(set) var searchedSongs: [DisplayableSong] = []
+    /// True while a debounced server search for the filter query is in flight.
+    private(set) var isSearchingLibrary = false
 
     private var rawSongs: [Song] = []
+    private var searchGeneration = 0
     private var currentSort: SongSort = .title
     private var downloadAllBatchId: String?
     private var downloadAllGeneration = 0
@@ -100,6 +106,48 @@ final class SongsListViewModel {
         guard sort != currentSort else { return }
         currentSort = sort
         await recomputeDisplay()
+    }
+
+    // MARK: - Filter server search
+
+    /// Searches the library on the server for the songs filter: debounced by 300 ms and only for
+    /// queries of two or more characters. Cancelling a superseded call leaves the newest call in
+    /// charge of `searchedSongs` and `isSearchingLibrary`.
+    func searchSongsInLibrary(query: String) async {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        searchGeneration &+= 1
+        let generation = searchGeneration
+        guard trimmed.count >= 2, serverState.isOnline else {
+            searchedSongs = []
+            isSearchingLibrary = false
+            return
+        }
+        isSearchingLibrary = true
+        do {
+            try await Task.sleep(for: .milliseconds(300))
+            try Task.checkCancellation()
+            let results = try await libraryService.search(trimmed)
+            try Task.checkCancellation()
+            guard generation == searchGeneration else { return }
+            searchedSongs = (results.song ?? []).map { DisplayableSong(from: $0) }
+            isSearchingLibrary = false
+        } catch where Self.isSearchCancellation(error) {
+            if generation == searchGeneration {
+                isSearchingLibrary = false
+            }
+        } catch {
+            guard generation == searchGeneration else { return }
+            searchedSongs = []
+            isSearchingLibrary = false
+            Logger.library.debug("All Songs filter search failed: \(error, privacy: .public)")
+        }
+    }
+
+    private static func isSearchCancellation(_ error: any Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        if let sse = error as? SwiftSonicError, case .network(let urlError) = sse, urlError.code == .cancelled { return true }
+        return false
     }
 
     // MARK: - Download all

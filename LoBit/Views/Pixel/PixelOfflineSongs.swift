@@ -110,6 +110,10 @@ struct PixelOfflineSongsContent: View {
     @Query private var allFavorites: [FavoriteRecord]
     @State private var cachedSignature: PixelOfflineSongsSignature?
     @State private var cachedSnapshot: PixelOfflineSongsSnapshot?
+    #if os(iOS)
+    /// Local filter typed in the pixel filter field under the play/shuffle row.
+    @State private var pixelFilterQuery = ""
+    #endif
 
     init(serverId: UUID, sort: SongSort) {
         self.serverId = serverId
@@ -179,37 +183,72 @@ struct PixelOfflineSongsContent: View {
             )
         } else {
             let favoriteIds = Set(allFavorites.map(\.id))
+            let filterQuery = PixelSongFilter.normalizedQuery(pixelFilterQuery)
+            let isFiltering = !filterQuery.isEmpty
+            let displayedSongs = isFiltering
+                ? songs.filter { PixelSongFilter.matches($0, query: filterQuery) }
+                : songs
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         PixelBigTitle("Songs")
-                        PixelSectionHeader("Downloaded Songs")
-                        ForEach(songs.indices, id: \.self) { index in
-                            let song = songs[index]
-                            VStack(spacing: 0) {
-                                PixelSongsFavoritesSongRow(
-                                    song: song,
-                                    isFavorite: favoriteIds.contains("song:\(song.id)"),
-                                    onDownload: nil,
-                                    onRemoveDownload: { removeDownload(song.id) },
-                                    isDownloading: false,
-                                    onTap: { play(songs, at: index) }
-                                )
-                                if index < songs.count - 1 {
-                                    PixelDivider()
+                        PixelSongsPlayShuffleBar(
+                            isPlayEnabled: !displayedSongs.isEmpty,
+                            isShuffleEnabled: !displayedSongs.isEmpty,
+                            onPlay: {
+                                HapticFeedback.medium.trigger()
+                                Task {
+                                    guard !displayedSongs.isEmpty else { return }
+                                    try? await container?.playerService.play(tracks: displayedSongs, startIndex: 0)
+                                }
+                            },
+                            onShuffle: {
+                                HapticFeedback.medium.trigger()
+                                Task {
+                                    guard !displayedSongs.isEmpty else { return }
+                                    try? await container?.playerService.playShuffled(tracks: displayedSongs)
                                 }
                             }
-                            .songSwipeActions(song: song, onDownload: nil, presentation: .scrollView)
-                            .id(index)
+                        )
+                        .padding(.bottom, 10)
+                        PixelSearchField(
+                            query: $pixelFilterQuery,
+                            placeholder: "Filter songs",
+                            accessibilityLabel: "Filter songs"
+                        )
+                        .padding(.bottom, 2)
+                        PixelSectionHeader("Downloaded Songs")
+                        if isFiltering && displayedSongs.isEmpty {
+                            PixelNoMatchingSongsLine()
+                        } else {
+                            ForEach(displayedSongs.indices, id: \.self) { index in
+                                let song = displayedSongs[index]
+                                VStack(spacing: 0) {
+                                    PixelSongsFavoritesSongRow(
+                                        song: song,
+                                        isFavorite: favoriteIds.contains("song:\(song.id)"),
+                                        onDownload: nil,
+                                        onRemoveDownload: { removeDownload(song.id) },
+                                        isDownloading: false,
+                                        onTap: { play(displayedSongs, at: index) }
+                                    )
+                                    if index < displayedSongs.count - 1 {
+                                        PixelDivider()
+                                    }
+                                }
+                                .songSwipeActions(song: song, onDownload: nil, presentation: .scrollView)
+                                .id(index)
+                            }
                         }
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 24)
                 }
+                .scrollDismissesKeyboard(.immediately)
                 .miniPlayerBottomMargin()
                 .safeAreaInset(edge: .trailing, spacing: 0) {
                     // Local index built from the downloaded tracks, not the server's library index.
-                    if sort.pixelOfflineEffective == .title && songs.count >= 20 {
+                    if !isFiltering && sort.pixelOfflineEffective == .title && songs.count >= 20 {
                         PixelAlphabetJumpBar(
                             availableLetters: Set(snapshot.titleLetterIndex.keys),
                             onLetterTap: { letter in

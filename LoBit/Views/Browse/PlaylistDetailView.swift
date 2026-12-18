@@ -108,6 +108,8 @@ struct PlaylistDetailView: View {
     /// Toggles the pixel sort dropdown presented from the toolbar.
     @State private var showPixelSortMenu = false
     @State private var pixelSortMenuAnchor: CGRect = .zero
+    /// Local track filter typed in the pixel filter field under the header.
+    @State private var pixelFilterQuery = ""
     #endif
 
     // Immersive hero geometry (captured from the view; tunable). `heroHeight` = the cover region height; the
@@ -470,6 +472,20 @@ struct PlaylistDetailView: View {
     private var pixelAccent2Color: Color { Color(pixelHex: ThemeStore.shared.palette.accent2) }
     private var pixelLineColor: Color { Color(pixelHex: ThemeStore.shared.palette.line) }
 
+    /// True while the local track filter is narrowing the displayed rows. Editing (and its
+    /// drag-to-reorder) is disabled in that state.
+    private var pixelFilterActive: Bool {
+        !PixelSongFilter.normalizedQuery(pixelFilterQuery).isEmpty
+    }
+
+    /// The songs displayed under the current filter: all resolved songs when the query is empty,
+    /// otherwise the local title/artist/album matches.
+    private func pixelDisplayedSongs(_ songs: [DisplayableSong]) -> [DisplayableSong] {
+        let query = PixelSongFilter.normalizedQuery(pixelFilterQuery)
+        guard !query.isEmpty else { return songs }
+        return songs.filter { PixelSongFilter.matches($0, query: query) }
+    }
+
     /// A user-picked gradient is cached locally under the playlist id; the pixel cover loads it from there.
     private var pixelHeroCoverArtId: String {
         gradientSpec != nil ? playlistId : effectiveCoverArtId
@@ -629,7 +645,20 @@ struct PlaylistDetailView: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 let resolved = resolvedSongs(viewModel)
-                pixelHeader(vm: viewModel, songs: resolved)
+                let isFiltering = pixelFilterActive
+                let displayedSongs = pixelDisplayedSongs(resolved)
+                pixelHeader(vm: viewModel, songs: resolved, playbackSongs: displayedSongs)
+
+                if !resolved.isEmpty {
+                    PixelSearchField(
+                        query: $pixelFilterQuery,
+                        placeholder: "Filter songs",
+                        accessibilityLabel: "Filter songs"
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 8)
+                }
 
                 if isLoadingSkeleton(resolved) {
                     PixelPlaylistDetailSkeletonRows()
@@ -649,38 +678,43 @@ struct PlaylistDetailView: View {
                             subtitle: "This playlist doesn't have any tracks yet."
                         )
                     } else if let serverId = container?.serverState.activeServer?.id {
-                        // One closure shared by the swipe-delete (onRemove) and the context menu (onContextRemove) so
-                        // the two paths can't drift; nil offline (no edits).
-                        let removeTrack: ((Int) -> Void)? = vm.isOffline ? nil : { index in
-                            Task { await vm.removeTrack(at: index) }
-                        }
-                        PixelPlaylistDetailSongRows(
-                            songs: songs,
-                            serverId: serverId,
-                            downloadingIds: vm.downloadingIds,
-                            onTap: { index in
-                                Task {
-                                    do {
-                                        try await container?.playerService.play(tracks: songs, startIndex: index)
-                                    } catch {
-                                        Logger.player.error("[PLAYBACK] play failed: \(error, privacy: .public)")
+                        if isFiltering && displayedSongs.isEmpty {
+                            PixelNoMatchingSongsLine()
+                        } else {
+                            // One closure shared by the swipe-delete (onRemove) and the context menu
+                            // (onContextRemove) so the two paths can't drift; nil offline (no edits)
+                            // and while a filter is active (indices are the filtered list's).
+                            let removeTrack: ((Int) -> Void)? = (vm.isOffline || isFiltering) ? nil : { index in
+                                Task { await vm.removeTrack(at: index) }
+                            }
+                            PixelPlaylistDetailSongRows(
+                                songs: displayedSongs,
+                                serverId: serverId,
+                                downloadingIds: vm.downloadingIds,
+                                onTap: { index in
+                                    Task {
+                                        do {
+                                            try await container?.playerService.play(tracks: displayedSongs, startIndex: index)
+                                        } catch {
+                                            Logger.player.error("[PLAYBACK] play failed: \(error, privacy: .public)")
+                                        }
                                     }
-                                }
-                            },
-                            onDownload: (vm.isOffline || vm.isDownloadingPlaylist) ? nil : { songId in
-                                Task { await vm.downloadSong(id: songId) }
-                            },
-                            onRemoveDownload: { songId in
-                                Task { try? await container?.downloadService.remove(songId: songId, serverId: serverId) }
-                            },
-                            onRemove: removeTrack,
-                            onContextRemove: removeTrack,
-                            onAddToPlaylist: { song in songToAddToPlaylist = song }
-                        )
+                                },
+                                onDownload: (vm.isOffline || vm.isDownloadingPlaylist) ? nil : { songId in
+                                    Task { await vm.downloadSong(id: songId) }
+                                },
+                                onRemoveDownload: { songId in
+                                    Task { try? await container?.downloadService.remove(songId: songId, serverId: serverId) }
+                                },
+                                onRemove: removeTrack,
+                                onContextRemove: removeTrack,
+                                onAddToPlaylist: { song in songToAddToPlaylist = song }
+                            )
 
-                        let featured = FeaturedArtist.from(songs)
-                        if !featured.isEmpty {
-                            pixelFeaturedArtistsSection(featured)
+                            let featured = FeaturedArtist.from(displayedSongs)
+                            if !featured.isEmpty {
+                                pixelFeaturedArtistsSection(featured)
+                            }
                         }
                     } else {
                         // No active server yet — it is still being restored from disk. The rows' @Query
@@ -693,6 +727,7 @@ struct PlaylistDetailView: View {
             .padding(.bottom, 8)
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.immediately)
         .refreshable { await viewModel?.load() }
         .miniPlayerBottomMargin(bleedsToBottom: true)
         .loBitHideTopScrollEdgeEffect()
@@ -701,7 +736,11 @@ struct PlaylistDetailView: View {
 
     // MARK: Pixel header
 
-    private func pixelHeader(vm: PlaylistDetailViewModel?, songs: [DisplayableSong]) -> some View {
+    private func pixelHeader(
+        vm: PlaylistDetailViewModel?,
+        songs: [DisplayableSong],
+        playbackSongs: [DisplayableSong]
+    ) -> some View {
         let palette = ThemeStore.shared.palette
         let text = Color(pixelHex: palette.text)
         let dim = Color(pixelHex: palette.dim)
@@ -754,7 +793,7 @@ struct PlaylistDetailView: View {
             .padding(.top, 4)
             .padding(.horizontal, 16)
 
-            pixelHeaderActions(vm: vm, songs: songs)
+            pixelHeaderActions(vm: vm, songs: playbackSongs, allSongs: songs)
 
             if let vm, vm.isDownloadingPlaylist, let serverId = container?.serverState.activeServer?.id {
                 // Destination closure instead of NavigationLink(value:) because the Search, Discover
@@ -780,7 +819,11 @@ struct PlaylistDetailView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func pixelHeaderActions(vm: PlaylistDetailViewModel?, songs: [DisplayableSong]) -> some View {
+    private func pixelHeaderActions(
+        vm: PlaylistDetailViewModel?,
+        songs: [DisplayableSong],
+        allSongs: [DisplayableSong]
+    ) -> some View {
         let palette = ThemeStore.shared.palette
         let text = Color(pixelHex: palette.text)
         let bg = Color(pixelHex: palette.bg)
@@ -820,7 +863,7 @@ struct PlaylistDetailView: View {
             .opacity(playDisabled ? 0.4 : 1)
             .accessibilityLabel("Play")
 
-            pixelDownloadButton(vm: vm, songs: songs)
+            pixelDownloadButton(vm: vm, songs: allSongs)
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)
@@ -1102,7 +1145,9 @@ struct PlaylistDetailView: View {
             .loBitSharedBackgroundVisibility(.hidden)
         } else {
             ToolbarItem(placement: .primaryAction) {
-                let addDisabled = container?.serverState.isOnline != true || viewModel?.playlistDetail == nil
+                let addDisabled = container?.serverState.isOnline != true
+                    || viewModel?.playlistDetail == nil
+                    || pixelFilterActive
                 Button {
                     showAddMusic = true
                 } label: {
@@ -1131,6 +1176,7 @@ struct PlaylistDetailView: View {
                 let editDisabled = container?.serverState.isOnline != true
                     || viewModel?.playlistDetail == nil
                     || viewModel?.canReorder == false
+                    || pixelFilterActive
                 Button {
                     enterEdit()
                 } label: {
@@ -1481,6 +1527,10 @@ struct PlaylistDetailView: View {
 
     /// Enter in-place edit: snapshot the current metadata + cover choice into the working edit state, animate in.
     private func enterEdit() {
+        #if os(iOS)
+        // A local filter narrows the displayed rows, so it cannot seed the playlist's working order.
+        guard !pixelFilterActive else { return }
+        #endif
         // Structural counterpart to the pencil's `.disabled`. Edit mode seeds `editSongs` from
         // the DISPLAYED list and commits it as the playlist's whole track list, so entering it
         // under a sort would persist that sort as the playlist's order. The button is the only

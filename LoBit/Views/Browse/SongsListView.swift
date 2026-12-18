@@ -22,6 +22,8 @@ struct SongsListView: View {
     #if os(iOS)
     @State private var showSortMenu = false
     @State private var sortMenuAnchor: CGRect = .zero
+    /// Local + server-song filter typed in the pixel filter field under the play/shuffle row.
+    @State private var pixelFilterQuery = ""
     #endif
 
     var body: some View {
@@ -206,33 +208,65 @@ struct SongsListView: View {
 
     private func pixelSongList(_ vm: SongsListViewModel) -> some View {
         let palette = ThemeStore.shared.palette
-        let songs = vm.displaySongs
+        let allSongs = vm.displaySongs
+        let filterQuery = PixelSongFilter.normalizedQuery(pixelFilterQuery)
+        let isFiltering = !filterQuery.isEmpty
+        let songs = isFiltering ? filteredPixelSongs(vm, query: filterQuery) : allSongs
         return ScrollViewReader { proxy in
             List {
                 if vm.didTruncate {
-                    Text("Showing the first \(songs.count.formatted()) songs.")
+                    Text("Showing the first \(allSongs.count.formatted()) songs.")
                         .pixelFont(.label)
                         .foregroundStyle(Color(pixelHex: palette.dim))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .pixelSongsFavoritesListRow()
                 }
-                pixelPlayShuffleHeader(vm, songs)
+                pixelPlayShuffleHeader(vm, songs: allSongs, playbackSongs: songs)
                     .pixelSongsFavoritesListRow()
+
+                PixelSearchField(
+                    query: $pixelFilterQuery,
+                    placeholder: "Filter songs",
+                    accessibilityLabel: "Filter songs"
+                )
+                .pixelSongsFavoritesListRow()
+                .padding(.bottom, 8)
+
                 // The rows' @Query is keyed on the server id, so they wait for the active server
                 // rather than being built against a placeholder that matches nothing.
                 if let serverId = container?.serverState.activeServer?.id {
-                    PixelSongsFavoritesSongsRows(
-                        songs: songs,
-                        serverId: serverId,
-                        downloadingIds: vm.downloadingIds,
-                        onTap: { play(songs, at: $0) },
-                        onDownload: { id in Task { await vm.downloadSong(id: id) } },
-                        onRemoveDownload: { id in Task { await vm.removeDownload(id: id) } }
-                    )
+                    if isFiltering && songs.isEmpty {
+                        if vm.isSearchingLibrary {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(Color(pixelHex: palette.accent))
+                                Text("Searching…")
+                                    .pixelFont(.label)
+                                    .foregroundStyle(Color(pixelHex: palette.dim))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 16)
+                            .pixelSongsFavoritesListRow()
+                        } else {
+                            PixelNoMatchingSongsLine()
+                                .pixelSongsFavoritesListRow()
+                        }
+                    } else {
+                        PixelSongsFavoritesSongsRows(
+                            songs: songs,
+                            serverId: serverId,
+                            downloadingIds: vm.downloadingIds,
+                            onTap: { play(songs, at: $0) },
+                            onDownload: { id in Task { await vm.downloadSong(id: id) } },
+                            onRemoveDownload: { id in Task { await vm.removeDownload(id: id) } }
+                        )
+                    }
                 }
             }
             .listStyle(.plain)
             .contentMargins(.horizontal, 16, for: .scrollContent)
+            .scrollDismissesKeyboard(.immediately)
             .miniPlayerBottomMargin()
             .refreshable { await vm.load(sort: songSort) }
             .bulkDownloadConfirmation(trackCount: downloadWarningCount, isPresented: $showDownloadWarning) {
@@ -240,7 +274,7 @@ struct SongsListView: View {
             }
             .safeAreaInset(edge: .trailing, spacing: 0) {
                 // The A–Z jump bar only makes sense when sorted by title.
-                if songSort == .title && songs.count >= 20 {
+                if !isFiltering && songSort == .title && songs.count >= 20 {
                     PixelAlphabetJumpBar(
                         availableLetters: Set(vm.titleLetterIndex.keys),
                         onLetterTap: { letter in
@@ -254,58 +288,58 @@ struct SongsListView: View {
                     .padding(.trailing, 4)
                 }
             }
+            .task(id: pixelFilterQuery) {
+                await vm.searchSongsInLibrary(query: pixelFilterQuery)
+            }
         }
     }
 
+    /// Songs shown under the filter: local title/artist/album matches in the current sort order
+    /// first, then whole-library server-search matches not already loaded (deduplicated by id).
+    private func filteredPixelSongs(_ vm: SongsListViewModel, query: String) -> [DisplayableSong] {
+        var result: [DisplayableSong] = []
+        var seen = Set<String>()
+        for song in vm.displaySongs where PixelSongFilter.matches(song, query: query) {
+            if seen.insert(song.id).inserted { result.append(song) }
+        }
+        for song in vm.searchedSongs where PixelSongFilter.matches(song, query: query) {
+            if seen.insert(song.id).inserted { result.append(song) }
+        }
+        return result
+    }
+
     /// Pixel header (prototype `.songs-actions`): huge title, solid Play and outline Shuffle
-    /// capsules, download-all circle button and the live download progress underneath.
-    private func pixelPlayShuffleHeader(_ vm: SongsListViewModel, _ songs: [DisplayableSong]) -> some View {
-        let palette = ThemeStore.shared.palette
-        let accent = Color(pixelHex: palette.accent)
-        let background = Color(pixelHex: palette.bg)
-        let playDisabled = songs.isEmpty || vm.isDownloadingAll
-        let shuffleDisabled = songs.isEmpty
+    /// capsules (playing the currently filtered list), download-all circle button and the live
+    /// download progress underneath.
+    private func pixelPlayShuffleHeader(
+        _ vm: SongsListViewModel,
+        songs: [DisplayableSong],
+        playbackSongs: [DisplayableSong]
+    ) -> some View {
+        let playDisabled = playbackSongs.isEmpty || vm.isDownloadingAll
+        let shuffleDisabled = playbackSongs.isEmpty
 
         return VStack(alignment: .leading, spacing: 0) {
             PixelBigTitle("Songs")
 
-            HStack(spacing: 10) {
-                Button {
+            PixelSongsPlayShuffleBar(
+                isPlayEnabled: !playDisabled,
+                isShuffleEnabled: !shuffleDisabled,
+                onPlay: {
                     HapticFeedback.medium.trigger()
                     Task {
-                        guard !songs.isEmpty else { return }
-                        try? await container?.playerService.play(tracks: songs, startIndex: 0)
+                        guard !playbackSongs.isEmpty else { return }
+                        try? await container?.playerService.play(tracks: playbackSongs, startIndex: 0)
                     }
-                } label: {
-                    HStack(spacing: 8) {
-                        PixelIcon(.play, size: 24, color: background)
-                        Text("Play")
-                    }
-                }
-                .buttonStyle(PixelSongsFavoritesActionButtonStyle(kind: .solid))
-                .disabled(playDisabled)
-                .opacity(playDisabled ? 0.45 : 1)
-
-                Button {
+                },
+                onShuffle: {
                     HapticFeedback.medium.trigger()
                     Task {
-                        guard !songs.isEmpty else { return }
-                        let idx = Int.random(in: 0..<songs.count)
-                        try? await container?.playerService.play(tracks: songs, startIndex: idx)
-                        if container?.playerState.isShuffled != true {
-                            await container?.playerService.toggleShuffle()
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        PixelIcon(.shuffle, size: 24, color: accent)
-                        Text("Shuffle")
+                        guard !playbackSongs.isEmpty else { return }
+                        try? await container?.playerService.playShuffled(tracks: playbackSongs)
                     }
                 }
-                .buttonStyle(PixelSongsFavoritesActionButtonStyle(kind: .outline))
-                .disabled(shuffleDisabled)
-                .opacity(shuffleDisabled ? 0.45 : 1)
-
+            ) {
                 pixelDownloadAllButton(vm)
             }
             .padding(.top, 2)
@@ -612,3 +646,80 @@ private struct SongsListRows: View {
         }
     }
 }
+
+#if os(iOS)
+/// Solid Play + outline Shuffle capsule row shared by the online and offline Songs lists
+/// (prototype `.songs-actions`), built from the same pixel button styles as the other pixel screens.
+/// Play starts the given list from its first song; Shuffle plays that list shuffled. The optional
+/// trailing accessory carries the online list's Download-all circle button.
+struct PixelSongsPlayShuffleBar<Accessory: View>: View {
+    let isPlayEnabled: Bool
+    let isShuffleEnabled: Bool
+    let onPlay: () -> Void
+    let onShuffle: () -> Void
+    private let accessory: Accessory
+
+    init(
+        isPlayEnabled: Bool,
+        isShuffleEnabled: Bool,
+        onPlay: @escaping () -> Void,
+        onShuffle: @escaping () -> Void,
+        @ViewBuilder accessory: () -> Accessory
+    ) {
+        self.isPlayEnabled = isPlayEnabled
+        self.isShuffleEnabled = isShuffleEnabled
+        self.onPlay = onPlay
+        self.onShuffle = onShuffle
+        self.accessory = accessory()
+    }
+
+    var body: some View {
+        let palette = ThemeStore.shared.palette
+        let accent = Color(pixelHex: palette.accent)
+        let background = Color(pixelHex: palette.bg)
+
+        return HStack(spacing: 10) {
+            Button(action: onPlay) {
+                HStack(spacing: 8) {
+                    PixelIcon(.play, size: 24, color: background)
+                    Text("Play")
+                }
+            }
+            .buttonStyle(PixelSongsFavoritesActionButtonStyle(kind: .solid))
+            .disabled(!isPlayEnabled)
+            .opacity(isPlayEnabled ? 1 : 0.45)
+            .accessibilityLabel(Text("Play"))
+
+            Button(action: onShuffle) {
+                HStack(spacing: 8) {
+                    PixelIcon(.shuffle, size: 24, color: accent)
+                    Text("Shuffle")
+                }
+            }
+            .buttonStyle(PixelSongsFavoritesActionButtonStyle(kind: .outline))
+            .disabled(!isShuffleEnabled)
+            .opacity(isShuffleEnabled ? 1 : 0.45)
+            .accessibilityLabel(Text("Shuffle"))
+
+            accessory
+        }
+    }
+}
+
+extension PixelSongsPlayShuffleBar where Accessory == EmptyView {
+    init(
+        isPlayEnabled: Bool,
+        isShuffleEnabled: Bool,
+        onPlay: @escaping () -> Void,
+        onShuffle: @escaping () -> Void
+    ) {
+        self.init(
+            isPlayEnabled: isPlayEnabled,
+            isShuffleEnabled: isShuffleEnabled,
+            onPlay: onPlay,
+            onShuffle: onShuffle,
+            accessory: { EmptyView() }
+        )
+    }
+}
+#endif
