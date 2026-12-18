@@ -7,14 +7,13 @@ import SwiftUI
 
 /// Navigation requests the full pixel player hands to the view that presents it.
 ///
-/// On iOS the player is a full-screen cover above `MainTabView`. Opening an album or an artist
-/// from the player must close the player and push the destination on the navigation stack of
-/// the tab the user was on — never a modal sheet or a detached stack — so the pixel back
-/// button and swipe-back lead back to where the user was, and the mini player stays.
+/// On iOS the player is a full-screen cover above `MainTabView` with its own navigation stack
+/// (`PixelPlayerStack`): opening an album or an artist pushes it on top of the player, and the
+/// pixel back button or swipe-back slides it away to reveal the player again.
 struct PixelPlayerNavigation {
-    /// Closes the full player and pushes the album on the current tab's stack.
+    /// Pushes the album on the player's own navigation stack.
     var goToAlbum: (_ albumId: String, _ albumName: String, _ coverArtId: String?) -> Void
-    /// Closes the full player and pushes the artist on the current tab's stack.
+    /// Pushes the artist on the player's own navigation stack.
     var goToArtist: (_ artistId: String, _ artistName: String, _ coverArtId: String?) -> Void
 }
 
@@ -23,8 +22,7 @@ private struct PixelPlayerNavigationKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Set by `MainTabView` on the presented `PixelPlayerView` so "Go to Album" and
-    /// "Go to Artist" dismiss the player and push onto the current tab's navigation stack.
+    /// Set by `PixelPlayerStack` so "Go to Album" and "Go to Artist" push on top of the player.
     var pixelPlayerNavigation: PixelPlayerNavigation? {
         get { self[PixelPlayerNavigationKey.self] }
         set { self[PixelPlayerNavigationKey.self] = newValue }

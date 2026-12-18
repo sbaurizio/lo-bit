@@ -369,8 +369,7 @@ struct PixelPlayerView: View {
         }
     }
 
-    /// Opens the current track's album on the current tab's navigation stack, closing the
-    /// full player. On macOS the pixel player is not presented (the system macOS player is),
+    /// Opens the current track's album on top of the player (its own navigation stack). On macOS the pixel player is not presented (the system macOS player is),
     /// so the existing macOS sheet stays.
     private func goToAlbum(_ playerState: PlayerState) {
         guard let track = playerState.currentTrack, let albumId = track.albumId else { return }
@@ -381,8 +380,7 @@ struct PixelPlayerView: View {
         #endif
     }
 
-    /// Opens the current track's artist on the current tab's navigation stack, closing the
-    /// full player. On macOS the pixel player is not presented, so the existing notification
+    /// Opens the current track's artist on top of the player (its own navigation stack). On macOS the pixel player is not presented, so the existing notification
     /// flow to `RootViewMacOS` stays. Prefers the track's own `artistId`; falls back to a name
     /// search only when the track has no artistId (incomplete metadata).
     private func goToArtist(_ playerState: PlayerState) {
