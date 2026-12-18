@@ -26,10 +26,16 @@ final class ThemeStore {
             UserDefaults.standard.set(miniPlayerShowsPilot, forKey: Self.miniPlayerShowsPilotKey)
         }
     }
-    var originalCovers: Bool {
+    /// How album covers are drawn where a view opts in (`PixelatedImage(respectsOriginalCovers:)`).
+    var coverStyle: CoverStyle {
         didSet {
-            UserDefaults.standard.set(originalCovers, forKey: Self.originalCoversKey)
+            UserDefaults.standard.set(coverStyle.rawValue, forKey: Self.coverStyleKey)
         }
+    }
+    /// Compatibility view of `coverStyle` for code written before the third style existed.
+    var originalCovers: Bool {
+        get { coverStyle == .original }
+        set { coverStyle = newValue ? .original : .theme }
     }
     /// Selected pilot portrait id ("anna", "none" for no pilot; pack pilots can add more ids).
     var pilotId: String {
@@ -75,6 +81,7 @@ final class ThemeStore {
     private static let reduceMotionKey = "pixelTheme.reduceMotion"
     private static let miniPlayerShowsPilotKey = "pixelTheme.miniPlayerShowsPilot"
     private static let originalCoversKey = "pixelTheme.originalCovers"
+    private static let coverStyleKey = "pixelTheme.coverStyle"
     private static let pilotIdKey = "pixelTheme.pilotId"
     private static let pilotOnLeftKey = "pixelTheme.pilotOnLeft"
     private static let playerCoverFirstKey = "pixelTheme.playerCoverFirst"
@@ -94,7 +101,12 @@ final class ThemeStore {
         readableFont = defaults.bool(forKey: Self.readableFontKey)
         reduceMotion = defaults.bool(forKey: Self.reduceMotionKey)
         miniPlayerShowsPilot = defaults.bool(forKey: Self.miniPlayerShowsPilotKey)
-        originalCovers = defaults.bool(forKey: Self.originalCoversKey)
+        if let raw = defaults.string(forKey: Self.coverStyleKey), let style = CoverStyle(rawValue: raw) {
+            coverStyle = style
+        } else {
+            // Before the cover style existed there was only the "Original covers" switch.
+            coverStyle = defaults.bool(forKey: Self.originalCoversKey) ? .original : .theme
+        }
         pilotId = defaults.string(forKey: Self.pilotIdKey) ?? Self.defaultPilotId
         pilotOnLeft = (defaults.object(forKey: Self.pilotOnLeftKey) as? Bool) ?? true
         playerCoverFirst = defaults.bool(forKey: Self.playerCoverFirstKey)
@@ -122,4 +134,12 @@ final class ThemeStore {
             select(PixelTheme.holographicNight.id)
         }
     }
+}
+
+/// Cover rendering: pixelated in the theme palette (default), pixelated keeping the cover's own
+/// colours, or the original image untouched.
+nonisolated enum CoverStyle: String, CaseIterable, Sendable {
+    case theme
+    case pixelOriginal
+    case original
 }
