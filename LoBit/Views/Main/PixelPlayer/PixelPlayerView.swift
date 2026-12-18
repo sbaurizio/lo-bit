@@ -75,7 +75,12 @@ struct PixelPlayerView: View {
                             }
                             .padding(.top, 8)
 
-                            PixelTrackBlock(playerState: playerState, container: container)
+                            PixelTrackBlock(
+                                playerState: playerState,
+                                container: container,
+                                onArtistTap: playerState.currentTrack?.artist == nil ? nil : { goToArtist(playerState) },
+                                onAlbumTap: playerState.currentTrack?.albumId == nil ? nil : { goToAlbum(playerState) }
+                            )
                                 .padding(.top, 14)
 
                             if !playerState.isLiveStream {

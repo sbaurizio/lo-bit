@@ -205,6 +205,10 @@ private struct PixelStatusPanel: View {
 struct PixelTrackBlock: View {
     let playerState: PlayerState
     let container: AppContainer?
+    /// Opens the playing track's artist / album page (closing the player). Nil leaves the line as
+    /// plain text, e.g. when the track has nothing to open.
+    var onArtistTap: (() -> Void)? = nil
+    var onAlbumTap: (() -> Void)? = nil
 
     var body: some View {
         let palette = ThemeStore.shared.palette
@@ -230,18 +234,22 @@ struct PixelTrackBlock: View {
                         .foregroundStyle(accent)
                 } else {
                     if let artist = track?.artist, !artist.isEmpty {
-                        Text(artist)
-                            .pixelFont(.body)
-                            .foregroundStyle(accent)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                        tappableLine(action: onArtistTap, hint: "Opens the artist") {
+                            Text(artist)
+                                .pixelFont(.body)
+                                .foregroundStyle(accent)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
                     }
                     if let album = track?.albumName, !album.isEmpty {
-                        Text(album)
-                            .pixelFont(.label)
-                            .foregroundStyle(dim)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                        tappableLine(action: onAlbumTap, hint: "Opens the album") {
+                            Text(album)
+                                .pixelFont(.label)
+                                .foregroundStyle(dim)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
                     }
                 }
             }
@@ -256,6 +264,24 @@ struct PixelTrackBlock: View {
                 )
                 .id(trackId)
             }
+        }
+    }
+
+    /// A plain button around the line when there is somewhere to go, so the text keeps its look.
+    @ViewBuilder
+    private func tappableLine<Label: View>(
+        action: (() -> Void)?,
+        hint: LocalizedStringKey,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        if let action {
+            Button(action: action) {
+                label().contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text(hint))
+        } else {
+            label()
         }
     }
 }
