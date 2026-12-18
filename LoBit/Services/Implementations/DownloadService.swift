@@ -31,6 +31,9 @@ actor DownloadService: DownloadServiceProtocol {
     private let toastService: ToastService
     private let downloadSession: URLSession
     private let cacheSettings: CacheSettings
+    /// Optional: warms the lyrics cache after a track finishes downloading so downloaded
+    /// songs keep lyrics offline. Nil in tests and call sites that do not wire it.
+    private let lyricsService: LyricsService?
 
     nonisolated let progressStream: AsyncStream<[DownloadProgress]>
 
@@ -50,13 +53,15 @@ actor DownloadService: DownloadServiceProtocol {
         toastService: ToastService,
         cacheSettings: CacheSettings,
         queue: DownloadQueue,
-        baseDirectory: URL? = nil
+        baseDirectory: URL? = nil,
+        lyricsService: LyricsService? = nil
     ) {
         self.serverService = serverService
         self.modelContainer = modelContainer
         self.toastService = toastService
         self.cacheSettings = cacheSettings
         self.queue = queue
+        self.lyricsService = lyricsService
 
         let sessionConfig = URLSessionConfiguration.default
         // Stall detector only: the maximum gap between two bytes. A download that keeps
@@ -578,6 +583,12 @@ actor DownloadService: DownloadServiceProtocol {
 
         emit(progress: DownloadProgress(songId: song.id, serverId: serverId, progress: 1.0, totalBytes: fileSize, receivedBytes: fileSize))
         Logger.download.info("Downloaded '\(song.id, privacy: .public)' (\(fileSize) bytes)")
+
+        // Best-effort background prefetch so the downloaded track's lyrics stay available offline.
+        // Unstructured and unawaited: its failure or cancellation can never fail or slow the download.
+        if let lyricsService, !Task.isCancelled {
+            Task { await lyricsService.prefetchLyrics(forSongId: songId, serverId: serverId) }
+        }
     }
 
     // MARK: - Album download

@@ -25,20 +25,31 @@ actor LyricsService {
 
     /// Returns lyrics for a song. Checks cache first; falls back to network on miss.
     /// On network error, returns cached data if available (offline mode).
+    /// Offline with nothing cached throws `LyricsError.notFound`, so the UI shows its
+    /// normal "No lyrics available" state instead of a network error.
     func fetchLyrics(forSongId songId: String, serverId: UUID) async throws -> LyricsList {
         if let cached = await cachedLyrics(songId: songId, serverId: serverId) {
             Logger.lyrics.debug("Cache hit — songId=\(songId, privacy: .public)")
             return cached
         }
 
-        let client = try await serverService.makeSwiftSonicClient()
-        let capabilities = try await client.loadCapabilities()
-        guard capabilities.supports(.songLyrics) else {
-            throw LyricsError.notSupportedByServer
+        try Task.checkCancellation()
+        let offline = await isOffline()
+        guard !offline else {
+            Logger.lyrics.info("Offline and no cached lyrics — songId=\(songId, privacy: .public)")
+            throw LyricsError.notFound
         }
 
         do {
+            let client = try await serverService.makeSwiftSonicClient()
+            try Task.checkCancellation()
+            let capabilities = try await client.loadCapabilities()
+            try Task.checkCancellation()
+            guard capabilities.supports(.songLyrics) else {
+                throw LyricsError.notSupportedByServer
+            }
             let list = try await client.getLyricsBySongId(id: songId)
+            try Task.checkCancellation()
             guard !list.structuredLyrics.isEmpty else {
                 throw LyricsError.notFound
             }
@@ -46,13 +57,39 @@ actor LyricsService {
             return list
         } catch let error as LyricsError {
             throw error
+        } catch let error as CancellationError {
+            throw error
         } catch {
             if let cached = await cachedLyrics(songId: songId, serverId: serverId) {
                 Logger.lyrics.info("Network error, returning cached lyrics — songId=\(songId, privacy: .public)")
                 return cached
             }
+            if await isOffline() || isOfflineNetworkError(error) {
+                Logger.lyrics.info("Offline after network failure and no cached lyrics — songId=\(songId, privacy: .public)")
+                throw LyricsError.notFound
+            }
             Logger.lyrics.error("Lyrics fetch failed — songId=\(songId, privacy: .public): \(error, privacy: .public)")
             throw LyricsError.networkError(underlying: error.localizedDescription)
+        }
+    }
+
+    // MARK: - Prefetch
+
+    /// Best-effort background warm of the lyrics cache for a freshly downloaded track.
+    /// Skips songs already cached and never throws: unsupported servers, missing lyrics,
+    /// offline state and cancellation are all quiet no-ops.
+    func prefetchLyrics(forSongId songId: String, serverId: UUID) async {
+        guard !Task.isCancelled else { return }
+        if await cachedLyrics(songId: songId, serverId: serverId) != nil {
+            Logger.lyrics.debug("Prefetch skipped, already cached — songId=\(songId, privacy: .public)")
+            return
+        }
+        do {
+            _ = try await fetchLyrics(forSongId: songId, serverId: serverId)
+            Logger.lyrics.debug("Prefetched lyrics — songId=\(songId, privacy: .public)")
+        } catch {
+            if Task.isCancelled || error is CancellationError { return }
+            Logger.lyrics.debug("Prefetch skipped — songId=\(songId, privacy: .public): \(String(describing: error), privacy: .public)")
         }
     }
 
@@ -97,6 +134,21 @@ actor LyricsService {
     }
 
     // MARK: - Private cache
+
+    private func isOffline() async -> Bool {
+        await MainActor.run { !serverService.state.isOnline }
+    }
+
+    /// Connectivity failures that mean "offline" even when `isOnline` has not flipped yet.
+    nonisolated private func isOfflineNetworkError(_ error: Error) -> Bool {
+        guard let urlError = error as? URLError else { return false }
+        switch urlError.code {
+        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:
+            return true
+        default:
+            return false
+        }
+    }
 
     private func cachedLyrics(songId: String, serverId: UUID) async -> LyricsList? {
         let key = "\(serverId.uuidString):\(songId)"

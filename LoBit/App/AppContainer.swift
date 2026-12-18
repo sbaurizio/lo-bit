@@ -76,12 +76,13 @@ final class AppContainer {
         let server = ServerService(state: serverState, keychain: keychain, modelContainer: modelContainer, audioStreamCache: cache)
         serverService = server
         reachabilityMonitor = ServerReachabilityMonitor(serverService: server)
-        lyricsService = LyricsService(serverService: server, modelContainer: modelContainer)
+        let lyrics = LyricsService(serverService: server, modelContainer: modelContainer)
+        lyricsService = lyrics
         wrappedPlaylistService = WrappedPlaylistService(serverService: server, statsService: stats)
         radioService = RadioService(serverService: server)
         shareService = ShareService(serverService: server)
 
-        let download = DownloadService(serverService: server, modelContainer: modelContainer, toastService: toastService, cacheSettings: cacheSettings, queue: downloadQueue)
+        let download = DownloadService(serverService: server, modelContainer: modelContainer, toastService: toastService, cacheSettings: cacheSettings, queue: downloadQueue, lyricsService: lyrics)
         downloadService = download
 
         let library = LibraryService(serverService: server, modelContainer: modelContainer, downloadService: download, statsService: stats)
