@@ -7,8 +7,8 @@ import CoreGraphics
 import SwiftUI
 
 /// Pixel-art Pilot screen (prototype 13): choose the pilot portrait shown in the player
-/// (Anna, No pilot, or future slots), preview the selected pilot, and swap the pilot and
-/// cover positions in the player.
+/// (Anna, Susie, No pilot, or future slots), preview the selected pilot, and swap the pilot
+/// and cover positions in the player.
 struct PixelPilotScreen: View {
     var body: some View {
         @Bindable var store = ThemeStore.shared
@@ -69,32 +69,32 @@ struct PixelPilotScreen: View {
 
         return LazyVGrid(columns: columns, spacing: 10) {
             PixelPilotChoiceCard(
-                title: "Anna",
-                subtitle: "Built-in pilot",
-                art: .anna,
-                isSelected: selectedId == ThemeStore.defaultPilotId,
+                title: Text(verbatim: PilotCatalog.anna.displayName),
+                subtitle: Text("Built-in pilot"),
+                art: .pilot(PilotCatalog.annaID),
+                isSelected: selectedId == PilotCatalog.annaID,
                 isLocked: false,
-                action: { ThemeStore.shared.pilotId = ThemeStore.defaultPilotId }
+                action: { ThemeStore.shared.pilotId = PilotCatalog.annaID }
             )
             PixelPilotChoiceCard(
-                title: "No pilot",
-                subtitle: "Hides the portrait",
+                title: Text(verbatim: PilotCatalog.susie.displayName),
+                subtitle: Text("Built-in pilot"),
+                art: .pilot(PilotCatalog.susieID),
+                isSelected: selectedId == PilotCatalog.susieID,
+                isLocked: false,
+                action: { ThemeStore.shared.pilotId = PilotCatalog.susieID }
+            )
+            PixelPilotChoiceCard(
+                title: Text("No pilot"),
+                subtitle: Text("Hides the portrait"),
                 art: .noPilot,
                 isSelected: selectedId == ThemeStore.noPilotId,
                 isLocked: false,
                 action: { ThemeStore.shared.pilotId = ThemeStore.noPilotId }
             )
             PixelPilotChoiceCard(
-                title: "Coming soon",
-                subtitle: "Locked slot",
-                art: .silhouette(0),
-                isSelected: false,
-                isLocked: true,
-                action: nil
-            )
-            PixelPilotChoiceCard(
-                title: "Coming soon",
-                subtitle: "Locked slot",
+                title: Text("Coming soon"),
+                subtitle: Text("Locked slot"),
                 art: .silhouette(1),
                 isSelected: false,
                 isLocked: true,
@@ -108,6 +108,7 @@ struct PixelPilotScreen: View {
     @ViewBuilder
     private func selectedPreview(pilotOnLeft: Binding<Bool>) -> some View {
         let store = ThemeStore.shared
+        let pilot = PilotCatalog.pilot(id: store.pilotId)
         let palette = store.palette
         let accent = Color(pixelHex: palette.accent)
         let dim = Color(pixelHex: palette.dim)
@@ -121,13 +122,13 @@ struct PixelPilotScreen: View {
                         PixelPilotPortraitPanel(width: 105, isActive: false)
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Anna")
+                            Text(verbatim: pilot.displayName)
                                 .pixelFont(.body)
                                 .foregroundStyle(text)
                             Text("Built-in · Lo-Bit")
                                 .pixelFont(.label)
                                 .foregroundStyle(accent)
-                            Text("Blinks when idle; sings and pulses her visor while music plays.")
+                            Text(pilotSummary(for: pilot.id))
                                 .pixelFont(.label)
                                 .foregroundStyle(dim)
                                 .lineSpacing(2)
@@ -214,7 +215,7 @@ struct PixelPilotScreen: View {
 // MARK: - Pilot card
 
 private enum PixelPilotCardArt {
-    case anna
+    case pilot(String)
     case noPilot
     case silhouette(Int)
 }
@@ -222,8 +223,8 @@ private enum PixelPilotCardArt {
 /// One card of the pilot grid (prototype `.pilot-card`): art on top, name and subtitle below,
 /// selection mark in the top-right corner. Locked slots are not tappable.
 private struct PixelPilotChoiceCard: View {
-    let title: LocalizedStringKey
-    let subtitle: LocalizedStringKey
+    let title: Text
+    let subtitle: Text
     let art: PixelPilotCardArt
     let isSelected: Bool
     let isLocked: Bool
@@ -235,14 +236,14 @@ private struct PixelPilotChoiceCard: View {
                 cardContent
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(title))
-            .accessibilityValue(Text(subtitle))
+            .accessibilityLabel(title)
+            .accessibilityValue(subtitle)
             .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         } else {
             cardContent
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel(Text(title))
-                .accessibilityValue(Text(subtitle))
+                .accessibilityLabel(title)
+                .accessibilityValue(subtitle)
         }
     }
 
@@ -261,12 +262,12 @@ private struct PixelPilotChoiceCard: View {
                     .frame(height: 108, alignment: .bottom)
                     .frame(maxWidth: .infinity)
 
-                Text(title)
+                title
                     .pixelFont(.body)
                     .foregroundStyle(isLocked ? dim : text)
                     .lineLimit(1)
                     .padding(.top, 4)
-                Text(subtitle)
+                subtitle
                     .pixelFont(.caption)
                     .foregroundStyle(dim)
                     .lineLimit(1)
@@ -311,24 +312,15 @@ private struct PixelPilotChoiceCard: View {
     }
 }
 
-/// Static card artwork: Anna's still sprite, the "No pilot" glyph or a locked-slot silhouette.
+/// Static card artwork: a built-in pilot's still sprite, the "No pilot" glyph or a locked-slot silhouette.
 private struct PixelPilotCardArtView: View {
     let art: PixelPilotCardArt
     let height: CGFloat
 
     var body: some View {
         switch art {
-        case .anna:
-            if let image = PilotSpriteCache.image(blink: false, sing: false, glow: false) {
-                Image(decorative: image, scale: 1)
-                    .resizable()
-                    .interpolation(.none)
-                    .aspectRatio(95.0 / 127.0, contentMode: .fit)
-                    .frame(width: height * 95.0 / 127.0, height: height)
-            } else {
-                Color.clear
-                    .frame(width: height * 95.0 / 127.0, height: height)
-            }
+        case .pilot(let id):
+            pilotArt(id: id)
         case .noPilot:
             PixelPilotPixelGrid(
                 rows: PixelPilotArt.noPilotRows,
@@ -341,6 +333,22 @@ private struct PixelPilotCardArtView: View {
                 color: Color(pixelHex: ThemeStore.shared.palette.line)
             )
             .frame(width: height * 40.0 / 54.0, height: height)
+        }
+    }
+
+    @ViewBuilder
+    private func pilotArt(id: String) -> some View {
+        let pilot = PilotCatalog.pilot(id: id)
+        let aspect = CGFloat(pilot.sprite.width) / CGFloat(pilot.sprite.height)
+        if let image = PilotSpriteCache.image(pilotId: pilot.id, blink: false, sing: false, glow: false) {
+            Image(decorative: image, scale: 1)
+                .resizable()
+                .interpolation(.none)
+                .aspectRatio(aspect, contentMode: .fit)
+                .frame(width: height * aspect, height: height)
+        } else {
+            Color.clear
+                .frame(width: height * aspect, height: height)
         }
     }
 }
@@ -362,7 +370,7 @@ private struct PixelPilotPortraitPanel: View {
         PixelPanel(padding: 5) {
             VStack(spacing: 4) {
                 HStack(spacing: 0) {
-                    Text(verbatim: "Anna")
+                    Text(verbatim: ThemeStore.shared.pilotDisplayName)
                         .pixelFont(.label)
                         .foregroundStyle(accent)
                         .textCase(.uppercase)
@@ -384,20 +392,22 @@ private struct PixelPilotPortraitPanel: View {
 
 // MARK: - Pilot preview screen
 
-/// Pilot preview (prototype 13 phones 4/5): idle blink and playing sing + visor glow toggled with
+/// Pilot preview (prototype 13 phones 4/5): idle blink and playing sing + glow toggled with
 /// the preview button, plus the pilot details rows.
 private struct PixelPilotPreviewScreen: View {
     @State private var isPreviewPlaying = false
 
     var body: some View {
-        let palette = ThemeStore.shared.palette
+        let store = ThemeStore.shared
+        let pilot = PilotCatalog.pilot(id: store.pilotId)
+        let palette = store.palette
         let accent = Color(pixelHex: palette.accent)
         let dim = Color(pixelHex: palette.dim)
         let text = Color(pixelHex: palette.text)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                PixelBigTitle("Anna")
+                PixelBigTitle(verbatim: pilot.displayName)
 
                 Text("Built-in pilot · Lo-Bit")
                     .pixelFont(.label)
@@ -426,7 +436,7 @@ private struct PixelPilotPreviewScreen: View {
                                 Text("Preview playback")
                                     .pixelFont(.body)
                                     .foregroundStyle(text)
-                                Text(isPreviewPlaying ? "Playing — sings, visor pulses" : "Idle — blinks every 4 s")
+                                Text(isPreviewPlaying ? previewPlayingLabel(for: pilot.id) : "Idle — blinks every 4 s")
                                     .pixelFont(.caption)
                                     .foregroundStyle(dim)
                             }
@@ -475,7 +485,7 @@ private struct PixelPilotPreviewScreen: View {
         .navigationBarTitleDisplayModeInline()
         .toolbarBackground(.hidden, for: .navigationBar)
         #else
-        .navigationTitle("Anna")
+        .navigationTitle(Text(verbatim: ThemeStore.shared.pilotDisplayName))
         #endif
     }
 
@@ -497,6 +507,24 @@ private struct PixelPilotPreviewScreen: View {
         .padding(.vertical, 6)
         .frame(minHeight: 52)
     }
+}
+
+// MARK: - Pilot copy
+
+/// Animation flavour line for the selected built-in pilot.
+private func pilotSummary(for pilotId: String) -> LocalizedStringKey {
+    if PilotCatalog.pilot(id: pilotId).id == PilotCatalog.susieID {
+        return "Blinks when idle; sings and pulses her headphone glow while music plays."
+    }
+    return "Blinks when idle; sings and pulses her visor while music plays."
+}
+
+/// Active-preview status line for the selected built-in pilot.
+private func previewPlayingLabel(for pilotId: String) -> LocalizedStringKey {
+    if PilotCatalog.pilot(id: pilotId).id == PilotCatalog.susieID {
+        return "Playing — sings, headset glows"
+    }
+    return "Playing — sings, visor pulses"
 }
 
 // MARK: - Pixel grid drawing

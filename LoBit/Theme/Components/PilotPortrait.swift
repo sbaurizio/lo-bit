@@ -7,46 +7,136 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 
-/// Builds the pilot sprite frames from the generated pixel data. No app dependencies.
-nonisolated enum PilotSpriteRenderer {
-    static func image(blink: Bool, sing: Bool, glow: Bool) -> CGImage? {
-        let width = AnnaPilotData.width
-        let height = AnnaPilotData.height
-        guard width > 0, height > 0, AnnaPilotData.rows.count >= height else { return nil }
+/// Everything needed to draw one pilot portrait: pixel grid, palette, animation overlays,
+/// headset glow box and sparkle positions. Pure data, no app dependencies.
+nonisolated struct PilotSprite: Sendable, Equatable {
+    let width: Int
+    let height: Int
+    let alphabet: String
+    let palette: [UInt32]
+    let rows: [String]
+    let blinkPatch: [PilotPixel]
+    let singPatch: [PilotPixel]
+    let glowMinX: Int
+    let glowMaxX: Int
+    let glowMinY: Int
+    let glowMaxY: Int
+    let glowColors: [Int: UInt32]
+    let sparkles: [PilotPixel]
 
+    static let anna = PilotSprite(
+        width: AnnaPilotData.width,
+        height: AnnaPilotData.height,
+        alphabet: AnnaPilotData.alphabet,
+        palette: AnnaPilotData.palette,
+        rows: AnnaPilotData.rows,
+        blinkPatch: AnnaPilotData.blinkPatch,
+        singPatch: AnnaPilotData.singPatch,
+        glowMinX: AnnaPilotData.glowMinX,
+        glowMaxX: AnnaPilotData.glowMaxX,
+        glowMinY: AnnaPilotData.glowMinY,
+        glowMaxY: AnnaPilotData.glowMaxY,
+        glowColors: AnnaPilotData.glowColors,
+        sparkles: AnnaPilotData.sparkles
+    )
+
+    static let susie = PilotSprite(
+        width: SusiePilotData.width,
+        height: SusiePilotData.height,
+        alphabet: SusiePilotData.alphabet,
+        palette: SusiePilotData.palette,
+        rows: SusiePilotData.rows,
+        blinkPatch: SusiePilotData.blinkPatch,
+        singPatch: SusiePilotData.singPatch,
+        glowMinX: SusiePilotData.glowMinX,
+        glowMaxX: SusiePilotData.glowMaxX,
+        glowMinY: SusiePilotData.glowMinY,
+        glowMaxY: SusiePilotData.glowMaxY,
+        glowColors: SusiePilotData.glowColors,
+        sparkles: SusiePilotData.sparkles
+    )
+
+    /// Decodes `rows` into palette indices (row-major, `width * height`). Characters outside
+    /// `alphabet` fall back to index 0 and short rows keep index 0 padding, matching the
+    /// renderer. Returns nil when the grid dimensions are unusable.
+    var pixelIndices: [Int]? {
+        guard width > 0, height > 0, rows.count >= height else { return nil }
         var lookup: [Character: Int] = [:]
-        for (index, character) in AnnaPilotData.alphabet.enumerated() {
+        lookup.reserveCapacity(alphabet.count)
+        for (index, character) in alphabet.enumerated() {
             lookup[character] = index
         }
-
         var indices = [Int](repeating: 0, count: width * height)
         for y in 0..<height {
-            let row = Array(AnnaPilotData.rows[y])
+            let row = Array(rows[y])
             let count = min(width, row.count)
             for x in 0..<count {
                 indices[y * width + x] = lookup[row[x]] ?? 0
             }
         }
+        return indices
+    }
+}
+
+/// One built-in pilot: stable id, display name and sprite data.
+nonisolated struct Pilot: Sendable, Equatable, Identifiable {
+    let id: String
+    let displayName: String
+    let sprite: PilotSprite
+}
+
+/// Built-in pilot catalog. Unknown ids fall back to Anna.
+nonisolated enum PilotCatalog {
+    static let annaID = "anna"
+    static let susieID = "susie"
+    static let defaultID = annaID
+
+    static let anna = Pilot(id: annaID, displayName: "Anna", sprite: .anna)
+    static let susie = Pilot(id: susieID, displayName: "Susie", sprite: .susie)
+
+    static let all: [Pilot] = [anna, susie]
+
+    static func pilot(id: String) -> Pilot {
+        all.first(where: { $0.id == id }) ?? anna
+    }
+
+    static func displayName(for id: String) -> String {
+        pilot(id: id).displayName
+    }
+}
+
+/// Builds the pilot sprite frames from the generated pixel data. No app dependencies.
+nonisolated enum PilotSpriteRenderer {
+    /// Renders Anna; kept for callers that do not pick a pilot.
+    static func image(blink: Bool, sing: Bool, glow: Bool) -> CGImage? {
+        image(sprite: .anna, blink: blink, sing: sing, glow: glow)
+    }
+
+    static func image(sprite: PilotSprite, blink: Bool, sing: Bool, glow: Bool) -> CGImage? {
+        let width = sprite.width
+        let height = sprite.height
+        guard let baseIndices = sprite.pixelIndices else { return nil }
+        var indices = baseIndices
 
         if blink {
-            apply(AnnaPilotData.blinkPatch, to: &indices, width: width, height: height)
+            apply(sprite.blinkPatch, to: &indices, width: width, height: height)
         }
         if sing {
-            apply(AnnaPilotData.singPatch, to: &indices, width: width, height: height)
+            apply(sprite.singPatch, to: &indices, width: width, height: height)
         }
 
-        let glowPalette = AnnaPilotData.glowColors
-        let palette = AnnaPilotData.palette
+        let glowPalette = sprite.glowColors
+        let palette = sprite.palette
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         for y in 0..<height {
             for x in 0..<width {
                 let index = indices[y * width + x]
                 let hex: UInt32
                 if glow,
-                   x >= AnnaPilotData.glowMinX,
-                   x <= AnnaPilotData.glowMaxX,
-                   y >= AnnaPilotData.glowMinY,
-                   y <= AnnaPilotData.glowMaxY,
+                   x >= sprite.glowMinX,
+                   x <= sprite.glowMaxX,
+                   y >= sprite.glowMinY,
+                   y <= sprite.glowMaxY,
                    let glowHex = glowPalette[index] {
                     hex = glowHex
                 } else if index >= 0, index < palette.count {
@@ -95,25 +185,43 @@ nonisolated enum PilotSpriteRenderer {
     }
 }
 
-/// Caches the eight sprite combinations (blink, sing, glow) on the main actor.
+/// Caches rendered pilot frames keyed by (pilot id, blink, sing, glow) on the main actor.
 @MainActor
 enum PilotSpriteCache {
-    private static var images: [Int: CGImage] = [:]
+    private nonisolated struct Key: Hashable {
+        let pilotId: String
+        let blink: Bool
+        let sing: Bool
+        let glow: Bool
+    }
 
-    static func image(blink: Bool, sing: Bool, glow: Bool) -> CGImage? {
-        let key = (blink ? 4 : 0) + (sing ? 2 : 0) + (glow ? 1 : 0)
+    private static var images: [Key: CGImage] = [:]
+
+    static func image(pilotId: String, blink: Bool, sing: Bool, glow: Bool) -> CGImage? {
+        let pilot = PilotCatalog.pilot(id: pilotId)
+        let key = Key(pilotId: pilot.id, blink: blink, sing: sing, glow: glow)
         if let cached = images[key] {
             return cached
         }
-        guard let rendered = PilotSpriteRenderer.image(blink: blink, sing: sing, glow: glow) else {
+        guard let rendered = PilotSpriteRenderer.image(
+            sprite: pilot.sprite,
+            blink: blink,
+            sing: sing,
+            glow: glow
+        ) else {
             return nil
         }
         images[key] = rendered
         return rendered
     }
+
+    /// Image for the currently selected pilot; existing call sites use this form.
+    static func image(blink: Bool, sing: Bool, glow: Bool) -> CGImage? {
+        image(pilotId: ThemeStore.shared.pilotId, blink: blink, sing: sing, glow: glow)
+    }
 }
 
-/// Animated pixel-art portrait of the pilot, with sparkles when motion is allowed.
+/// Animated pixel-art portrait of the selected pilot, with sparkles when motion is allowed.
 struct PilotPortrait: View {
     private let isActive: Bool
 
@@ -125,6 +233,8 @@ struct PilotPortrait: View {
 
     var body: some View {
         let store = ThemeStore.shared
+        let pilot = PilotCatalog.pilot(id: store.pilotId)
+        let sprite = pilot.sprite
         let motionAllowed = !store.reduceMotion && !systemReduceMotion
         let live = isActive && motionAllowed
         let sparkleColor = Color(pixelHex: "#e6fbff")
@@ -136,12 +246,12 @@ struct PilotPortrait: View {
             let sing = live && tick % 4 == 1
             let glow = live && tick % 2 == 1
 
-            portraitImage(blink: blink, sing: sing, glow: glow)
+            portraitImage(pilotId: pilot.id, blink: blink, sing: sing, glow: glow)
                 .overlay {
                     if motionAllowed {
                         Canvas { context, size in
-                            let cell = size.width / CGFloat(AnnaPilotData.width)
-                            for (index, sparkle) in AnnaPilotData.sparkles.enumerated() {
+                            let cell = size.width / CGFloat(sprite.width)
+                            for (index, sparkle) in sprite.sparkles.enumerated() {
                                 let p = (tick + index * 2) % 6
                                 let phase = p < 2 ? 2 : (p < 4 ? 1 : 0)
                                 guard phase >= 1 else { continue }
@@ -166,6 +276,7 @@ struct PilotPortrait: View {
                                 }
                             }
                         }
+                        .allowsHitTesting(false)
                     }
                 }
                 .accessibilityHidden(true)
@@ -173,15 +284,17 @@ struct PilotPortrait: View {
     }
 
     @ViewBuilder
-    private func portraitImage(blink: Bool, sing: Bool, glow: Bool) -> some View {
-        if let image = PilotSpriteCache.image(blink: blink, sing: sing, glow: glow) {
+    private func portraitImage(pilotId: String, blink: Bool, sing: Bool, glow: Bool) -> some View {
+        let pilot = PilotCatalog.pilot(id: pilotId)
+        let aspect = CGFloat(pilot.sprite.width) / CGFloat(pilot.sprite.height)
+        if let image = PilotSpriteCache.image(pilotId: pilotId, blink: blink, sing: sing, glow: glow) {
             Image(decorative: image, scale: 1)
                 .resizable()
                 .interpolation(.none)
-                .aspectRatio(95.0 / 127.0, contentMode: .fit)
+                .aspectRatio(aspect, contentMode: .fit)
         } else {
             Color.clear
-                .aspectRatio(95.0 / 127.0, contentMode: .fit)
+                .aspectRatio(aspect, contentMode: .fit)
         }
     }
 }

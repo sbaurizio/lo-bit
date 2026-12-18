@@ -399,7 +399,7 @@ struct PixelLyricsView: View {
         return PixelPanel(padding: 0) {
             VStack(spacing: 2) {
                 HStack(spacing: 0) {
-                    Text(verbatim: "Anna")
+                    Text(verbatim: ThemeStore.shared.pilotDisplayName)
                         .pixelFont(.label)
                         .foregroundStyle(accent)
                         .textCase(.uppercase)

@@ -167,7 +167,7 @@ nonisolated struct ThemePackImporter: Sendable {
         for folder in folders {
             let folderID = folder.lastPathComponent
             guard Self.isValidThemeID(folderID),
-                  folderID != PixelTheme.holographicNight.id,
+                  !PixelTheme.builtInIDs.contains(folderID),
                   let values = try? folder.resourceValues(forKeys: [.isDirectoryKey]),
                   values.isDirectory == true
             else { continue }
@@ -177,7 +177,7 @@ nonisolated struct ThemePackImporter: Sendable {
                   data.count <= Self.maxManifestBytes,
                   let manifest = try? ThemeManifest.decode(data),
                   manifest.id == folderID,
-                  manifest.id != PixelTheme.holographicNight.id
+                  !PixelTheme.builtInIDs.contains(manifest.id)
             else { continue }
 
             if let font = manifest.font {
@@ -202,7 +202,7 @@ nonisolated struct ThemePackImporter: Sendable {
     /// Removes an installed pack folder. The built-in theme cannot be removed.
     func remove(id: String) throws {
         guard Self.isValidThemeID(id) else { throw ThemePackError.invalidID }
-        guard id != PixelTheme.holographicNight.id else { throw ThemePackError.reservedID(id) }
+        guard !PixelTheme.builtInIDs.contains(id) else { throw ThemePackError.reservedID(id) }
 
         let themesDirectory: URL
         do {
@@ -255,7 +255,7 @@ nonisolated struct ThemePackImporter: Sendable {
             throw ThemePackError.invalidManifest("could not be decoded")
         }
 
-        guard manifest.id != PixelTheme.holographicNight.id else {
+        guard !PixelTheme.builtInIDs.contains(manifest.id) else {
             throw ThemePackError.reservedID(manifest.id)
         }
 

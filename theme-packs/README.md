@@ -33,7 +33,7 @@ images/anything.png   optional PNG files (reserved for future use, see below)
   duplicate entries are rejected.
 - Installed packs are copied to `Application Support/Lo-Bit/Themes/<id>/`. Importing a pack with
   the same `id` replaces the installed pack and applies it; a user-imported pack can be removed
-  from the Theme screen (the built-in `holographic-night` cannot).
+  from the Theme screen (the built-in themes cannot).
 
 ## `theme.json` fields
 
@@ -43,7 +43,7 @@ them.
 | Key | Type | Required | Rules |
 |---|---|---|---|
 | `format` | integer | yes | Must be `1`. Any other value fails with `Theme pack format <n> is not supported (only format 1 is supported).` |
-| `id` | string | yes | 1–40 characters, only lowercase letters `a`–`z`, digits `0`–`9` and `-`. Used as the folder name under `Application Support/Lo-Bit/Themes/`. `holographic-night` is reserved for the built-in theme. Keep it stable across releases so re-importing replaces the old pack. |
+| `id` | string | yes | 1–40 characters, only lowercase letters `a`–`z`, digits `0`–`9` and `-`. Used as the folder name under `Application Support/Lo-Bit/Themes/`. The ids of the built-in themes (`holographic-night`, `hero-pop`, `ember-dusk`) are reserved. Keep it stable across releases so re-importing replaces the old pack. |
 | `name` | string | yes | Display name shown on the Theme screen. |
 | `author` | string | yes | Author name; shown on the Theme screen under "Pack contents". |
 | `version` | string | yes | Free-form version string (for example `"1.0"`); shown as `Imported pack · v<version>`. |
@@ -191,7 +191,7 @@ On iPhone/iPad:
 The pack is validated before anything is installed; on failure the Theme screen shows the
 readable error message and nothing is changed. On success the pack is installed, appears under
 "Installed", and becomes the active theme. Tap any installed theme to switch back to it later;
-use **Remove pack** to delete an imported pack. The built-in Holographic Night theme cannot be
+use **Remove pack** to delete an imported pack. The built-in themes cannot be
 removed.
 
 (The pixel Theme screen is part of the iOS settings UI; macOS keeps the legacy settings UI.)
@@ -205,7 +205,7 @@ removed.
 | `theme.json has an invalid palette colour (expected #rrggbb).` | A palette value is not `#` + 6 hex digits. |
 | `Theme pack format <n> is not supported (only format 1 is supported).` | `format` is not `1`. |
 | `theme.json has an invalid theme id.` | `id` is empty, longer than 40 characters, or contains anything other than `a`–`z`, `0`–`9`, `-`. |
-| `The theme id "<id>" is reserved for the built-in theme.` | `id` is `holographic-night`. |
+| `The theme id "<id>" is reserved for the built-in theme.` | `id` is the id of a built-in theme (`holographic-night`, `hero-pop`, `ember-dusk`). |
 | `theme.json references an unsafe font path: <path>` | `font.file` escapes `fonts/` or contains `..` / `\`. |
 | `The theme pack is missing the font file <path>.` | `font.file` is not present in the archive. |
 | `The font "<name>" could not be registered.` | CoreText rejected the font file (corrupt or unsupported). |
@@ -221,7 +221,7 @@ removed.
 with no fonts or images (the built-in VT323 font is used). It is an original warm palette: deep
 plum/charcoal backgrounds, amber and coral accents, cream text.
 
-- `id`: `ember-dusk`
+- `id`: `ember-dusk-example` (the same palette also ships built into the app as **Ember Dusk**, whose id `ember-dusk` is reserved)
 - `name`: `Ember Dusk`
 - `author`: `Lo-Bit`
 - `version`: `1.0`

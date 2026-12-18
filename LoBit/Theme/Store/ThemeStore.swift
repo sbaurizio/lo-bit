@@ -54,6 +54,7 @@ final class ThemeStore {
     var pilotDisplayName: String {
         switch pilotId {
         case "anna": return "Anna"
+        case "susie": return "Susie"
         case "none": return "None"
         default: return pilotId
         }
@@ -72,8 +73,9 @@ final class ThemeStore {
 
     init() {
         let defaults = UserDefaults.standard
-        let builtIn: [PixelTheme] = [.holographicNight]
-        let all = builtIn + ThemePackImporter().installedPackThemes()
+        let packs = ThemePackImporter().installedPackThemes()
+            .filter { !PixelTheme.builtInIDs.contains($0.id) }
+        let all = PixelTheme.builtIns + packs
         installed = all
         if let storedID = defaults.string(forKey: Self.selectedIDKey),
            let match = all.first(where: { $0.id == storedID }) {
@@ -105,7 +107,7 @@ final class ThemeStore {
 
     /// Forgets a pack whose folder was removed; falls back to the built-in theme if it was in use.
     func removeInstalledTheme(id: String) {
-        guard id != PixelTheme.holographicNight.id else { return }
+        guard !PixelTheme.builtInIDs.contains(id) else { return }
         installed.removeAll { $0.id == id }
         if theme.id == id {
             select(PixelTheme.holographicNight.id)

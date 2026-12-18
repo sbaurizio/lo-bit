@@ -30,6 +30,33 @@ nonisolated struct PixelPalette: Codable, Sendable, Equatable {
         grid: "#121a4a"
     )
 
+    static let heroPop = PixelPalette(
+        bg: "#0b0a12",
+        bg2: "#262131",
+        panel: "#262131",
+        line: "#4a6aa0",
+        hi: "#f9f8f7",
+        accent: "#fee602",
+        accent2: "#e8394a",
+        text: "#f9f8f7",
+        dim: "#9db4d8",
+        grid: "#1a1726"
+    )
+
+    /// Warm plum and amber; also shipped as the example theme pack in theme-packs/examples.
+    static let emberDusk = PixelPalette(
+        bg: "#1a1218",
+        bg2: "#3d2835",
+        panel: "#35222e",
+        line: "#6e4a5a",
+        hi: "#fff1d6",
+        accent: "#ffb347",
+        accent2: "#ff7a6b",
+        text: "#f5e6cf",
+        dim: "#d9b08c",
+        grid: "#2e1e29"
+    )
+
     var isValid: Bool {
         for hex in colors {
             guard hex.count == 7, hex.hasPrefix("#"), PixelRGB(hex: hex) != nil else {

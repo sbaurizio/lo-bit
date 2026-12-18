@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "id": "ember-dusk",
-  "name": "Ember Dusk",
+  "id": "ember-dusk-example",
+  "name": "Ember Dusk (example)",
   "author": "Lo-Bit",
   "version": "1.0",
   "palette": {

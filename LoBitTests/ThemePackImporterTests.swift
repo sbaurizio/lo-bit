@@ -26,8 +26,8 @@ private let validPaletteJSON: [String: String] = [
 private let emberDuskManifestData = Data("""
 {
   "format": 1,
-  "id": "ember-dusk",
-  "name": "Ember Dusk",
+  "id": "ember-dusk-example",
+  "name": "Ember Dusk (example)",
   "author": "Lo-Bit",
   "version": "1.0",
   "palette": {
@@ -295,8 +295,8 @@ struct ThemePackImporterTests {
         ])
         let manifest = try ThemePackImporter().validate(data: archive)
         #expect(manifest.format == 1)
-        #expect(manifest.id == "ember-dusk")
-        #expect(manifest.name == "Ember Dusk")
+        #expect(manifest.id == "ember-dusk-example")
+        #expect(manifest.name == "Ember Dusk (example)")
         #expect(manifest.author == "Lo-Bit")
         #expect(manifest.version == "1.0")
         #expect(manifest.font == nil)
@@ -313,8 +313,8 @@ struct ThemePackImporterTests {
             grid: "#2e1e29"
         ))
         let theme = manifest.makeTheme()
-        #expect(theme.id == "ember-dusk")
-        #expect(theme.name == "Ember Dusk")
+        #expect(theme.id == "ember-dusk-example")
+        #expect(theme.name == "Ember Dusk (example)")
         #expect(theme.author == "Lo-Bit")
         #expect(theme.version == "1.0")
         #expect(theme.isBuiltIn == false)

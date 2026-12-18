@@ -41,4 +41,29 @@ nonisolated struct PixelTheme: Codable, Sendable, Equatable, Identifiable {
         fontPostScriptName: nil,
         isBuiltIn: true
     )
+
+    static let heroPop = PixelTheme(
+        id: "hero-pop",
+        name: "Hero Pop",
+        author: "Lo-Bit",
+        version: "1",
+        palette: .heroPop,
+        fontPostScriptName: nil,
+        isBuiltIn: true
+    )
+
+    static let emberDusk = PixelTheme(
+        id: "ember-dusk",
+        name: "Ember Dusk",
+        author: "Lo-Bit",
+        version: "1",
+        palette: .emberDusk,
+        fontPostScriptName: nil,
+        isBuiltIn: true
+    )
+
+    /// Every theme that ships inside the app, in display order. Their ids are reserved:
+    /// theme packs cannot use them, and they cannot be removed.
+    static let builtIns: [PixelTheme] = [.holographicNight, .heroPop, .emberDusk]
+    static let builtInIDs: Set<String> = Set(builtIns.map(\.id))
 }
