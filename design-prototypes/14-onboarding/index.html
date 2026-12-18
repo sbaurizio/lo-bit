@@ -1341,7 +1341,6 @@ function drawLBHero() {
     { x: cx - Math.cos(theta) * orbit, y: cy + depthA * 1.5, r: baseR - depthA * 1.4,
       fill: "#3fd9ff", rim: "#2fa8cc", depth: -depthA },
   ].sort((p, q) => p.depth - q.depth);            // back first, front last
-  const touching = Math.abs(Math.cos(theta)) < 0.35 && !still;
   lbCtxs.forEach((ctx) => {
     ctx.clearRect(0, 0, w, h);
     for (let y = 0; y < h; y++) {
@@ -1355,17 +1354,8 @@ function drawLBHero() {
           if (dist > d.r - 2.2) color = (x + y) % 2 ? d.rim : d.fill;      // dithered rim
           else color = back && (x + y) % 2 === 0 ? d.rim : d.fill;          // back disc dimmed
         }
-        // Bright seam where the front disc crosses the back one.
-        const f = discs[1], k = discs[0];
-        const df = Math.hypot(px - f.x, py - f.y), dk = Math.hypot(px - k.x, py - k.y);
-        if (dk <= k.r && Math.abs(df - f.r) < 0.8) color = "#e6fbff";
         if (color) { ctx.fillStyle = color; ctx.fillRect(x, y, 1, 1); }
       }
-    }
-    if (touching) {
-      [[cx, 2], [cx - 1, 22], [cx + 6, 4], [cx - 6, 20]].forEach(([sx, sy]) => {
-        ctx.fillStyle = "#e6fbff"; ctx.fillRect(Math.round(sx), sy, 1, 1);
-      });
     }
   });
 }
