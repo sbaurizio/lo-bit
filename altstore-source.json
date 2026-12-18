@@ -1,0 +1,38 @@
+{
+  "name": "Lo-Bit",
+  "identifier": "io.github.sbaurizio.lobit.source",
+  "subtitle": "Pixel-art music client for Navidrome",
+  "sourceURL": "https://raw.githubusercontent.com/sbaurizio/lo-bit/main/altstore-source.json",
+  "website": "https://github.com/sbaurizio/lo-bit",
+  "iconURL": "https://raw.githubusercontent.com/sbaurizio/lo-bit/main/LoBit/Assets.xcassets/AppIcon.appiconset/lobit-icon-256.png",
+  "tintColor": "#FFB347",
+  "apps": [
+    {
+      "name": "Lo-Bit",
+      "bundleIdentifier": "com.sbaurizio.lobit",
+      "developerName": "sbaurizio",
+      "subtitle": "Pixel-art client for Navidrome / Subsonic",
+      "localizedDescription": "Lo-Bit streams your self-hosted Navidrome, Subsonic or OpenSubsonic library with an interface drawn entirely in pixel art: bitmap fonts, pixelated covers, animated pilots and themes you can swap or import. Offline downloads, lyrics, playlists, queue and ListenBrainz. Open source (MPL-2.0), based on Cassette.",
+      "iconURL": "https://raw.githubusercontent.com/sbaurizio/lo-bit/main/LoBit/Assets.xcassets/AppIcon.appiconset/lobit-icon-256.png",
+      "tintColor": "#FFB347",
+      "category": "entertainment",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "buildVersion": "1",
+          "date": "2026-12-18",
+          "localizedDescription": "First public build of Lo-Bit, a pixel-art client for Navidrome / Subsonic / OpenSubsonic servers.\n\n- Pixel-art interface on every iPhone screen, with a readable-font option\n- Pilots Anna and Susie, animated with the music; pilot-first or cover-first player\n- Built-in themes Holographic Night, Hero Pop and Ember Dusk; importable `.lobittheme` packs, also with their own pilot\n- Covers in theme colours, pixel with original colours, or original\n- Downloads in original, MP3 or Opus, with an option to convert only FLAC files; offline mode\n- Search and filters in playlists and songs, tap the artist or album in the player\n- 9 languages\n\nInstall: add the AltStore / SideStore source\n`https://raw.githubusercontent.com/sbaurizio/lo-bit/main/altstore-source.json`\nor install `Lo-Bit-0.1.0.ipa` below with Sideloadly. The .ipa is unsigned: it is signed with your own Apple ID when you install it.",
+          "downloadURL": "https://github.com/sbaurizio/lo-bit/releases/download/v0.1.0/Lo-Bit-0.1.0.ipa",
+          "size": 5275201,
+          "minOSVersion": "18.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
