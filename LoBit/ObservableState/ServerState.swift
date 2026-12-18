@@ -54,8 +54,22 @@ final class ServerState {
     var servers: [ServerSnapshot] = []
     var activeServer: ServerSnapshot?
     var isConnected: Bool = false
-    /// Updated by NetworkMonitor. False when NWPathMonitor reports no connectivity.
+    /// True when the app can use the server: the device has a network path AND the active server
+    /// answers. Derived from the two inputs below by ``applyConnectivity()``; most of the app reads
+    /// only this, so an unreachable server (away from home, server off) behaves like airplane mode
+    /// and the library falls back to downloaded music.
     var isOnline: Bool = true
+    /// Updated by NetworkMonitor. False when NWPathMonitor reports no connectivity.
+    var isNetworkAvailable: Bool = true
+    /// Updated by ServerReachabilityMonitor. False when the active server did not answer a ping.
+    var isServerReachable: Bool = true
+
+    /// Recomputes ``isOnline`` from its inputs. Writes only on a real change, so observers keyed
+    /// on it (`.task(id:)`, the launcher) do not fire for nothing.
+    func applyConnectivity() {
+        let online = isNetworkAvailable && isServerReachable
+        if isOnline != online { isOnline = online }
+    }
 
     /// See ``LibraryLoadKey``.
     var libraryLoadKey: LibraryLoadKey {

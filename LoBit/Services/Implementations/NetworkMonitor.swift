@@ -13,14 +13,18 @@ final class NetworkMonitor: Sendable {
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "com.sbaurizio.lobit.network", qos: .utility)
 
-    func start(serverState: ServerState) {
+    /// `onPathChange` runs on the main actor after each update, so the server reachability can be
+    /// re-checked when the device changes network (home Wi-Fi to cellular, for instance).
+    func start(serverState: ServerState, onPathChange: (@MainActor @Sendable () -> Void)? = nil) {
         monitor.pathUpdateHandler = { path in
             let online = path.status == .satisfied
             let expensive = path.isExpensive
             Task { @MainActor in
-                serverState.isOnline = online
+                serverState.isNetworkAvailable = online
+                serverState.applyConnectivity()
                 serverState.isExpensive = expensive
                 serverState.hasResolvedNetworkPath = true
+                onPathChange?()
             }
         }
         monitor.start(queue: queue)

@@ -37,6 +37,8 @@ final class AppContainer {
     let shareService: any ShareServiceProtocol
     let toastService = ToastService()
     let networkMonitor = NetworkMonitor()
+    /// Marks the app offline when the active server does not answer (see ServerReachabilityMonitor).
+    let reachabilityMonitor: ServerReachabilityMonitor
     let sessionService: PlaybackSessionService
     let dominantColorExtractor = DominantColorExtractor()
     let artworkImageCache: ArtworkImageCache
@@ -73,6 +75,7 @@ final class AppContainer {
 
         let server = ServerService(state: serverState, keychain: keychain, modelContainer: modelContainer, audioStreamCache: cache)
         serverService = server
+        reachabilityMonitor = ServerReachabilityMonitor(serverService: server)
         lyricsService = LyricsService(serverService: server, modelContainer: modelContainer)
         wrappedPlaylistService = WrappedPlaylistService(serverService: server, statsService: stats)
         radioService = RadioService(serverService: server)

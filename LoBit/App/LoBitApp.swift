@@ -157,6 +157,8 @@ struct LoBitApp: App {
             // Single trigger for cross-device continuation. The paused check lives inside the
             // actor, next to the mutation it guards.
             if newPhase == .active, let c = container {
+                // The server may have gone away (or come back) while the app was in the background.
+                c.reachabilityMonitor.check()
                 Task { _ = await c.playerService.restoreFromOtherDevice() }
             }
             #if os(iOS)

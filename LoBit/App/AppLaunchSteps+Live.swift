@@ -36,7 +36,10 @@ extension AppLaunchSteps {
             await container.setup()
             // Start reachability before the UI is interactive so serverState.isOnline
             // is corrected from its optimistic default before any view loads data.
-            container.networkMonitor.start(serverState: container.serverState)
+            container.networkMonitor.start(serverState: container.serverState) { [weak container] in
+                // A new network (home Wi-Fi to cellular) may not reach the server: ask again.
+                container?.reachabilityMonitor.check()
+            }
             Logger.boot.notice("🟡 setup() done — nowPlayingService.start()")
             await container.nowPlayingService.start()
             await AppContainer.invalidateCoverArtCacheIfNeeded(artworkCache: container.artworkImageCache)
@@ -50,6 +53,8 @@ extension AppLaunchSteps {
             // server is known when prepareCurrentTrackForRestoration resolves the URL.
             await container.serverService.loadPersistedState()
             Logger.boot.notice("🟡 loadPersistedState() done — activeServer = \(String(describing: container.serverState.activeServer?.baseURL), privacy: .public)")
+            // The active server is known now: find out whether it answers before the library loads.
+            container.reachabilityMonitor.check()
             await container.playerService.restoreSession()
         },
         background: { container in
