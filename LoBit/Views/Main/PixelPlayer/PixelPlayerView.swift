@@ -48,6 +48,10 @@ struct PixelPlayerView: View {
 
             GeometryReader { geometry in
                 let contentWidth = geometry.size.width - 32
+                // The actions row sits in the bottom safe area like the tab bar does (22 pt above
+                // the screen edge on home-indicator phones) instead of above all of it.
+                let bottomInset = min(max(geometry.safeAreaInsets.bottom, 0), 34)
+                let actionsBottomPadding = max(bottomInset - 12, 16)
                 VStack(spacing: 0) {
                     header(playerState)
                         .padding(.horizontal, 16)
@@ -108,11 +112,12 @@ struct PixelPlayerView: View {
                             Spacer(minLength: 12)
 
                             actionsRow(playerState)
-                                .padding(.bottom, 16)
+                                .padding(.bottom, actionsBottomPadding)
                         }
                         .padding(.horizontal, 16)
-                        .frame(minHeight: max(geometry.size.height - 56, 0), alignment: .top)
+                        .frame(minHeight: max(geometry.size.height - 56 + bottomInset, 0), alignment: .top)
                     }
+                    .ignoresSafeArea(.container, edges: .bottom)
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicators(.hidden)
                 }
