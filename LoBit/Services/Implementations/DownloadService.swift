@@ -103,13 +103,6 @@ actor DownloadService: DownloadServiceProtocol {
             Logger.download.warning("Downloaded track record exists but file missing or invalid (disk \(diskSize) bytes, record \(entry.fileSize)): \(entry.filePath, privacy: .public)")
             return nil
         }
-        // Opus downloads whose re-wrap into CAF failed in older versions were kept as Ogg, which
-        // the player cannot open. Stream those instead (the server transcodes Opus streams).
-        let ext = url.pathExtension.lowercased()
-        if ext == "opus" || (ext == "ogg" && AudioContainer.isOggOpus(atPath: url.path)) {
-            Logger.download.warning("Downloaded Opus kept in Ogg cannot be played on device, streaming instead: \(entry.filePath, privacy: .public)")
-            return nil
-        }
         return url
     }
 
@@ -166,12 +159,6 @@ actor DownloadService: DownloadServiceProtocol {
         }
     }
 
-    /// Whether a file in the cover directory is re-fetchable streaming cache (`{id}@thumb`,
-    /// `{id}@hero`) rather than a cover captured alongside an offline download (bare `{id}`).
-    ///
-    /// The two caches share one directory and the `@` is the only thing telling them apart, so
-    /// both the clear and the garbage collector read the split from here rather than each
-    /// spelling it out with the opposite sense.
     /// True when "OpusHead" appears in the first 64 KB: an Ogg Opus stream behind a tag block.
     nonisolated static func containsOpusHead(atPath path: String) -> Bool {
         guard let handle = FileHandle(forReadingAtPath: path) else { return false }
@@ -180,6 +167,12 @@ actor DownloadService: DownloadServiceProtocol {
         return prefix.range(of: Data("OpusHead".utf8)) != nil
     }
 
+    /// Whether a file in the cover directory is re-fetchable streaming cache (`{id}@thumb`,
+    /// `{id}@hero`) rather than a cover captured alongside an offline download (bare `{id}`).
+    ///
+    /// The two caches share one directory and the `@` is the only thing telling them apart, so
+    /// both the clear and the garbage collector read the split from here rather than each
+    /// spelling it out with the opposite sense.
     nonisolated static func isStreamingCoverFile(_ filename: String) -> Bool {
         filename.contains("@")
     }
@@ -434,8 +427,7 @@ actor DownloadService: DownloadServiceProtocol {
         _ song: Song,
         serverId: UUID,
         format: DownloadFormat,
-        itemId: UUID,
-        forceServerTranscode: Bool = false
+        itemId: UUID
     ) async throws {
         try Task.checkCancellation()
         let creds = try await serverService.activeCredentials()
@@ -450,10 +442,6 @@ actor DownloadService: DownloadServiceProtocol {
             requestedFormat = PlaybackCodecSupport.fallbackFormat
             requestedMaxBitRate = PlaybackCodecSupport.fallbackMaxBitRate
             Logger.download.info("Downloading '\(song.id, privacy: .public)' with server transcode (\(PlaybackCodecSupport.fallbackFormat, privacy: .public) @ \(PlaybackCodecSupport.fallbackMaxBitRate) kbps): suffix '\(song.suffix ?? "nil", privacy: .public)' cannot be decoded as original")
-        }
-        if forceServerTranscode {
-            requestedFormat = PlaybackCodecSupport.fallbackFormat
-            requestedMaxBitRate = PlaybackCodecSupport.fallbackMaxBitRate
         }
         guard let streamURL = client.streamURL(
             id: song.id,
@@ -496,13 +484,20 @@ actor DownloadService: DownloadServiceProtocol {
         // parser, which finds no ftyp and reports end-of-track instantly.
         // Falls back to the server-declared suffix (then the MIME subtype) when the bytes match nothing
         // known. audio/mpeg → "mpeg", which AVPlayer maps to a video UTI, hence the suffix preference.
+        // Ogg Opus is playable as-is: name it `.opus` instead of the generic `.ogg` of its container,
+        // so the playback engine routes it to the Opus decoder.
         let sniffed = AudioContainer.sniff(atPath: tempURL.path)
-        if let sniffed, let declared = song.suffix?.lowercased(), sniffed.rawValue != declared {
-            Logger.download.warning("Container mismatch for '\(song.id, privacy: .public)': server declared '\(declared, privacy: .public)', bytes are \(sniffed.rawValue, privacy: .public) — naming the file after the bytes")
+        let declaredOpus = PlaybackCodecSupport.oggOpusSuffixes.contains(song.suffix?.lowercased() ?? "")
+        let mimeIsOpus = mimeType.lowercased().contains("opus")
+        let isOpusPayload = (sniffed == .ogg && AudioContainer.isOggOpus(atPath: tempURL.path))
+            || (sniffed != .ogg && (declaredOpus || mimeIsOpus) && Self.containsOpusHead(atPath: tempURL.path))
+        let byteFormatName: String? = isOpusPayload ? "opus" : sniffed?.rawValue
+        if let byteFormatName, let declared = song.suffix?.lowercased(), byteFormatName != declared {
+            Logger.download.warning("Container mismatch for '\(song.id, privacy: .public)': server declared '\(declared, privacy: .public)', bytes are \(byteFormatName, privacy: .public) — naming the file after the bytes")
         }
-        let ext = sniffed?.rawValue ?? song.suffix ?? mimeType.split(separator: "/").last.map(String.init) ?? "bin"
-        var relativePath = "\(serverId.uuidString)/\(song.id).\(ext)"
-        var fileURL = downloadsDirectory.appendingPathComponent(relativePath)
+        let ext = byteFormatName ?? song.suffix ?? mimeType.split(separator: "/").last.map(String.init) ?? "bin"
+        let relativePath = "\(serverId.uuidString)/\(song.id).\(ext)"
+        let fileURL = downloadsDirectory.appendingPathComponent(relativePath)
 
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: fileURL.path) {
@@ -516,42 +511,8 @@ actor DownloadService: DownloadServiceProtocol {
         // downloadedURL's size-validity guard would reject the remuxed file as a mismatch.
         // Logged for every outcome, not just .remuxed: knowing the remuxer ran and decided to do
         // nothing is what distinguishes "the file was already fine" from "the remuxer never fired".
-        let remuxOutcome = await AudioFaststartRemuxer().remuxToFaststartIfNeeded(at: fileURL, container: sniffed?.rawValue)
+        let remuxOutcome = await AudioFaststartRemuxer().remuxToFaststartIfNeeded(at: fileURL, container: byteFormatName)
         Logger.download.info("Remux outcome v\(AudioFaststartRemuxer.diagnosticsVersion) for '\(song.id, privacy: .public)' (suffix: \(song.suffix ?? "nil", privacy: .public)): \(String(describing: remuxOutcome), privacy: .public)")
-
-        // Ogg Opus is not parsed by AudioStreaming in its Ogg container, but AudioToolbox
-        // decodes Opus from CAF. Re-wrap the packets losslessly (off the main actor: this
-        // actor is not MainActor-isolated) and switch the stored path to the .caf sibling.
-        // Also try when the server calls it Opus but the bytes did not sniff as Ogg (a tag block
-        // before the first page): the remuxer finds the first page itself and checks OpusHead.
-        let declaredOpus = PlaybackCodecSupport.oggOpusSuffixes.contains(song.suffix?.lowercased() ?? "")
-        if (sniffed == .ogg && AudioContainer.isOggOpus(atPath: fileURL.path))
-            || (declaredOpus && sniffed != .ogg && Self.containsOpusHead(atPath: fileURL.path)) {
-            let cafRelativePath = (relativePath as NSString).deletingPathExtension + ".caf"
-            let cafURL = downloadsDirectory.appendingPathComponent(cafRelativePath)
-            switch OggOpusRemuxer().remuxToCAF(inputURL: fileURL, outputURL: cafURL) {
-            case .success:
-                do {
-                    try FileManager.default.removeItem(at: fileURL)
-                } catch {
-                    Logger.download.warning("Ogg Opus remuxed to CAF for '\(song.id, privacy: .public)' but removing .ogg failed: \(error, privacy: .public)")
-                }
-                relativePath = cafRelativePath
-                fileURL = cafURL
-                Logger.download.info("Ogg Opus re-wrapped to CAF for '\(song.id, privacy: .public)': '\(cafRelativePath, privacy: .public)'")
-            case .failure(let error):
-                try? FileManager.default.removeItem(at: cafURL)
-                // The Ogg file cannot be played on device: never keep it as a download. Fetch the
-                // song again as a server transcode, which always plays.
-                try? FileManager.default.removeItem(at: fileURL)
-                guard !forceServerTranscode else {
-                    throw LoBitError.downloadFailed(songId: song.id, underlying: error)
-                }
-                Logger.download.warning("Ogg Opus remux failed for '\(song.id, privacy: .public)' — downloading a server transcode instead: \(String(describing: error), privacy: .public)")
-                try await _downloadSong(song, serverId: serverId, format: format, itemId: itemId, forceServerTranscode: true)
-                return
-            }
-        }
 
         // Capture only Sendable values for the MainActor closure.
         let songId = song.id

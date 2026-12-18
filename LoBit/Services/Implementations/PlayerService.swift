@@ -232,13 +232,15 @@ actor PlayerService: PlayerServiceProtocol {
     // MARK: - Source format
 
     /// Display label of what is really playing for a resolved source: local files by their
-    /// actual extension (e.g. a remuxed Opus download stored as `.caf`), streams by the
-    /// requested server transcode, otherwise the song's original suffix. Live streams → nil.
-    private nonisolated static func sourceFormatLabel(for source: MediaSource, songSuffix: String?) -> String? {
+    /// actual extension (e.g. an Opus download stored as `.opus`, or a legacy one stored as
+    /// `.caf`), streams by the requested server transcode, otherwise the song's original suffix.
+    /// Live streams → nil.
+    nonisolated static func sourceFormatLabel(for source: MediaSource, songSuffix: String?) -> String? {
         switch source {
         case .downloaded(let url), .cached(let url):
             let ext = url.pathExtension.lowercased()
             switch ext {
+            case "opus": return "OPUS"
             case "caf": return "OPUS"
             case "ogg", "oga": return "OGG"
             case "mp3": return "MP3"
@@ -1800,7 +1802,10 @@ actor PlayerService: PlayerServiceProtocol {
                     let clamped = cur > 0 ? min(progress, cur) : progress
                     self.state.position = clamped
                     // Refine duration when AudioStreaming parses the real value from the stream.
-                    if audioDuration > 0, abs(audioDuration - cur) > 0.5 {
+                    // Ogg Opus streams only have a bitrate estimate in the engine: keep the
+                    // server's duration, which is exact.
+                    let keepsServerDuration = cur > 0 && self.state.currentSourceFormat == "OPUS"
+                    if audioDuration > 0, abs(audioDuration - cur) > 0.5, !keepsServerDuration {
                         self.state.duration = audioDuration
                     }
                 }

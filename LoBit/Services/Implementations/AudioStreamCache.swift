@@ -83,45 +83,19 @@ actor AudioStreamCache: AudioStreamCacheProtocol {
 
     /// Stores audio data in the cache. Upserts the SwiftData record, then runs FIFO eviction.
     func store(data: Data, forSongId songId: String, serverId: UUID, mimeType: String) async throws -> URL {
-        let ext = audioExtension(mimeType: mimeType)
-        var relativePath = "\(serverId.uuidString)-\(songId).\(ext)"
-        var fileURL = cacheDirectory.appendingPathComponent(relativePath)
-        var storedMimeType = mimeType
+        // Ogg Opus is playable as-is: keep the original bytes and name the file `.opus` so the
+        // playback engine routes it to the Opus decoder (Ogg Opus often arrives as audio/ogg).
+        let loweredMime = mimeType.lowercased()
+        let isOpus = loweredMime.contains("opus") || AudioContainer.isOggOpus(magic: [UInt8](data.prefix(64)))
+        let ext = isOpus ? "opus" : audioExtension(mimeType: mimeType)
+        let relativePath = "\(serverId.uuidString)-\(songId).\(ext)"
+        let fileURL = cacheDirectory.appendingPathComponent(relativePath)
 
-        if AudioContainer.isOggOpus(magic: [UInt8](data.prefix(64))) {
-            let tempURL = cacheDirectory.appendingPathComponent("\(serverId.uuidString)-\(songId)-\(UUID().uuidString).ogg")
-            let cafRelativePath = "\(serverId.uuidString)-\(songId).caf"
-            let cafURL = cacheDirectory.appendingPathComponent(cafRelativePath)
-            do {
-                try data.write(to: tempURL, options: .atomic)
-            } catch {
-                try? FileManager.default.removeItem(at: tempURL)
-                Logger.cache.warning("Ogg Opus cache temp write failed for '\(songId, privacy: .public)' — caching original bytes: \(error, privacy: .public)")
-                try data.write(to: fileURL, options: .atomic)
-            }
-            if FileManager.default.fileExists(atPath: tempURL.path) {
-                // Off the main actor: this actor runs on its own executor.
-                let remuxResult = OggOpusRemuxer().remuxToCAF(inputURL: tempURL, outputURL: cafURL)
-                try? FileManager.default.removeItem(at: tempURL)
-                switch remuxResult {
-                case .success:
-                    relativePath = cafRelativePath
-                    fileURL = cafURL
-                    storedMimeType = "audio/x-caf"
-                    Logger.cache.info("Ogg Opus '\(songId, privacy: .public)' re-wrapped to CAF (\(cafRelativePath, privacy: .public))")
-                case .failure(let error):
-                    try? FileManager.default.removeItem(at: cafURL)
-                    Logger.cache.warning("Ogg Opus remux failed for '\(songId, privacy: .public)' — caching original bytes: \(String(describing: error), privacy: .public)")
-                    try data.write(to: fileURL, options: .atomic)
-                }
-            }
-        } else {
-            try data.write(to: fileURL, options: .atomic)
-        }
+        try data.write(to: fileURL, options: .atomic)
 
         let finalRelativePath = relativePath
         let finalFileURL = fileURL
-        let finalMimeType = storedMimeType
+        let finalMimeType = mimeType
         let fileSize = (try? FileManager.default.attributesOfItem(atPath: finalFileURL.path)[.size] as? Int64) ?? Int64(data.count)
 
         await MainActor.run {
