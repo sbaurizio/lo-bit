@@ -28,6 +28,8 @@ struct SongsListView: View {
         Group {
             if let vm = viewModel {
                 content(vm)
+            } else if container?.serverState.isOnline == false {
+                offlineSongsContent
             } else {
                 #if os(iOS)
                 PixelSongsFavoritesLoadingState()
@@ -48,7 +50,11 @@ struct SongsListView: View {
             isPresented: $showSortMenu,
             anchor: .windowTrailingBelow(sortMenuAnchor)
         ) {
-            PixelSongsFavoritesSortMenuPanel(sort: $songSort, isPresented: $showSortMenu)
+            if container?.serverState.isOnline == false {
+                PixelOfflineSongsSortMenuPanel(sort: $songSort, isPresented: $showSortMenu)
+            } else {
+                PixelSongsFavoritesSortMenuPanel(sort: $songSort, isPresented: $showSortMenu)
+            }
         }
         #else
         .navigationTitle("Songs")
@@ -56,13 +62,25 @@ struct SongsListView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 #if os(iOS)
-                PixelSongsFavoritesSortMenu(
-                    sort: $songSort,
-                    isPresented: $showSortMenu,
-                    anchorFrame: $sortMenuAnchor
-                )
+                if container?.serverState.isOnline == false {
+                    PixelOfflineSongsSortMenu(
+                        sort: $songSort,
+                        isPresented: $showSortMenu,
+                        anchorFrame: $sortMenuAnchor
+                    )
+                } else {
+                    PixelSongsFavoritesSortMenu(
+                        sort: $songSort,
+                        isPresented: $showSortMenu,
+                        anchorFrame: $sortMenuAnchor
+                    )
+                }
                 #else
-                SongSortMenu(sort: $songSort)
+                if container?.serverState.isOnline == false {
+                    PixelOfflineSongsMacSortMenu(sort: $songSort)
+                } else {
+                    SongSortMenu(sort: $songSort)
+                }
                 #endif
             }
             #if os(iOS)
@@ -92,14 +110,10 @@ struct SongsListView: View {
         #if os(iOS)
         pixelContent(vm)
         #else
-        if vm.isLoading && vm.displaySongs.isEmpty {
+        if container?.serverState.isOnline == false {
+            offlineSongsContent
+        } else if vm.isLoading && vm.displaySongs.isEmpty {
             loadingProgress(vm)
-        } else if container?.serverState.isOnline == false && vm.displaySongs.isEmpty {
-            EmptyStateView(
-                systemImage: "wifi.slash",
-                title: "You're Offline",
-                subtitle: "Connect to your server to browse all songs."
-            )
         } else if let error = vm.error, vm.displaySongs.isEmpty {
             EmptyStateView(
                 systemImage: "exclamationmark.triangle",
@@ -119,20 +133,41 @@ struct SongsListView: View {
         #endif
     }
 
+    /// Offline (no network path or unreachable server): the active server's downloaded songs,
+    /// whatever the view model still holds. The empty state also covers the moment before the
+    /// active server is restored from disk.
+    @ViewBuilder
+    private var offlineSongsContent: some View {
+        if let serverId = container?.serverState.activeServer?.id {
+            PixelOfflineSongsContent(serverId: serverId, sort: songSort)
+                .id(serverId)
+        } else {
+            #if os(iOS)
+            PixelSongsFavoritesEmptyScreen(
+                title: "Songs",
+                pixelIcon: .download,
+                messageTitle: "No downloaded songs",
+                subtitle: "Download albums or playlists to listen offline."
+            )
+            #else
+            EmptyStateView(
+                systemImage: "arrow.down.circle",
+                title: "No downloaded songs",
+                subtitle: "Download albums or playlists to listen offline."
+            )
+            #endif
+        }
+    }
+
     #if os(iOS)
     // MARK: - Pixel screen (iOS)
 
     @ViewBuilder
     private func pixelContent(_ vm: SongsListViewModel) -> some View {
-        if vm.isLoading && vm.displaySongs.isEmpty {
+        if container?.serverState.isOnline == false {
+            offlineSongsContent
+        } else if vm.isLoading && vm.displaySongs.isEmpty {
             pixelLoadingProgress(vm)
-        } else if container?.serverState.isOnline == false && vm.displaySongs.isEmpty {
-            PixelSongsFavoritesEmptyScreen(
-                title: "Songs",
-                systemImage: "wifi.slash",
-                messageTitle: "You're Offline",
-                subtitle: "Connect to your server to browse all songs."
-            )
         } else if let error = vm.error, vm.displaySongs.isEmpty {
             PixelSongsFavoritesEmptyScreen(
                 title: "Songs",
