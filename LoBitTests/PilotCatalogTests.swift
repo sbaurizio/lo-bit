@@ -215,4 +215,24 @@ struct PilotCatalogTests {
         #expect(ThemeStore.resolvedPilotID(stored: "none", availablePilotIDs: available) == "none")
         #expect(ThemeStore.resolvedPilotID(stored: nil, availablePilotIDs: available) == "anna")
     }
+
+    @Test("Pilot sings defaults to true when the preference is absent")
+    func pilotSingsDefaultsToTrue() {
+        let key = "pixelTheme.pilotSings"
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: key)
+        let previousPilots = PilotCatalog.packPilots
+        defaults.removeObject(forKey: key)
+        defer {
+            if let previous {
+                defaults.set(previous, forKey: key)
+            } else {
+                defaults.removeObject(forKey: key)
+            }
+            PilotCatalog.setPackPilots(previousPilots)
+        }
+
+        let store = ThemeStore()
+        #expect(store.pilotSings == true)
+    }
 }

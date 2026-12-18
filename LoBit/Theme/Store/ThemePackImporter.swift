@@ -26,6 +26,7 @@ nonisolated enum ThemePackError: Error, Equatable, Sendable, LocalizedError {
     case missingFont(String)
     case fontRegistrationFailed(String)
     case imageTooLarge(String)
+    case missingPilot
     case missingPilotBaseFrame
     case missingPilotFrame(String)
     case invalidPilotID
@@ -34,6 +35,7 @@ nonisolated enum ThemePackError: Error, Equatable, Sendable, LocalizedError {
     case unsafePilotPath(String)
     case tooManyPilotSparkles
     case pilotSparkleOutOfFrame
+    case invalidPilotFace
     case pilotFrameNotPNG(String)
     case pilotFrameWrongSize(String)
     case pilotFrameNotOpaque(String)
@@ -73,6 +75,8 @@ nonisolated enum ThemePackError: Error, Equatable, Sendable, LocalizedError {
             return "The font \"\(name)\" could not be registered."
         case .imageTooLarge(let path):
             return "The image \(path) exceeds the allowed size."
+        case .missingPilot:
+            return String(localized: "This pack has no pilot.")
         case .missingPilotBaseFrame:
             return String(localized: "The theme pack's pilot is missing its base frame.")
         case .missingPilotFrame(let path):
@@ -92,6 +96,8 @@ nonisolated enum ThemePackError: Error, Equatable, Sendable, LocalizedError {
             return String(localized: "theme.json has too many pilot sparkles (at most 8).")
         case .pilotSparkleOutOfFrame:
             return String(localized: "theme.json has a pilot sparkle outside the frame.")
+        case .invalidPilotFace:
+            return String(localized: "theme.json has a pilot face box that is not [x, y, size] inside the frame.")
         case .pilotFrameNotPNG(let path):
             let framePath: String = path
             return String(localized: "The pilot frame \"\(framePath)\" is not a valid PNG image.")
@@ -176,10 +182,29 @@ nonisolated struct ThemePackImporter: Sendable {
         return contents.manifest
     }
 
-    /// Imports a `.lobittheme` pack picked with `.fileImporter`, installs it under
-    /// `Application Support/Lo-Bit/Themes/<id>/` and returns the installed theme.
+    /// Imports a `.lobittheme` or `.lobitpilot` pack picked with `.fileImporter`, installs it under
+    /// `Application Support/Lo-Bit/Themes/<id>/` and returns the installed theme, or nil for a
+    /// pilot-only pack (no palette).
     @discardableResult
-    func importPack(from url: URL) throws -> PixelTheme {
+    func importPack(from url: URL) throws -> PixelTheme? {
+        let contents = try Self.archiveContents(from: url)
+        try Self.install(contents)
+        return contents.manifest.makeTheme()
+    }
+
+    /// Imports a pack picked from the Pilot screen (`.lobitpilot` or `.lobittheme`) and returns its
+    /// manifest. A pack without a `pilot` object is rejected before anything is installed.
+    @discardableResult
+    func importPilotPack(from url: URL) throws -> ThemeManifest {
+        let contents = try Self.archiveContents(from: url)
+        guard contents.manifest.pilot != nil else {
+            throw ThemePackError.missingPilot
+        }
+        try Self.install(contents)
+        return contents.manifest
+    }
+
+    private static func archiveContents(from url: URL) throws -> ThemePackArchiveContents {
         let accessed = url.startAccessingSecurityScopedResource()
         defer {
             if accessed { url.stopAccessingSecurityScopedResource() }
@@ -187,7 +212,7 @@ nonisolated struct ThemePackImporter: Sendable {
 
         if let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
            let size = values.fileSize,
-           size > Self.maxArchiveBytes {
+           size > maxArchiveBytes {
             throw ThemePackError.fileTooLarge
         }
 
@@ -198,15 +223,14 @@ nonisolated struct ThemePackImporter: Sendable {
             throw ThemePackError.unreadableFile
         }
 
-        let contents = try Self.parseArchive(data)
-        try Self.install(contents)
-        return contents.manifest.makeTheme()
+        return try parseArchive(data)
     }
 
-    /// Loads every valid installed pack from `Application Support/Lo-Bit/Themes/`. Registers
-    /// the pack fonts for this process; invalid folders are skipped.
+    /// Loads every valid installed pack that has a palette from
+    /// `Application Support/Lo-Bit/Themes/`. Pilot-only packs are skipped. Registers the pack
+    /// fonts for this process; invalid folders are skipped.
     func installedPackThemes() -> [PixelTheme] {
-        Self.installedPackRecords().map { $0.manifest.makeTheme() }
+        Self.installedPackRecords().compactMap { $0.manifest.makeTheme() }
     }
 
     /// Loads the pilot declared by every valid installed pack, with its frames decoded from
@@ -307,7 +331,8 @@ nonisolated struct ThemePackImporter: Sendable {
                 pilotID: pilot.id,
                 displayName: pilot.name,
                 frames: PilotPackFrames(base: base, blink: blink, sing: sing, glow: glow),
-                sparkles: sparkles
+                sparkles: sparkles,
+                face: pilot.face.map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[2]) }
             )
         } catch {
             return nil
@@ -411,6 +436,8 @@ nonisolated struct ThemePackImporter: Sendable {
         switch error {
         case .unsupportedFormat(let format):
             return .unsupportedFormat(format)
+        case .missingPalette:
+            return .invalidManifest("missing field palette")
         case .invalidPalette:
             return .invalidPalette
         case .invalidID:
@@ -429,6 +456,8 @@ nonisolated struct ThemePackImporter: Sendable {
             return .tooManyPilotSparkles
         case .pilotSparkleOutOfFrame:
             return .pilotSparkleOutOfFrame
+        case .invalidPilotFace:
+            return .invalidPilotFace
         }
     }
 

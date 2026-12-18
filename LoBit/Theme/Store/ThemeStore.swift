@@ -49,6 +49,12 @@ final class ThemeStore {
             UserDefaults.standard.set(pilotOnLeft, forKey: Self.pilotOnLeftKey)
         }
     }
+    /// True when the pilot's sing frame (and sing patch) is used while music plays.
+    var pilotSings: Bool {
+        didSet {
+            UserDefaults.standard.set(pilotSings, forKey: Self.pilotSingsKey)
+        }
+    }
     /// Cover-first player layout: true gives the large slot to the cover and shows the pilot as a
     /// narrow instrument rail; false keeps the pilot panel as the large element.
     var playerCoverFirst: Bool {
@@ -93,6 +99,7 @@ final class ThemeStore {
     private static let coverStyleKey = "pixelTheme.coverStyle"
     private static let pilotIdKey = "pixelTheme.pilotId"
     private static let pilotOnLeftKey = "pixelTheme.pilotOnLeft"
+    private static let pilotSingsKey = "pixelTheme.pilotSings"
     private static let playerCoverFirstKey = "pixelTheme.playerCoverFirst"
 
     init() {
@@ -131,6 +138,7 @@ final class ThemeStore {
             defaults.set(resolvedPilot, forKey: Self.pilotIdKey)
         }
         pilotOnLeft = (defaults.object(forKey: Self.pilotOnLeftKey) as? Bool) ?? true
+        pilotSings = (defaults.object(forKey: Self.pilotSingsKey) as? Bool) ?? true
         playerCoverFirst = defaults.bool(forKey: Self.playerCoverFirstKey)
     }
 
@@ -162,6 +170,18 @@ final class ThemeStore {
         }
     }
 
+    /// Adds or replaces an imported pack theme without applying it. Used when a pack is
+    /// imported from the Pilot screen while another theme stays selected.
+    func addInstalledThemeWithoutSelecting(_ newTheme: PixelTheme) {
+        guard !newTheme.isBuiltIn else { return }
+        installed.removeAll { $0.id == newTheme.id }
+        installed.append(newTheme)
+        reloadPackPilots()
+        if !isPilotAvailable(pilotId) {
+            pilotId = Self.defaultPilotId
+        }
+    }
+
     /// Forgets a pack whose folder was removed; falls back to the built-in theme if it was in use.
     func removeInstalledTheme(id: String) {
         guard !PixelTheme.builtInIDs.contains(id) else { return }
@@ -175,7 +195,8 @@ final class ThemeStore {
         }
     }
 
-    private func reloadPackPilots() {
+    /// Reloads the pilots provided by installed theme packs and updates the catalog.
+    func reloadPackPilots() {
         let pilots = ThemePackImporter().installedPackPilots().map { Pilot(pack: $0) }
         packPilots = pilots
         PilotCatalog.setPackPilots(pilots)

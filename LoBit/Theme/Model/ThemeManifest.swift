@@ -29,6 +29,9 @@ nonisolated struct ThemeManifest: Codable, Sendable, Equatable {
         let name: String
         let frames: Frames
         let sparkles: [[Int]]?
+        /// Optional square face crop `[x, y, size]` in sprite pixels for small avatars.
+        let face: [Int]?
+        static let minFaceSize = 16
     }
 
     let format: Int
@@ -36,7 +39,8 @@ nonisolated struct ThemeManifest: Codable, Sendable, Equatable {
     let name: String
     let author: String
     let version: String
-    let palette: PixelPalette
+    /// Optional so a pack that declares a `pilot` can omit the palette (pilot-only pack).
+    let palette: PixelPalette?
     let font: FontEntry?
     let pilot: PilotEntry?
 
@@ -46,7 +50,7 @@ nonisolated struct ThemeManifest: Codable, Sendable, Equatable {
         name: String,
         author: String,
         version: String,
-        palette: PixelPalette,
+        palette: PixelPalette? = nil,
         font: FontEntry? = nil,
         pilot: PilotEntry? = nil
     ) {
@@ -66,8 +70,10 @@ nonisolated struct ThemeManifest: Codable, Sendable, Equatable {
         return manifest
     }
 
-    func makeTheme() -> PixelTheme {
-        PixelTheme(
+    /// The theme described by the manifest, or nil for a pilot-only pack (no palette).
+    func makeTheme() -> PixelTheme? {
+        guard let palette else { return nil }
+        return PixelTheme(
             id: id,
             name: name,
             author: author,
@@ -80,7 +86,11 @@ nonisolated struct ThemeManifest: Codable, Sendable, Equatable {
 
     private func validate() throws {
         guard format == 1 else { throw ThemeManifestError.unsupportedFormat(format) }
-        guard palette.isValid else { throw ThemeManifestError.invalidPalette }
+        if let palette {
+            guard palette.isValid else { throw ThemeManifestError.invalidPalette }
+        } else if pilot == nil {
+            throw ThemeManifestError.missingPalette
+        }
         guard Self.isValidID(id) else { throw ThemeManifestError.invalidID }
         if let font, !Self.isSafeFontPath(font.file) {
             throw ThemeManifestError.unsafePath(font.file)
@@ -113,6 +123,15 @@ nonisolated struct ThemeManifest: Codable, Sendable, Equatable {
                 else {
                     throw ThemeManifestError.pilotSparkleOutOfFrame
                 }
+            }
+        }
+        if let face = pilot.face {
+            guard face.count == 3,
+                  face[0] >= 0, face[1] >= 0, face[2] >= PilotEntry.minFaceSize,
+                  face[0] + face[2] <= PilotEntry.frameWidth,
+                  face[1] + face[2] <= PilotEntry.frameHeight
+            else {
+                throw ThemeManifestError.invalidPilotFace
             }
         }
     }
@@ -171,6 +190,7 @@ nonisolated struct ThemeManifest: Codable, Sendable, Equatable {
 
 nonisolated enum ThemeManifestError: Error, Equatable {
     case unsupportedFormat(Int)
+    case missingPalette
     case invalidPalette
     case invalidID
     case unsafePath(String)
@@ -180,4 +200,5 @@ nonisolated enum ThemeManifestError: Error, Equatable {
     case unsafePilotPath(String)
     case tooManyPilotSparkles
     case pilotSparkleOutOfFrame
+    case invalidPilotFace
 }

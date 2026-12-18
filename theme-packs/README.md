@@ -1,9 +1,10 @@
 # Lo-Bit theme packs
 
 A theme pack is a ZIP archive with the extension `.lobittheme` that gives Lo-Bit its own palette
-and, optionally, a pixel font (and future images). Format version 1 is implemented by
-`ThemePackImporter` (`LoBit/Theme/Store/ThemePackImporter.swift`) and `ThemeManifest`
-(`LoBit/Theme/Model/ThemeManifest.swift`).
+and, optionally, a pixel font (and future images). A pack that ships only a pilot can omit the
+palette and uses the extension `.lobitpilot` (see [Pilots](#pilots)). Format version 1 is
+implemented by `ThemePackImporter` (`LoBit/Theme/Store/ThemePackImporter.swift`) and
+`ThemeManifest` (`LoBit/Theme/Model/ThemeManifest.swift`).
 
 A complete, ready-to-zip example lives in [`examples/ember-dusk/`](examples/ember-dusk/theme.json);
 its palette and contrast ratios are listed [below](#example-pack-ember-dusk).
@@ -33,8 +34,9 @@ pilot/base.png        optional pilot frames, referenced by the "pilot" entry (se
   Multi-volume, encrypted and ZIP64 archives are rejected. CRC-32 checksums are verified and
   duplicate entries are rejected.
 - Installed packs are copied to `Application Support/Lo-Bit/Themes/<id>/`. Importing a pack with
-  the same `id` replaces the installed pack and applies it; a user-imported pack can be removed
-  from the Theme screen (the built-in themes cannot).
+  the same `id` replaces the installed pack and applies it (a pilot-only pack adds its pilot
+  instead; it has no theme to apply); a user-imported pack can be removed from the Theme screen
+  (the built-in themes cannot).
 
 ## `theme.json` fields
 
@@ -48,11 +50,12 @@ them.
 | `name` | string | yes | Display name shown on the Theme screen. |
 | `author` | string | yes | Author name; shown on the Theme screen under "Pack contents". |
 | `version` | string | yes | Free-form version string (for example `"1.0"`); shown as `Imported pack · v<version>`. |
-| `palette` | object | yes | Exactly the ten colour tokens below, all required, each a `#rrggbb` string. |
+| `palette` | object | yes, unless `pilot` is present | Exactly the ten colour tokens below, all required, each a `#rrggbb` string. A pack with a `pilot` object may omit `palette` and become a pilot-only pack (see [Pilot-only packs](#pilot-only-packs-lobitpilot)). A pack with neither `palette` nor `pilot` fails with `theme.json is not valid: missing field palette`. |
 | `font` | object | no | `{ "file": "fonts/Name.ttf", "postScriptName": "Name-Regular" }`. Both fields are required when the object is present. See [Optional font](#optional-font). |
 | `pilot` | object | no | `{ "id": "kai", "name": "Kai", "frames": { "base": "pilot/base.png", ... }, "sparkles": [[x, y], ...] }`: adds a playable pilot portrait. Only `id`, `name` and `frames.base` are required. See [Pilots](#pilots). |
 
-Missing top-level fields fail with `missing field <name>`. A missing palette token fails with
+Missing top-level fields fail with `missing field <name>` (except `palette`, which may be omitted
+when `pilot` is present). A missing palette token fails with
 `theme.json is missing the palette token "<token>".`
 
 ### Colours
@@ -181,6 +184,7 @@ Add an optional `pilot` object at the root of `theme.json`:
 | `name` | string | yes | 1–24 characters; the display name shown in the pilot list and on the pilot screen (`PILOT KAI`). |
 | `frames` | object | yes | `base` is required; `blink`, `sing` and `glow` are optional. Each value is a path relative to the pack root that must start with `pilot/` and end in `.png` (for example `pilot/base.png`), with no `..`, `\`, leading `/`, `:` or empty components. |
 | `sparkles` | array | no | 0–8 points `[x, y]` with integer coordinates inside the 95 × 127 frame (`0 ≤ x ≤ 94`, `0 ≤ y ≤ 126`). Drawn by the app like Anna's sparkles around the portrait. Omit for no sparkles. |
+| `face` | array | no | `[x, y, size]`: a square around the face in sprite pixels, used where the pilot is shown as a small avatar (mini player, queue). `size` at least 16 and the square inside the 95 × 127 frame. Anna uses `[22, 38, 40]`, Susie `[14, 30, 50]`. Omitted: `[12, 24, 56]`, a large square in the upper middle. |
 
 A `pilot` object without `frames.base` is rejected: `base` is always needed; the other three
 frames are optional and the animation falls back to `base` when one is missing.
@@ -340,18 +344,54 @@ into `pilot/` inside your pack folder; do not copy `preview.png`. Add the `pilot
 `theme.json` (paths `pilot/base.png`, …), zip the **contents** of the pack folder as described
 in [Zipping a pack](#zipping-a-pack) (for a pack with a pilot, select `theme.json` and the
 `pilot` folder together with any `fonts`/`images` folders, not the outer folder), rename to
-`.lobittheme`, and import it on the device under **Settings → Appearance → Theme → Import theme
-pack…**. Choose your pilot under **Settings → Appearance → Pilot**; it appears next to Anna and
-Susie while the pack is installed. Removing the pack removes the pilot from the list (and
-switches back to Anna if it was selected).
+`.lobittheme` (or `.lobitpilot` if the pack has no `palette`), and import it on the device under
+**Settings → Appearance → Theme → Import theme pack…** or **Settings → Appearance → Pilot →
+Import pilot…**. Choose your pilot under **Settings → Appearance → Pilot**; it appears next to
+Anna and Susie while the pack is installed. Removing the pack removes the pilot from the list
+(and switches back to Anna if it was selected).
+
+### Pilot-only packs (.lobitpilot)
+
+A pack that declares a `pilot` object may omit `palette` from `theme.json`: it is then a
+**pilot-only pack**. Its `theme.json` has `format`, `id`, `name`, `author`, `version` and the
+`pilot` object, with no `palette`:
+
+```json
+{
+  "format": 1,
+  "id": "kai-pack",
+  "name": "Kai",
+  "author": "You",
+  "version": "1.0",
+  "pilot": {
+    "id": "kai",
+    "name": "Kai",
+    "frames": { "base": "pilot/base.png" }
+  }
+}
+```
+
+Pilot-only packs use the extension `.lobitpilot`; it is the same ZIP format with the same pack
+layout, limits and path rules as a `.lobittheme` pack (see [Pack layout](#pack-layout) and
+[Limits](#limits)). A pilot-only pack does not appear on the Theme screen and does not change
+the palette. Import it on the device under **Settings → Appearance → Pilot → Import pilot…**
+(the picker accepts `.lobitpilot` and `.lobittheme` files; a theme pack with a `palette` and a
+`pilot` imported there adds its theme to the Theme screen without applying it, and its pilot is
+selected). On success the pilot is selected right away. Use **Remove pilot** on the same Pilot
+screen to remove the pack from the device; if the pack also has a palette, its theme is removed
+too, and if the pilot was selected the app switches back to Anna. Importing a pilot-only pack
+from the Theme screen installs it without showing a new theme; its pilot still appears on the
+Pilot screen.
 
 ### Pilot errors you may see
 
 Import validation rejects a pack with an invalid pilot without installing anything; the Theme
-screen shows the reason. The pilot-specific messages are:
+screen shows the reason. Importing a pack without a `pilot` object from the Pilot screen shows
+`This pack has no pilot.` and installs nothing. The pilot-specific messages are:
 
 | Error | Cause |
 |---|---|
+| `This pack has no pilot.` | Imported from the Pilot screen a pack whose `theme.json` has no `pilot` object; nothing is installed. |
 | `The theme pack's pilot is missing its base frame.` | The `pilot` object has no `frames.base` (or no `frames` object), or the base PNG is not in the archive. |
 | `The theme pack is missing the pilot frame "<path>".` | A declared `blink` / `sing` / `glow` frame file is not in the archive. |
 | `theme.json has an invalid pilot id.` | `pilot.id` is empty, longer than 40 characters, or contains anything other than `a`–`z`, `0`–`9`, `-`. |
@@ -393,7 +433,8 @@ general `theme.json is not valid: missing field <path>` / `invalid value at <pat
 
 The ZIP must contain `theme.json` at its root. **Do not zip the folder itself**: an archive that
 contains `ember-dusk/theme.json` instead of `theme.json` is rejected with
-`The theme pack is missing theme.json.`
+`The theme pack is missing theme.json.` A pilot-only pack is zipped the same way; rename the
+result to `.lobitpilot`.
 
 ### Windows 11 (File Explorer)
 

@@ -21,9 +21,7 @@ struct PixelMiniPlayer: View {
 
     /// Anna's face, cropped from the cached still sprite (computed: the cache is main-actor state).
     private var croppedAvatar: CGImage? {
-        PilotSpriteCache
-            .image(blink: false, sing: false, glow: false)?
-            .cropping(to: CGRect(x: 22, y: 38, width: 40, height: 40))
+        PilotSpriteCache.faceImage()
     }
 
     var body: some View {

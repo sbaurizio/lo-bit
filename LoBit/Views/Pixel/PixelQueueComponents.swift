@@ -185,9 +185,7 @@ struct PixelQueueSmartShufflePanel: View {
 
     /// Anna's face, cropped from the cached still sprite (same crop as the mini player).
     private var croppedAvatar: CGImage? {
-        PilotSpriteCache
-            .image(blink: false, sing: false, glow: false)?
-            .cropping(to: CGRect(x: 22, y: 38, width: 40, height: 40))
+        PilotSpriteCache.faceImage()
     }
 
     private var autoAddedText: LocalizedStringKey {

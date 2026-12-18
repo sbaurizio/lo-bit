@@ -51,7 +51,7 @@ private let emberDuskManifestData = Data("""
 private func manifestJSON(
     format: Int = 1,
     id: String = "test-pack",
-    palette: [String: String] = validPaletteJSON,
+    palette: [String: String]? = validPaletteJSON,
     font: [String: String]? = nil,
     pilot: [String: Any]? = nil
 ) throws -> Data {
@@ -60,9 +60,11 @@ private func manifestJSON(
         "id": id,
         "name": "Test Pack",
         "author": "Tester",
-        "version": "1.0",
-        "palette": palette
+        "version": "1.0"
     ]
+    if let palette {
+        object["palette"] = palette
+    }
     if let font {
         object["font"] = font
     }
@@ -246,7 +248,8 @@ struct ThemePackImporterTests {
         #expect(manifest.format == 1)
         #expect(manifest.id == "test-pack")
         #expect(manifest.name == "Test Pack")
-        #expect(manifest.palette == .holographicNight)
+        let palette = try #require(manifest.palette)
+        #expect(palette == .holographicNight)
     }
 
     @Test("Missing palette token is rejected")
@@ -378,7 +381,8 @@ struct ThemePackImporterTests {
         #expect(manifest.author == "Lo-Bit")
         #expect(manifest.version == "1.0")
         #expect(manifest.font == nil)
-        #expect(manifest.palette == PixelPalette(
+        let palette = try #require(manifest.palette)
+        #expect(palette == PixelPalette(
             bg: "#1a1218",
             bg2: "#3d2835",
             panel: "#35222e",
@@ -390,13 +394,119 @@ struct ThemePackImporterTests {
             dim: "#d9b08c",
             grid: "#2e1e29"
         ))
-        let theme = manifest.makeTheme()
+        let theme = try #require(manifest.makeTheme())
         #expect(theme.id == "ember-dusk-example")
         #expect(theme.name == "Ember Dusk (example)")
         #expect(theme.author == "Lo-Bit")
         #expect(theme.version == "1.0")
         #expect(theme.isBuiltIn == false)
         #expect(theme.fontPostScriptName == nil)
+    }
+
+    // MARK: - Pilot-only packs
+
+    @Test("Manifest without palette but with a pilot decodes as a pilot-only pack")
+    func manifestWithoutPaletteWithPilotDecodes() throws {
+        let pilot: [String: Any] = [
+            "id": "kai",
+            "name": "Kai",
+            "frames": ["base": "pilot/base.png"]
+        ]
+        let manifest = try ThemeManifest.decode(try manifestJSON(palette: nil, pilot: pilot))
+        #expect(manifest.palette == nil)
+        #expect(manifest.pilot?.id == "kai")
+        #expect(manifest.makeTheme() == nil)
+    }
+
+    @Test("Pack without palette and without pilot keeps the missing palette field error")
+    func packWithoutPaletteAndPilotIsRejected() throws {
+        let archive = makeStoredZip(entries: [
+            ("theme.json", try manifestJSON(palette: nil))
+        ])
+        do {
+            _ = try ThemePackImporter().validate(data: archive)
+            Issue.record("Expected missing palette error")
+        } catch let error as ThemePackError {
+            #expect(error == .invalidManifest("missing field palette"))
+            #expect(error.localizedDescription == "theme.json is not valid: missing field palette")
+        } catch {
+            Issue.record("Expected ThemePackError, got \(error)")
+        }
+    }
+
+    @Test("Pilot-only pack validates through the importer")
+    func pilotOnlyPackValidates() throws {
+        let pilot: [String: Any] = [
+            "id": "kai",
+            "name": "Kai",
+            "frames": ["base": "pilot/base.png"]
+        ]
+        let archive = makeStoredZip(entries: [
+            ("theme.json", try manifestJSON(palette: nil, pilot: pilot)),
+            ("pilot/base.png", try makePNG())
+        ])
+        let manifest = try ThemePackImporter().validate(data: archive)
+        #expect(manifest.id == "test-pack")
+        #expect(manifest.palette == nil)
+        #expect(manifest.pilot?.id == "kai")
+        #expect(manifest.pilot?.name == "Kai")
+        #expect(manifest.makeTheme() == nil)
+    }
+
+    @Test("Pilot-only pack is skipped by installedPackThemes and its pilot is listed")
+    func installedPackThemesSkipsPilotOnlyPack() throws {
+        let id = "pilot-only-test-pack"
+        let pilot: [String: Any] = [
+            "id": "solo",
+            "name": "Solo",
+            "frames": ["base": "pilot/base.png"]
+        ]
+        let archive = makeStoredZip(entries: [
+            ("theme.json", try manifestJSON(id: id, palette: nil, pilot: pilot)),
+            ("pilot/base.png", try makePNG())
+        ])
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(id).lobitpilot")
+        try archive.write(to: url)
+        let importer = ThemePackImporter()
+        defer {
+            try? importer.remove(id: id)
+            try? FileManager.default.removeItem(at: url)
+        }
+
+        let theme = try importer.importPack(from: url)
+        #expect(theme == nil)
+        #expect(importer.installedPackThemes().contains(where: { $0.id == id }) == false)
+        #expect(importer.installedPackPilots().contains(where: {
+            $0.themeID == id && $0.pilotID == "solo" && $0.displayName == "Solo"
+        }))
+    }
+
+    @Test("Pilot import rejects a pack without a pilot without installing it")
+    func pilotImportRejectsPackWithoutPilot() throws {
+        let id = "no-pilot-test-pack"
+        let archive = makeStoredZip(entries: [
+            ("theme.json", try manifestJSON(id: id))
+        ])
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(id).lobittheme")
+        try archive.write(to: url)
+        let importer = ThemePackImporter()
+        defer {
+            try? importer.remove(id: id)
+            try? FileManager.default.removeItem(at: url)
+        }
+
+        do {
+            _ = try importer.importPilotPack(from: url)
+            Issue.record("Expected missing pilot error")
+        } catch let error as ThemePackError {
+            #expect(error == .missingPilot)
+            #expect(error.localizedDescription == "This pack has no pilot.")
+        } catch {
+            Issue.record("Expected ThemePackError, got \(error)")
+        }
+        #expect(importer.installedPackThemes().contains(where: { $0.id == id }) == false)
     }
 
     // MARK: - Pilot packs

@@ -4,15 +4,26 @@
 // See LICENSE file in the project root for full license information.
 
 import CoreGraphics
+import Foundation
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Pixel-art Pilot screen (prototype 13): choose the pilot portrait shown in the player
 /// (Anna, Susie, No pilot, or future slots), preview the selected pilot, and swap the pilot
 /// and cover positions in the player.
 struct PixelPilotScreen: View {
+    @State private var showFileImporter = false
+    @State private var isImporting = false
+    @State private var errorMessage: String?
+    @State private var showRemoveConfirm = false
+
+    private static let pilotPackType = UTType(filenameExtension: "lobitpilot") ?? .zip
+    private static let themePackType = UTType(filenameExtension: "lobittheme") ?? .zip
+
     var body: some View {
         @Bindable var store = ThemeStore.shared
         let palette = store.palette
+        let accent2 = Color(pixelHex: palette.accent2)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -28,9 +39,34 @@ struct PixelPilotScreen: View {
                 pilotGrid(selectedId: store.pilotId)
 
                 PixelSectionHeader("Selected pilot")
-                selectedPreview(pilotOnLeft: $store.pilotOnLeft)
+                selectedPreview(pilotOnLeft: $store.pilotOnLeft, pilotSings: $store.pilotSings)
 
-                Text("Theme packs can add a pilot image (images/pilot.png) to this grid, chosen separately from the palette and font.")
+                Button {
+                    errorMessage = nil
+                    showFileImporter = true
+                } label: {
+                    HStack(spacing: 10) {
+                        PixelIcon(.download, size: 20, color: Color(pixelHex: palette.bg))
+                        Text("Import pilot…")
+                            .pixelFont(.body)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.pixel)
+                .disabled(isImporting)
+                .padding(.top, 12)
+
+                if let errorMessage {
+                    Text(verbatim: errorMessage)
+                        .pixelFont(.label)
+                        .foregroundStyle(accent2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 8)
+                        .accessibilityLabel(Text(verbatim: errorMessage))
+                }
+
+                Text("Import a .lobitpilot file, or a theme pack that includes a pilot. See theme-packs/README.md for the format.")
                     .pixelFont(.caption)
                     .foregroundStyle(Color(pixelHex: palette.dim))
                     .lineSpacing(2)
@@ -57,6 +93,24 @@ struct PixelPilotScreen: View {
         #else
         .navigationTitle("Pilot")
         #endif
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [Self.pilotPackType, Self.themePackType],
+            allowsMultipleSelection: false
+        ) { result in
+            handleImportSelection(result)
+        }
+        .pixelConfirmationDialog(
+            "Remove pilot?",
+            isPresented: $showRemoveConfirm,
+            message: removePilotMessage,
+            confirmTitle: "Remove",
+            isDestructive: true,
+            onConfirm: {
+                removeSelectedPilot()
+            },
+            style: .actionSheet
+        )
     }
 
     // MARK: - Pilot grid
@@ -109,52 +163,76 @@ struct PixelPilotScreen: View {
     // MARK: - Selected pilot preview
 
     @ViewBuilder
-    private func selectedPreview(pilotOnLeft: Binding<Bool>) -> some View {
+    private func selectedPreview(pilotOnLeft: Binding<Bool>, pilotSings: Binding<Bool>) -> some View {
         let store = ThemeStore.shared
         let palette = store.palette
         let accent = Color(pixelHex: palette.accent)
+        let accent2 = Color(pixelHex: palette.accent2)
         let dim = Color(pixelHex: palette.dim)
         let text = Color(pixelHex: palette.text)
         let line = Color(pixelHex: palette.line)
+        let selectedPilot = PilotCatalog.pilot(id: store.pilotId)
 
         VStack(alignment: .leading, spacing: 10) {
             PixelPanel(padding: 10) {
-                if store.showsPilot {
-                    HStack(alignment: .center, spacing: 12) {
-                        if store.pilotOnLeft {
-                            pilotPreviewVisual
-                            pilotPreviewInfo
-                        } else {
-                            pilotPreviewInfo
-                            pilotPreviewVisual
+                VStack(alignment: .leading, spacing: 10) {
+                    if store.showsPilot {
+                        HStack(alignment: .center, spacing: 12) {
+                            if store.pilotOnLeft {
+                                pilotPreviewVisual
+                                pilotPreviewInfo
+                            } else {
+                                pilotPreviewInfo
+                                pilotPreviewVisual
+                            }
+                        }
+                    } else {
+                        HStack(alignment: .center, spacing: 12) {
+                            PixelPanel(padding: 0) {
+                                PixelPilotPixelGrid(rows: PixelPilotArt.noPilotRows, color: dim)
+                                    .frame(width: 106.0 * 40.0 / 54.0, height: 106)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
+                            .frame(width: 105, height: 161)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("No pilot")
+                                    .pixelFont(.body)
+                                    .foregroundStyle(text)
+                                Text("Portrait hidden")
+                                    .pixelFont(.label)
+                                    .foregroundStyle(accent)
+                                Text("The player shows the cover only; the mini player falls back to the track cover.")
+                                    .pixelFont(.label)
+                                    .foregroundStyle(dim)
+                                    .lineSpacing(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.top, 4)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                } else {
-                    HStack(alignment: .center, spacing: 12) {
-                        PixelPanel(padding: 0) {
-                            PixelPilotPixelGrid(rows: PixelPilotArt.noPilotRows, color: dim)
-                                .frame(width: 106.0 * 40.0 / 54.0, height: 106)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                        .frame(width: 105, height: 161)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("No pilot")
-                                .pixelFont(.body)
-                                .foregroundStyle(text)
-                            Text("Portrait hidden")
-                                .pixelFont(.label)
-                                .foregroundStyle(accent)
-                            Text("The player shows the cover only; the mini player falls back to the track cover.")
-                                .pixelFont(.label)
-                                .foregroundStyle(dim)
-                                .lineSpacing(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.top, 4)
+                    if !selectedPilot.isBuiltIn {
+                        PixelDivider()
+                        Button {
+                            errorMessage = nil
+                            showRemoveConfirm = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                PixelIcon(.minusCircle, size: 16, color: accent2)
+                                Text("Remove pilot")
+                                    .pixelFont(.label)
+                                    .foregroundStyle(accent2)
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Remove \(selectedPilot.displayName)"))
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .pixelBrackets()
 
@@ -188,6 +266,27 @@ struct PixelPilotScreen: View {
                         .padding(.vertical, 6)
                         .frame(minHeight: 52)
                     }
+                    PixelDivider()
+                    Toggle(isOn: pilotSingsBinding(pilotSings, isEnabled: store.showsPilot)) {
+                        HStack(spacing: 10) {
+                            PixelIcon(.mic, size: 32, color: accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Pilot sings")
+                                    .pixelFont(.body)
+                                    .foregroundStyle(text)
+                                Text("Mouth moves with the music")
+                                    .pixelFont(.caption)
+                                    .foregroundStyle(dim)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .toggleStyle(.pixel)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 52)
+                    .disabled(!store.showsPilot)
+                    .opacity(store.showsPilot ? 1 : 0.4)
                 }
             }
         }
@@ -342,6 +441,72 @@ struct PixelPilotScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    // MARK: - Import / remove actions
+
+    private func handleImportSelection(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result, let url = urls.first else { return }
+        importPilotPack(from: url)
+    }
+
+    private func importPilotPack(from url: URL) {
+        errorMessage = nil
+        isImporting = true
+        Task {
+            do {
+                let manifest = try await Task.detached(priority: .userInitiated) {
+                    try ThemePackImporter().importPilotPack(from: url)
+                }.value
+                isImporting = false
+                let store = ThemeStore.shared
+                if let theme = manifest.makeTheme() {
+                    store.addInstalledThemeWithoutSelecting(theme)
+                } else {
+                    store.reloadPackPilots()
+                }
+                if let pilot = manifest.pilot {
+                    store.pilotId = Pilot.packID(themeID: manifest.id, pilotID: pilot.id)
+                }
+            } catch {
+                isImporting = false
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func removeSelectedPilot() {
+        let store = ThemeStore.shared
+        let pilot = PilotCatalog.pilot(id: store.pilotId)
+        guard !pilot.isBuiltIn, let themeID = pilot.themeID else { return }
+        errorMessage = nil
+        do {
+            try ThemePackImporter().remove(id: themeID)
+            store.removeInstalledTheme(id: themeID)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private var removePilotMessage: LocalizedStringKey {
+        let store = ThemeStore.shared
+        let pilot = PilotCatalog.pilot(id: store.pilotId)
+        if let themeID = pilot.themeID,
+           let theme = store.installed.first(where: { $0.id == themeID }) {
+            let themeName: String = theme.name
+            return "This pilot comes with the theme \(themeName): removing it removes the theme too."
+        }
+        return "The pilot will be removed from this device. You can import it again later."
+    }
+
+    private func pilotSingsBinding(_ binding: Binding<Bool>, isEnabled: Bool) -> Binding<Bool> {
+        Binding(
+            get: { binding.wrappedValue },
+            set: { newValue in
+                guard isEnabled else { return }
+                binding.wrappedValue = newValue
+            }
+        )
     }
 }
 

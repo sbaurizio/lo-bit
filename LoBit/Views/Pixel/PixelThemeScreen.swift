@@ -339,7 +339,12 @@ struct PixelThemeScreen: View {
                     try ThemePackImporter().importPack(from: url)
                 }.value
                 isImporting = false
-                onImported(theme)
+                if let theme {
+                    onImported(theme)
+                } else {
+                    // Pilot-only pack: no theme to show, but its pilot joins the Pilot screen.
+                    ThemeStore.shared.reloadPackPilots()
+                }
             } catch {
                 isImporting = false
                 errorMessage = error.localizedDescription

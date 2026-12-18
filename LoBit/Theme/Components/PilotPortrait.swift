@@ -94,6 +94,8 @@ nonisolated struct InstalledPackPilot: Sendable {
     let displayName: String
     let frames: PilotPackFrames
     let sparkles: [PilotPixel]
+    /// Square face crop in sprite pixels (mini player, queue); nil = `Pilot.defaultPackFace`.
+    var face: CGRect? = nil
 }
 
 /// One pilot: stable id, display name and either a built-in pixel sprite or the frames of a
@@ -108,8 +110,15 @@ nonisolated struct Pilot: Sendable, Identifiable, Equatable {
     let sparkles: [PilotPixel]
     let themeID: String?
     let themeName: String?
+    /// Square crop of the face in sprite pixels, used where the pilot appears as a small avatar
+    /// (mini player, queue).
+    let face: CGRect
 
-    init(id: String, displayName: String, sprite: PilotSprite) {
+    /// Face crop for pack pilots that do not declare one: a large square in the upper middle,
+    /// which frames the head of a head-and-shoulders portrait.
+    static let defaultPackFace = CGRect(x: 12, y: 24, width: 56, height: 56)
+
+    init(id: String, displayName: String, sprite: PilotSprite, face: CGRect) {
         self.id = id
         self.displayName = displayName
         self.sprite = sprite
@@ -117,6 +126,7 @@ nonisolated struct Pilot: Sendable, Identifiable, Equatable {
         self.sparkles = sprite.sparkles
         self.themeID = nil
         self.themeName = nil
+        self.face = face
     }
 
     init(pack: InstalledPackPilot) {
@@ -127,6 +137,7 @@ nonisolated struct Pilot: Sendable, Identifiable, Equatable {
         self.sparkles = pack.sparkles
         self.themeID = pack.themeID
         self.themeName = pack.themeName
+        self.face = pack.face ?? Self.defaultPackFace
     }
 
     static func packID(themeID: String, pilotID: String) -> String {
@@ -144,6 +155,7 @@ nonisolated struct Pilot: Sendable, Identifiable, Equatable {
             && lhs.sparkles == rhs.sparkles
             && lhs.themeID == rhs.themeID
             && lhs.themeName == rhs.themeName
+            && lhs.face == rhs.face
             && (lhs.frames != nil) == (rhs.frames != nil)
     }
 }
@@ -156,8 +168,14 @@ enum PilotCatalog {
     static let susieID = "susie"
     static let defaultID = annaID
 
-    static let anna = Pilot(id: annaID, displayName: "Anna", sprite: .anna)
-    static let susie = Pilot(id: susieID, displayName: "Susie", sprite: .susie)
+    static let anna = Pilot(
+        id: annaID, displayName: "Anna", sprite: .anna,
+        face: CGRect(x: 22, y: 38, width: 40, height: 40)
+    )
+    static let susie = Pilot(
+        id: susieID, displayName: "Susie", sprite: .susie,
+        face: CGRect(x: 14, y: 30, width: 50, height: 50)
+    )
 
     static let builtIns: [Pilot] = [anna, susie]
     private(set) static var packPilots: [Pilot] = []
@@ -333,6 +351,12 @@ enum PilotSpriteCache {
     static func image(blink: Bool, sing: Bool, glow: Bool) -> CGImage? {
         image(pilotId: ThemeStore.shared.pilotId, blink: blink, sing: sing, glow: glow)
     }
+
+    /// The selected pilot's face (still frame), cropped for small avatars.
+    static func faceImage() -> CGImage? {
+        let pilot = PilotCatalog.pilot(id: ThemeStore.shared.pilotId)
+        return image(pilotId: pilot.id, blink: false, sing: false, glow: false)?.cropping(to: pilot.face)
+    }
 }
 
 /// Animated pixel-art portrait of the selected pilot, with sparkles when motion is allowed.
@@ -350,13 +374,14 @@ struct PilotPortrait: View {
         let pilot = PilotCatalog.pilot(id: store.pilotId)
         let motionAllowed = !store.reduceMotion && !systemReduceMotion
         let live = isActive && motionAllowed
+        let sings = store.pilotSings
         let sparkleColor = Color(pixelHex: "#e6fbff")
         let sparkleAccent = Color(pixelHex: "#ff5ac0")
 
         TimelineView(.periodic(from: .now, by: 0.25)) { timeline in
             let tick = Int(timeline.date.timeIntervalSinceReferenceDate / 0.25)
             let blink = motionAllowed && (isActive ? tick % 14 == 0 : tick % 16 == 0)
-            let sing = live && tick % 4 == 1
+            let sing = live && sings && tick % 4 == 1
             let glow = live && tick % 2 == 1
 
             portraitImage(pilotId: pilot.id, blink: blink, sing: sing, glow: glow)
