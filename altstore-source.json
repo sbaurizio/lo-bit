@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.2.0",
+          "buildVersion": "1",
+          "date": "2026-12-19",
+          "localizedDescription": "## What's new\n\n- **Opus played natively**: `.opus` files stream and download as they are, with seeking and exact duration (libopus decoder).\n- **New built-in theme**: Sunset Shore.\n- **Pilots**: import and remove pilots on the Pilot screen, pilot-only `.lobitpilot` packs, per-pilot face crop, and switches for \"Pilot sings\", \"Pilot blinks\" and \"Animate pilot\".\n- **Player**: albums and artists open on top of the player and swipe back to it.\n- **Settings**: Language row (opens the per-app language picker in iOS Settings); tapping the Settings tab again returns to the Settings root.\n- **Offline**: downloaded music shows at once when the server cannot be reached, and covers fall back to the ones saved with the downloads.\n- **Dialogs**: the mini player and tab bar no longer cover confirmation dialogs and action sheets.\n- **New app icon** and launch image.\n- **iPad**: now uses the pixel-art interface too. iPad is only lightly supported and untested; expect rough edges.\n\nInstall: download `Lo-Bit-0.2.0.ipa` below and sideload it, or add the AltStore / SideStore source from the README.",
+          "downloadURL": "https://github.com/sbaurizio/lo-bit/releases/download/v0.2.0/Lo-Bit-0.2.0.ipa",
+          "size": 5545725,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.1.0",
           "buildVersion": "1",
           "date": "2026-12-18",
