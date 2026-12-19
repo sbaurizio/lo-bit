@@ -54,7 +54,8 @@ Inherited from Cassette:
 
 ## Requirements
 
-- iPhone or iPad with iOS / iPadOS 18 or later
+- iPhone or iPad with iOS / iPadOS 18 or later. The pixel-art interface, themes and pilots are on
+  iPhone; on iPad Lo-Bit works but still uses the classic layout inherited from Cassette.
 - A running Navidrome, Subsonic or OpenSubsonic server
 
 ## Installing
