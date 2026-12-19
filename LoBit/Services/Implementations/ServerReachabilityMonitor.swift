@@ -20,7 +20,9 @@ import SwiftSonic
 @MainActor
 final class ServerReachabilityMonitor {
     /// A ping slower than this counts as no answer. Short, because the UI waits on the verdict.
-    static let probeTimeout: Duration = .seconds(6)
+    static let probeTimeout: Duration = .seconds(3)
+    /// Last verdict, so the next launch starts from it (offline → downloads show at once).
+    private static let lastReachableKey = "serverReachability.lastReachable"
     /// How often an unreachable server is tried again.
     static let retryInterval: Duration = .seconds(20)
 
@@ -30,6 +32,17 @@ final class ServerReachabilityMonitor {
 
     init(serverService: any ServerServiceProtocol) {
         self.serverService = serverService
+    }
+
+    /// Starts from the verdict of the previous session: if the server did not answer last time,
+    /// the app opens offline and shows the downloaded music at once, then goes online by itself
+    /// as soon as the server answers. Call once at launch, before the UI loads data.
+    func restoreLastVerdict() {
+        guard let last = UserDefaults.standard.object(forKey: Self.lastReachableKey) as? Bool,
+              !last else { return }
+        let state = serverService.state
+        state.isServerReachable = false
+        state.applyConnectivity()
     }
 
     /// Starts a fresh check, replacing any check or retry in flight.
@@ -50,6 +63,15 @@ final class ServerReachabilityMonitor {
         // Without a network path `isOnline` is already false; the path change re-checks.
         guard state.isNetworkAvailable else { return }
 
+        // A server on a private home address cannot answer over cellular alone: no need to wait
+        // for the ping to time out. Retried on the next path change (e.g. back on Wi-Fi).
+        if !state.hasLocalNetworkPath,
+           let host = URL(string: state.activeServer?.baseURL ?? "")?.host(),
+           Self.isPrivateNetworkHost(host) {
+            setReachable(false)
+            return
+        }
+
         let reachable = await Self.ping(serverService, timeout: Self.probeTimeout)
         guard !Task.isCancelled else { return }
         setReachable(reachable)
@@ -62,7 +84,27 @@ final class ServerReachabilityMonitor {
             Logger.network.notice("Server reachability → \(reachable, privacy: .public)")
             state.isServerReachable = reachable
         }
+        UserDefaults.standard.set(reachable, forKey: Self.lastReachableKey)
         state.applyConnectivity()
+    }
+
+    /// True for hosts only reachable from a local network: private IPv4 ranges, link-local and
+    /// unique-local IPv6, `.local` names and single-label names. Internal for tests.
+    nonisolated static func isPrivateNetworkHost(_ rawHost: String) -> Bool {
+        let host = rawHost.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        if host == "localhost" || host.hasSuffix(".local") { return true }
+        let octets = host.split(separator: ".").compactMap { Int($0) }
+        if octets.count == 4, host.split(separator: ".").count == 4 {
+            switch (octets[0], octets[1]) {
+            case (10, _), (192, 168), (169, 254), (127, _): return true
+            case (172, 16...31): return true
+            default: return false
+            }
+        }
+        if host.contains(":") {
+            return host.hasPrefix("fe80") || host.hasPrefix("fc") || host.hasPrefix("fd")
+        }
+        return !host.contains(".")
     }
 
     private func scheduleRetry() {

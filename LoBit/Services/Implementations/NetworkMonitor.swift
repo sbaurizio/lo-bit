@@ -19,7 +19,13 @@ final class NetworkMonitor: Sendable {
         monitor.pathUpdateHandler = { path in
             let online = path.status == .satisfied
             let expensive = path.isExpensive
+            // Cellular alone cannot reach a server on a private home address; Wi-Fi, Ethernet or a
+            // VPN tunnel (reported as `.other`) can.
+            let local = path.usesInterfaceType(.wifi)
+                || path.usesInterfaceType(.wiredEthernet)
+                || path.usesInterfaceType(.other)
             Task { @MainActor in
+                serverState.hasLocalNetworkPath = local
                 serverState.isNetworkAvailable = online
                 serverState.applyConnectivity()
                 serverState.isExpensive = expensive

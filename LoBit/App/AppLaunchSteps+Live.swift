@@ -36,6 +36,7 @@ extension AppLaunchSteps {
             await container.setup()
             // Start reachability before the UI is interactive so serverState.isOnline
             // is corrected from its optimistic default before any view loads data.
+            container.reachabilityMonitor.restoreLastVerdict()
             container.networkMonitor.start(serverState: container.serverState) { [weak container] in
                 // A new network (home Wi-Fi to cellular) may not reach the server: ask again.
                 container?.reachabilityMonitor.check()

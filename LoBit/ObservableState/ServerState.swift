@@ -63,6 +63,9 @@ final class ServerState {
     var isNetworkAvailable: Bool = true
     /// Updated by ServerReachabilityMonitor. False when the active server did not answer a ping.
     var isServerReachable: Bool = true
+    /// Updated by NetworkMonitor. True when the network path includes Wi-Fi, wired Ethernet or a
+    /// VPN-like interface, i.e. a home server on a private address could be reachable.
+    var hasLocalNetworkPath: Bool = true
 
     /// Recomputes ``isOnline`` from its inputs. Writes only on a real change, so observers keyed
     /// on it (`.task(id:)`, the launcher) do not fire for nothing.
