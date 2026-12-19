@@ -6,7 +6,7 @@
 <title>Features — Lo-Bit</title>
 <meta name="description" content="Everything Lo-Bit does: playback, library, offline downloads and more.">
 <link rel="icon" type="image/png" href="assets/icon.png">
-<link rel="stylesheet" href="assets/site.css?v=5">
+<link rel="stylesheet" href="assets/site.css?v=7">
 <script>try{var t=localStorage.getItem("lobit-site-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
 <body>
@@ -20,53 +20,60 @@
 <main class="wrap">
 
 <section class="page-head">
-  <span class="kicker">Features</span>
   <h1>What Lo-Bit does</h1>
-  <p>A complete music client for self-hosted libraries, drawn in pixel art.</p>
+  <p>A complete music client for your self-hosted library, drawn in pixel art.</p>
 </section>
 
-<h2 class="section-title">Playback</h2>
-<div class="grid cols-2">
-  <div class="panel"><ul class="pixel-list">
-    <li>FLAC, MP3, AAC, WAV, Ogg Vorbis and Opus, streamed or downloaded</li>
-    <li>Background playback, lock screen and Control Center controls, AirPlay</li>
-    <li>Queue management, shuffle, repeat, Endless smart shuffle</li>
-    <li>ReplayGain and crossfade</li>
-  </ul></div>
-  <figure><div class="phone"><div class="screen"><img src="assets/screens/player.png" data-full="assets/screens/player-large.png" alt="Player screen"></div></div><figcaption>Player</figcaption></figure>
-</div>
+<section class="story">
+  <div class="story-text">
+    <h2>Playback</h2>
+    <ul class="pixel-list">
+      <li>FLAC, MP3, AAC, WAV, Ogg Vorbis and Opus, streamed or downloaded</li>
+      <li>Background playback, lock screen and Control Center controls, AirPlay</li>
+      <li>Queue, shuffle, repeat and endless smart shuffle</li>
+      <li>ReplayGain and crossfade</li>
+    </ul>
+  </div>
+  <div class="story-art"><figure><div class="phone"><div class="screen"><img src="assets/screens/player.png" data-full="assets/screens/player-large.png" alt="Player screen"></div></div><figcaption>Player</figcaption></figure></div>
+</section>
 
-<h2 class="section-title">Library</h2>
-<div class="grid cols-2">
-  <figure><div class="phone"><div class="screen"><img src="assets/screens/songs.png" data-full="assets/screens/songs-large.png" alt="Songs screen"></div></div><figcaption>Songs</figcaption></figure>
-  <div class="panel"><ul class="pixel-list">
-    <li>Artists, albums, songs, playlists and favorites synced with your server</li>
-    <li>Search, filters and sorting in playlists and songs</li>
-    <li>Synced and plain lyrics</li>
-    <li>Tap the artist or album in the player to open it right on top</li>
-  </ul></div>
-</div>
+<section class="story">
+  <div class="story-art"><figure><div class="phone"><div class="screen"><img src="assets/screens/songs.png" data-full="assets/screens/songs-large.png" alt="Songs screen"></div></div><figcaption>Songs</figcaption></figure></div>
+  <div class="story-text">
+    <h2>Library</h2>
+    <ul class="pixel-list">
+      <li>Artists, albums, songs, playlists and favorites from your server</li>
+      <li>Search, filters and sorting in playlists and songs</li>
+      <li>Synced and plain lyrics</li>
+      <li>Tap the artist or album in the player to open it on top</li>
+    </ul>
+  </div>
+</section>
 
-<h2 class="section-title">Offline</h2>
-<div class="grid cols-2">
-  <div class="panel"><ul class="pixel-list">
-    <li>Download songs, albums and playlists in their original format, MP3 or Opus</li>
-    <li>Option to convert only FLAC files and keep the others as they are</li>
-    <li>Away from your server, the downloaded music shows up straight away</li>
-    <li>Lyrics and covers saved with every download</li>
-  </ul></div>
-  <figure><div class="phone"><div class="screen"><img src="assets/screens/downloads.png" data-full="assets/screens/downloads-large.png" alt="Downloads screen"></div></div><figcaption>Downloads</figcaption></figure>
-</div>
+<section class="story">
+  <div class="story-text">
+    <h2>Offline</h2>
+    <ul class="pixel-list">
+      <li>Download songs, albums and playlists in their original format, MP3 or Opus</li>
+      <li>Convert only FLAC files and keep the others as they are</li>
+      <li>When the server is out of reach, your downloads show up at once</li>
+      <li>Lyrics and covers are saved with every download</li>
+    </ul>
+  </div>
+  <div class="story-art"><figure><div class="phone"><div class="screen"><img src="assets/screens/downloads.png" data-full="assets/screens/downloads-large.png" alt="Downloads screen"></div></div><figcaption>Downloads</figcaption></figure></div>
+</section>
 
-<h2 class="section-title">And also</h2>
-<div class="grid cols-3">
-  <div class="panel card"><h3>ListenBrainz</h3><p>Scrobbling and recommendations.</p></div>
-  <div class="panel card"><h3>Internet radio</h3><p>Play the radio stations saved on your server.</p></div>
-  <div class="panel card"><h3>Reverse proxies</h3><p>Custom HTTP headers for servers behind a proxy.</p></div>
-  <div class="panel card"><h3>Readable font</h3><p>Swap the bitmap font for the system font in one tap.</p></div>
-  <div class="panel card"><h3>Reduce motion</h3><p>Turn off scanline sweeps, animated bars and the pilot's animations.</p></div>
-  <div class="panel card"><h3>Nine languages</h3><p>English, Italian, German, French, Spanish, Greek, Japanese, Chinese (Simplified and Traditional).</p></div>
-</div>
+<section class="home-block">
+  <h2 class="section-title">And also</h2>
+  <dl class="extras panel">
+    <div><dt>ListenBrainz</dt><dd>Scrobbling and recommendations.</dd></div>
+    <div><dt>Internet radio</dt><dd>Play the radio stations saved on your server.</dd></div>
+    <div><dt>Reverse proxies</dt><dd>Custom HTTP headers for servers behind a proxy.</dd></div>
+    <div><dt>Readable font</dt><dd>Swap the bitmap font for the system font.</dd></div>
+    <div><dt>Reduce motion</dt><dd>Turn off scanline sweeps, animated bars and the pilot's animations.</dd></div>
+    <div><dt>Nine languages</dt><dd>English, Italian, German, French, Spanish, Greek, Japanese and Chinese (Simplified and Traditional).</dd></div>
+  </dl>
+</section>
 
 </main>
 <footer class="site-footer">
@@ -75,6 +82,6 @@
     <div><a href="https://github.com/sbaurizio/lo-bit">GitHub</a> &middot; <a href="https://github.com/sbaurizio/lo-bit/releases/latest">Releases</a> &middot; <a href="https://github.com/sbaurizio/lo-bit/issues">Report a bug</a></div>
   </div>
 </footer>
-<script src="assets/site.js?v=5"></script>
+<script src="assets/site.js?v=7"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@
 <title>Lo-Bit — pixel-art music player for Navidrome</title>
 <meta name="description" content="A free, open-source pixel-art music player for Navidrome, Subsonic and OpenSubsonic servers, for iPhone and iPad.">
 <link rel="icon" type="image/png" href="assets/icon.png">
-<link rel="stylesheet" href="assets/site.css?v=5">
+<link rel="stylesheet" href="assets/site.css?v=7">
 <script>try{var t=localStorage.getItem("lobit-site-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
 <body>
@@ -21,10 +21,9 @@
 
 <section class="hero">
   <div>
-    <span class="status">v0.2 &middot; out now</span>
     <h1>LO-BIT</h1>
     <p class="tagline">A pixel-art music player for your own Navidrome, Subsonic and OpenSubsonic server.</p>
-    <p class="dim">For iPhone &middot; iOS 18 or later &middot; free and open source<br>iPad: runs, but only lightly supported</p>
+    <p class="dim">Free and open source &middot; iPhone with iOS 18 or later &middot; version 0.2</p>
     <div class="btn-row">
       <a class="btn" href="install.html">&#9654; Install</a>
       <a class="btn secondary" href="https://github.com/sbaurizio/lo-bit">GitHub</a>
@@ -41,23 +40,63 @@
   </div>
 </section>
 
-<h2 class="section-title">Your music, eight bits at a time</h2>
-<div class="grid cols-3">
-  <div class="panel card"><h3>Pixel everything</h3><p>Bitmap fonts, grid-aligned icons, pixelated covers and scanlines on every screen.</p></div>
-  <div class="panel card"><h3>A pilot by your side</h3><p>Anna or Susie sits next to the player: they blink, sing and glow with the music.</p></div>
-  <div class="panel card"><h3>Your server, your rules</h3><p>Streams from your own library. No accounts, no tracking, credentials only in the Keychain.</p></div>
-  <div class="panel card"><h3>Offline ready</h3><p>Download songs, albums and playlists, with lyrics and covers. Convert only FLAC if you like.</p></div>
-  <div class="panel card"><h3>Every format</h3><p>FLAC, MP3, AAC, WAV, Ogg Vorbis and Opus, played as they are.</p></div>
-  <div class="panel card"><h3>Make it yours</h3><p>Four built-in themes, plus theme and pilot packs you can make and import.</p></div>
-</div>
+<section class="home-block">
+  <h2 class="section-title">Every screen is pixel art</h2>
+  <p class="lead">Bitmap fonts, grid-aligned icons, pixelated covers and scanlines, from the player to the settings.</p>
+  <div class="phones">
+    <figure><div class="phone"><div class="screen"><img src="assets/screens/player.png" data-full="assets/screens/player-large.png" alt="Player screen"></div></div><figcaption>Player</figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="assets/screens/home.png" data-full="assets/screens/home-large.png" alt="Home screen"></div></div><figcaption>Home</figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="assets/screens/album.png" data-full="assets/screens/album-large.png" alt="Album screen"></div></div><figcaption>Album</figcaption></figure>
+  </div>
+</section>
 
-<h2 class="section-title">Screens</h2>
-<div class="phones">
-  <figure><div class="phone"><div class="screen"><img src="assets/screens/player.png" data-full="assets/screens/player-large.png" alt="Player screen"></div></div><figcaption>Player</figcaption></figure>
-  <figure><div class="phone"><div class="screen"><img src="assets/screens/home.png" data-full="assets/screens/home-large.png" alt="Home screen"></div></div><figcaption>Home</figcaption></figure>
-  <figure><div class="phone"><div class="screen"><img src="assets/screens/album.png" data-full="assets/screens/album-large.png" alt="Album screen"></div></div><figcaption>Album</figcaption></figure>
-</div>
-<p class="dim" style="text-align:center;margin-top:24px"><a href="features.html">See all features &rarr;</a></p>
+<section class="story">
+  <div class="story-art"><div class="panel brackets pilot-frame small"><img class="pixel" src="assets/pilot-susie.png" alt="Susie, the second built-in pilot" width="285" height="381"></div></div>
+  <div class="story-text">
+    <h2>A pilot sits next to the player</h2>
+    <p>Anna or Susie blinks, sings along and glows with the music. You can import your own pilot, or keep the portrait completely still.</p>
+    <p><a href="themes.html#pilots">Meet the pilots &rarr;</a></p>
+  </div>
+</section>
+
+<section class="story flip">
+  <div class="story-art"><figure><div class="phone"><div class="screen"><img src="assets/screens/downloads.png" data-full="assets/screens/downloads-large.png" alt="Downloads screen"></div></div><figcaption>Downloads</figcaption></figure></div>
+  <div class="story-text">
+    <h2>Your music stays with you offline</h2>
+    <p>Download songs, albums and playlists with their lyrics and covers. When the server is out of reach, your downloads show up at once.</p>
+    <p>Keep the original files, or convert only FLAC to save space.</p>
+  </div>
+</section>
+
+<section class="home-block">
+  <h2 class="section-title">Four built-in themes</h2>
+  <p class="lead">Tap one to see this site in it. Theme packs you make or download change the app the same way.</p>
+  <div class="theme-strip" role="group" aria-label="Preview a theme">
+    <button type="button" data-theme-set="holographic-night" style="--sw:#3fd9ff"><span class="chip"></span>Holographic Night</button><button type="button" data-theme-set="hero-pop" style="--sw:#fee602"><span class="chip"></span>Hero Pop</button><button type="button" data-theme-set="ember-dusk" style="--sw:#ffb347"><span class="chip"></span>Ember Dusk</button><button type="button" data-theme-set="sunset-shore" style="--sw:#ffb183"><span class="chip"></span>Sunset Shore</button>
+  </div>
+</section>
+
+<section class="story">
+  <div class="story-text">
+    <h2>Your server, your rules</h2>
+    <p>Lo-Bit talks only to your own Navidrome, Subsonic or OpenSubsonic server. No accounts, no tracking; your password stays in the iOS Keychain.</p>
+    <p>FLAC, MP3, AAC, WAV, Ogg Vorbis and Opus play as they are, streamed or downloaded.</p>
+  </div>
+  <div class="story-text">
+    <h2>Free and open source</h2>
+    <p>Lo-Bit is released under the MPL-2.0 and builds on <a href="https://github.com/CassetteLab/cassette">Cassette</a> by Mathieu Dubart. The code, the themes and the pilot tools are all on GitHub.</p>
+    <p><a href="features.html">See every feature &rarr;</a></p>
+  </div>
+</section>
+
+<section class="home-block get-it panel brackets">
+  <h2>Get Lo-Bit</h2>
+  <p>Lo-Bit is not on the App Store: you install it yourself, for free, with your own Apple ID. It is made for iPhone; on iPad it runs, but it is only lightly supported.</p>
+  <div class="btn-row">
+    <a class="btn" href="install.html">&#9654; Install guide</a>
+    <a class="btn secondary" href="https://github.com/sbaurizio/lo-bit/releases/latest">Download the .ipa</a>
+  </div>
+</section>
 
 </main>
 <footer class="site-footer">
@@ -66,6 +105,6 @@
     <div><a href="https://github.com/sbaurizio/lo-bit">GitHub</a> &middot; <a href="https://github.com/sbaurizio/lo-bit/releases/latest">Releases</a> &middot; <a href="https://github.com/sbaurizio/lo-bit/issues">Report a bug</a></div>
   </div>
 </footer>
-<script src="assets/site.js?v=5"></script>
+<script src="assets/site.js?v=7"></script>
 </body>
 </html>

@@ -44,3 +44,8 @@ docs/briefs-wip/
 CLAUDE.md
 CLAUDE.local.md
 docs/HANDOFF.md
+
+# Local design previews and the taste skill's scratch output
+preview-site/
+.taste-skill/
+skills-lock.json

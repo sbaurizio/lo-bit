@@ -272,3 +272,54 @@ details .answer { padding: 0 20px 16px 50px; }
   .lightbox.open img { animation: zoom-in .14s steps(3); }
   @keyframes zoom-in { from { transform: scale(.85); opacity: .4; } }
 }
+
+/* ---------- Home sections ---------- */
+.home-block { margin-top: 72px; }
+.lead { max-width: 620px; margin: -6px 0 28px; color: var(--dim); }
+.story { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; margin-top: 88px; }
+.story.flip .story-art { order: 2; }
+.story-art { display: flex; justify-content: center; }
+.story-text h2 { margin: 0 0 14px; color: var(--hi); font-size: 34px; line-height: 1.05; font-weight: normal; }
+.story-text p { margin: 0 0 12px; max-width: 520px; }
+.pilot-frame.small { padding: 8px; }
+.pilot-frame.small img { width: 228px; height: 305px; display: block; }
+.theme-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.theme-strip button {
+  display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; cursor: pointer;
+  font: inherit; font-size: 20px; text-align: left; color: var(--text);
+  background: var(--panel); border: var(--px) solid var(--line);
+}
+.theme-strip button:hover { border-color: var(--accent); }
+.theme-strip button[aria-pressed="true"] { border-color: var(--hi); color: var(--hi); }
+.theme-strip .chip { flex: none; width: 22px; height: 22px; background: var(--sw); }
+.get-it { margin-top: 88px; padding: 32px; }
+.get-it h2 { margin: 0 0 12px; color: var(--hi); font-size: 38px; font-weight: normal; }
+.get-it p { margin: 0; max-width: 680px; }
+@media (max-width: 880px) {
+  .story { grid-template-columns: 1fr; gap: 24px; margin-top: 64px; }
+  .story.flip .story-art { order: 0; }
+  .theme-strip { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 600px) {
+  .theme-switch button { width: 30px; height: 30px; }
+  .story-text h2 { font-size: 30px; }
+  .get-it { padding: 22px; }
+}
+@media (max-width: 600px) {
+  /* Screens scroll sideways on phones instead of stacking into a very long column. */
+  .home-block .phones {
+    flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scroll-snap-type: x mandatory;
+    padding-bottom: 12px; margin-right: -16px; padding-right: 16px;
+  }
+  .home-block .phones figure { flex: none; scroll-snap-align: start; }
+}
+
+/* ---------- Page refinements ---------- */
+.grid.top { align-items: start; }
+.before { margin: -8px 0 22px; }
+.story-text .pixel-list { margin: 0; }
+.extras { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px 36px; margin: 0; padding: 26px; }
+.extras dt { color: var(--accent); font-size: 24px; }
+.extras dd { margin: 2px 0 0; }
+@media (max-width: 1024px) { .pilot-grid { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .extras { grid-template-columns: 1fr; padding: 20px; } }

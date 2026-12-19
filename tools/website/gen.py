@@ -21,7 +21,7 @@ def page(fname, title, desc, body):
 <title>{title}</title>
 <meta name="description" content="{desc}">
 <link rel="icon" type="image/png" href="assets/icon.png">
-<link rel="stylesheet" href="assets/site.css?v=5">
+<link rel="stylesheet" href="assets/site.css?v=7">
 <script>try{{var t=localStorage.getItem("lobit-site-theme");if(t)document.documentElement.setAttribute("data-theme",t)}}catch(e){{}}</script>
 </head>
 <body>
@@ -41,7 +41,7 @@ def page(fname, title, desc, body):
     <div><a href="{REPO}">GitHub</a> &middot; <a href="{REPO}/releases/latest">Releases</a> &middot; <a href="{REPO}/issues">Report a bug</a></div>
   </div>
 </footer>
-<script src="assets/site.js?v=5"></script>
+<script src="assets/site.js?v=7"></script>
 </body>
 </html>
 '''
@@ -53,10 +53,9 @@ def phone(caption, shot=None):
 home = f'''
 <section class="hero">
   <div>
-    <span class="status">v0.2 &middot; out now</span>
     <h1>LO-BIT</h1>
     <p class="tagline">A pixel-art music player for your own Navidrome, Subsonic and OpenSubsonic server.</p>
-    <p class="dim">For iPhone &middot; iOS 18 or later &middot; free and open source<br>iPad: runs, but only lightly supported</p>
+    <p class="dim">Free and open source &middot; iPhone with iOS 18 or later &middot; version 0.2</p>
     <div class="btn-row">
       <a class="btn" href="install.html">&#9654; Install</a>
       <a class="btn secondary" href="{REPO}">GitHub</a>
@@ -73,74 +72,121 @@ home = f'''
   </div>
 </section>
 
-<h2 class="section-title">Your music, eight bits at a time</h2>
-<div class="grid cols-3">
-  <div class="panel card"><h3>Pixel everything</h3><p>Bitmap fonts, grid-aligned icons, pixelated covers and scanlines on every screen.</p></div>
-  <div class="panel card"><h3>A pilot by your side</h3><p>Anna or Susie sits next to the player: they blink, sing and glow with the music.</p></div>
-  <div class="panel card"><h3>Your server, your rules</h3><p>Streams from your own library. No accounts, no tracking, credentials only in the Keychain.</p></div>
-  <div class="panel card"><h3>Offline ready</h3><p>Download songs, albums and playlists, with lyrics and covers. Convert only FLAC if you like.</p></div>
-  <div class="panel card"><h3>Every format</h3><p>FLAC, MP3, AAC, WAV, Ogg Vorbis and Opus, played as they are.</p></div>
-  <div class="panel card"><h3>Make it yours</h3><p>Four built-in themes, plus theme and pilot packs you can make and import.</p></div>
-</div>
+<section class="home-block">
+  <h2 class="section-title">Every screen is pixel art</h2>
+  <p class="lead">Bitmap fonts, grid-aligned icons, pixelated covers and scanlines, from the player to the settings.</p>
+  <div class="phones">
+    {phone("Player", "player.png")}
+    {phone("Home", "home.png")}
+    {phone("Album", "album.png")}
+  </div>
+</section>
 
-<h2 class="section-title">Screens</h2>
-<div class="phones">
-  {phone("Player", "player.png")}
-  {phone("Home", "home.png")}
-  {phone("Album", "album.png")}
-</div>
-<p class="dim" style="text-align:center;margin-top:24px"><a href="features.html">See all features &rarr;</a></p>
+<section class="story">
+  <div class="story-art"><div class="panel brackets pilot-frame small"><img class="pixel" src="assets/pilot-susie.png" alt="Susie, the second built-in pilot" width="285" height="381"></div></div>
+  <div class="story-text">
+    <h2>A pilot sits next to the player</h2>
+    <p>Anna or Susie blinks, sings along and glows with the music. You can import your own pilot, or keep the portrait completely still.</p>
+    <p><a href="themes.html#pilots">Meet the pilots &rarr;</a></p>
+  </div>
+</section>
+
+<section class="story flip">
+  <div class="story-art">{phone("Downloads", "downloads.png")}</div>
+  <div class="story-text">
+    <h2>Your music stays with you offline</h2>
+    <p>Download songs, albums and playlists with their lyrics and covers. When the server is out of reach, your downloads show up at once.</p>
+    <p>Keep the original files, or convert only FLAC to save space.</p>
+  </div>
+</section>
+
+<section class="home-block">
+  <h2 class="section-title">Four built-in themes</h2>
+  <p class="lead">Tap one to see this site in it. Theme packs you make or download change the app the same way.</p>
+  <div class="theme-strip" role="group" aria-label="Preview a theme">
+    {''.join(f'<button type="button" data-theme-set="{i}" style="--sw:{c}"><span class="chip"></span>{n}</button>' for i,n,c in THEMES)}
+  </div>
+</section>
+
+<section class="story">
+  <div class="story-text">
+    <h2>Your server, your rules</h2>
+    <p>Lo-Bit talks only to your own Navidrome, Subsonic or OpenSubsonic server. No accounts, no tracking; your password stays in the iOS Keychain.</p>
+    <p>FLAC, MP3, AAC, WAV, Ogg Vorbis and Opus play as they are, streamed or downloaded.</p>
+  </div>
+  <div class="story-text">
+    <h2>Free and open source</h2>
+    <p>Lo-Bit is released under the MPL-2.0 and builds on <a href="https://github.com/CassetteLab/cassette">Cassette</a> by Mathieu Dubart. The code, the themes and the pilot tools are all on GitHub.</p>
+    <p><a href="features.html">See every feature &rarr;</a></p>
+  </div>
+</section>
+
+<section class="home-block get-it panel brackets">
+  <h2>Get Lo-Bit</h2>
+  <p>Lo-Bit is not on the App Store: you install it yourself, for free, with your own Apple ID. It is made for iPhone; on iPad it runs, but it is only lightly supported.</p>
+  <div class="btn-row">
+    <a class="btn" href="install.html">&#9654; Install guide</a>
+    <a class="btn secondary" href="{REPO}/releases/latest">Download the .ipa</a>
+  </div>
+</section>
 '''
 
 features = f'''
 <section class="page-head">
-  <span class="kicker">Features</span>
   <h1>What Lo-Bit does</h1>
-  <p>A complete music client for self-hosted libraries, drawn in pixel art.</p>
+  <p>A complete music client for your self-hosted library, drawn in pixel art.</p>
 </section>
 
-<h2 class="section-title">Playback</h2>
-<div class="grid cols-2">
-  <div class="panel"><ul class="pixel-list">
-    <li>FLAC, MP3, AAC, WAV, Ogg Vorbis and Opus, streamed or downloaded</li>
-    <li>Background playback, lock screen and Control Center controls, AirPlay</li>
-    <li>Queue management, shuffle, repeat, Endless smart shuffle</li>
-    <li>ReplayGain and crossfade</li>
-  </ul></div>
-  {phone("Player", "player.png")}
-</div>
+<section class="story">
+  <div class="story-text">
+    <h2>Playback</h2>
+    <ul class="pixel-list">
+      <li>FLAC, MP3, AAC, WAV, Ogg Vorbis and Opus, streamed or downloaded</li>
+      <li>Background playback, lock screen and Control Center controls, AirPlay</li>
+      <li>Queue, shuffle, repeat and endless smart shuffle</li>
+      <li>ReplayGain and crossfade</li>
+    </ul>
+  </div>
+  <div class="story-art">{phone("Player", "player.png")}</div>
+</section>
 
-<h2 class="section-title">Library</h2>
-<div class="grid cols-2">
-  {phone("Songs", "songs.png")}
-  <div class="panel"><ul class="pixel-list">
-    <li>Artists, albums, songs, playlists and favorites synced with your server</li>
-    <li>Search, filters and sorting in playlists and songs</li>
-    <li>Synced and plain lyrics</li>
-    <li>Tap the artist or album in the player to open it right on top</li>
-  </ul></div>
-</div>
+<section class="story">
+  <div class="story-art">{phone("Songs", "songs.png")}</div>
+  <div class="story-text">
+    <h2>Library</h2>
+    <ul class="pixel-list">
+      <li>Artists, albums, songs, playlists and favorites from your server</li>
+      <li>Search, filters and sorting in playlists and songs</li>
+      <li>Synced and plain lyrics</li>
+      <li>Tap the artist or album in the player to open it on top</li>
+    </ul>
+  </div>
+</section>
 
-<h2 class="section-title">Offline</h2>
-<div class="grid cols-2">
-  <div class="panel"><ul class="pixel-list">
-    <li>Download songs, albums and playlists in their original format, MP3 or Opus</li>
-    <li>Option to convert only FLAC files and keep the others as they are</li>
-    <li>Away from your server, the downloaded music shows up straight away</li>
-    <li>Lyrics and covers saved with every download</li>
-  </ul></div>
-  {phone("Downloads", "downloads.png")}
-</div>
+<section class="story">
+  <div class="story-text">
+    <h2>Offline</h2>
+    <ul class="pixel-list">
+      <li>Download songs, albums and playlists in their original format, MP3 or Opus</li>
+      <li>Convert only FLAC files and keep the others as they are</li>
+      <li>When the server is out of reach, your downloads show up at once</li>
+      <li>Lyrics and covers are saved with every download</li>
+    </ul>
+  </div>
+  <div class="story-art">{phone("Downloads", "downloads.png")}</div>
+</section>
 
-<h2 class="section-title">And also</h2>
-<div class="grid cols-3">
-  <div class="panel card"><h3>ListenBrainz</h3><p>Scrobbling and recommendations.</p></div>
-  <div class="panel card"><h3>Internet radio</h3><p>Play the radio stations saved on your server.</p></div>
-  <div class="panel card"><h3>Reverse proxies</h3><p>Custom HTTP headers for servers behind a proxy.</p></div>
-  <div class="panel card"><h3>Readable font</h3><p>Swap the bitmap font for the system font in one tap.</p></div>
-  <div class="panel card"><h3>Reduce motion</h3><p>Turn off scanline sweeps, animated bars and the pilot's animations.</p></div>
-  <div class="panel card"><h3>Nine languages</h3><p>English, Italian, German, French, Spanish, Greek, Japanese, Chinese (Simplified and Traditional).</p></div>
-</div>
+<section class="home-block">
+  <h2 class="section-title">And also</h2>
+  <dl class="extras panel">
+    <div><dt>ListenBrainz</dt><dd>Scrobbling and recommendations.</dd></div>
+    <div><dt>Internet radio</dt><dd>Play the radio stations saved on your server.</dd></div>
+    <div><dt>Reverse proxies</dt><dd>Custom HTTP headers for servers behind a proxy.</dd></div>
+    <div><dt>Readable font</dt><dd>Swap the bitmap font for the system font.</dd></div>
+    <div><dt>Reduce motion</dt><dd>Turn off scanline sweeps, animated bars and the pilot's animations.</dd></div>
+    <div><dt>Nine languages</dt><dd>English, Italian, German, French, Spanish, Greek, Japanese and Chinese (Simplified and Traditional).</dd></div>
+  </dl>
+</section>
 '''
 
 def theme_card(tid, name, p, blurb):
@@ -162,7 +208,6 @@ PAL = {
 }
 themes = f'''
 <section class="page-head">
-  <span class="kicker">Themes &amp; pilots</span>
   <h1>Pick your colours</h1>
   <p>Lo-Bit ships with four themes. Try them on this site with the squares at the top right.</p>
 </section>
@@ -175,8 +220,8 @@ themes = f'''
   {theme_card("sunset-shore","Sunset Shore",PAL["sunset-shore"],"Dusk plum with sunset peach and pink.")}
 </div>
 
-<h2 class="section-title">Pilots</h2>
-<div class="grid cols-2">
+<h2 class="section-title" id="pilots">Pilots</h2>
+<div class="grid cols-2 pilot-grid">
   <div class="panel pilot-card">
     <img class="pixel" src="assets/pilot-anna.png" alt="Anna" width="190" height="254">
     <div><h3>Anna</h3><p>The original pilot. Headset on, she blinks, sings along and her headset glows with the beat.</p></div>
@@ -201,12 +246,13 @@ themes = f'''
 
 install = f'''
 <section class="page-head">
-  <span class="kicker">Install</span>
   <h1>Get Lo-Bit</h1>
-  <p>Lo-Bit is not on the App Store. You install it yourself with your own Apple ID.</p>
+  <p>Lo-Bit is not on the App Store. You install it yourself, for free, with your own Apple ID. Pick one of the two ways below.</p>
 </section>
 
-<div class="grid cols-2">
+<p class="dim before">Before you start: an iPhone with iOS 18 or later, an Apple ID, and a running Navidrome, Subsonic or OpenSubsonic server.</p>
+
+<div class="grid cols-2 top">
   <div class="panel brackets">
     <h3>From your iPhone</h3>
     <p class="dim">With AltStore or SideStore. Updates arrive by themselves.</p>
@@ -241,7 +287,6 @@ install = f'''
 <h2 class="section-title">Good to know</h2>
 <div class="panel">
   <ul class="pixel-list">
-    <li>You need iOS or iPadOS 18 or later and a running Navidrome, Subsonic or OpenSubsonic server.</li>
     <li>Lo-Bit is made and tested for iPhone. iPad is only lightly supported: it runs, but the layout may have rough edges.</li>
     <li>With a free Apple ID the app must be refreshed every 7 days, and you can have at most 3 sideloaded apps (AltStore or SideStore counts as one).</li>
     <li>CarPlay needs an entitlement that sideloaded apps do not get.</li>
@@ -253,7 +298,6 @@ def qa(q, a):
     return f'<details class="panel"><summary>{q}</summary><div class="answer">{a}</div></details>'
 faq = f'''
 <section class="page-head">
-  <span class="kicker">FAQ</span>
   <h1>Questions</h1>
 </section>
 {qa("Which servers does Lo-Bit work with?", "<p>Navidrome and any server that speaks the Subsonic or OpenSubsonic API. Lo-Bit is not affiliated with the Navidrome project.</p>")}
@@ -261,6 +305,7 @@ faq = f'''
 {qa("Why is it not on the App Store?", "<p>Lo-Bit is a hobby project distributed as an unsigned .ipa. You install it with your own Apple ID through SideStore, AltStore or Sideloadly. See <a href='install.html'>Install</a>.</p>")}
 {qa("Does it work offline?", "<p>Yes. Download songs, albums or playlists, and they play with their lyrics and covers when your server cannot be reached.</p>")}
 {qa("Which audio formats are supported?", "<p>FLAC, MP3, AAC/ALAC, WAV, AIFF, Ogg Vorbis and Opus play directly. Rarer formats are converted by your server while streaming.</p>")}
+{qa("Do I have to reinstall it every week?", "<p>With a free Apple ID the signature lasts 7 days. SideStore and AltStore can refresh it from the phone; with Sideloadly you install the same .ipa again, also over Wi-Fi. Your downloads and settings stay as long as you refresh before it expires.</p>")}
 {qa("Does it run on iPad?", "<p>It runs on iPad, but iPad is only lightly supported: Lo-Bit is designed and tested for iPhone, so expect rough edges on the larger screen.</p>")}
 {qa("Can I make my own theme or pilot?", "<p>Yes. Follow the <a href='{REPO}/blob/main/docs/guides/creating-themes-and-pilots.md'>guide</a> and import the pack in Settings &rarr; Appearance.</p>")}
 {qa("What is Cassette?", "<p>Lo-Bit is built from <a href='https://github.com/CassetteLab/cassette'>Cassette</a> by Mathieu Dubart, a native Swift Subsonic client. Lo-Bit is a separate project and is not affiliated with CassetteLab; please report Lo-Bit issues to <a href='{REPO}/issues'>Lo-Bit</a>.</p>")}
