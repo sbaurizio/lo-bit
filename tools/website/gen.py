@@ -222,7 +222,7 @@ install = f'''
     <h3>From a computer</h3>
     <p class="dim">With Sideloadly, on Windows or macOS.</p>
     <ol class="steps">
-      <li>Download <code>Lo-Bit-&lt;version&gt;.ipa</code> from the <a href="{REPO}/releases/latest">latest release</a>.</li>
+      <li>Download the Lo-Bit <code>.ipa</code> from the <a href="{REPO}/releases/latest">latest release</a>.</li>
       <li>Install <a href="https://sideloadly.io">Sideloadly</a> and connect your iPhone.</li>
       <li>Drop the .ipa into Sideloadly, sign in with your Apple ID and start.</li>
     </ol>
