@@ -724,6 +724,7 @@ struct PixelSongsFavoritesFavoritesScreen: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
+            .pixelReadableWidth()
         }
         .refreshable { await vm.load() }
         .miniPlayerBottomMargin()
@@ -905,6 +906,7 @@ struct PixelSongsFavoritesEmptyScreen: View {
                 .padding(.bottom, 24)
             }
             .padding(.horizontal, 16)
+            .pixelReadableWidth()
         }
         .miniPlayerBottomMargin()
     }

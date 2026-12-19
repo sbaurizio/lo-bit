@@ -78,6 +78,7 @@ struct PixelQueueView: View {
             }
             .scrollIndicators(.hidden)
         }
+        .pixelReadableWidth()
     }
 
     private func queueContent(_ playerState: PlayerState) -> some View {
@@ -87,6 +88,7 @@ struct PixelQueueView: View {
             titleRow(clearDisabled: upNextCount == 0)
             queueList(playerState)
         }
+        .pixelReadableWidth()
     }
 
     private func headerBar(centeredKicker: LocalizedStringKey?) -> some View {
@@ -306,6 +308,7 @@ struct PixelQueueView: View {
                     action?()
                 }
             )
+            .pixelReadableWidth(480)
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
             .transition(.move(edge: .bottom).combined(with: .opacity))

@@ -106,6 +106,7 @@ struct PixelSettingsSection<Content: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .pixelReadableWidth()
     }
 
     #if os(iOS)

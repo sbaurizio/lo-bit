@@ -113,6 +113,7 @@ struct PixelDownloadFormatSheet: View {
                 .padding(.top, 14)
                 .padding(.bottom, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .pixelReadableWidth()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

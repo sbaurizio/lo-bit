@@ -886,6 +886,7 @@ struct PixelPlaylistDetailCoverCarousel: View {
 
             dotRow
         }
+        .pixelReadableWidth(PixelReadableWidth.heroCoverMaximum / cardFraction)
         .onAppear { scrolledOption = selectedOption }
         .onChange(of: scrolledOption) { _, option in
             guard let option, option != selectedOption else { return }

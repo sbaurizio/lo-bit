@@ -33,6 +33,7 @@ struct PixelLyricsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .pixelBrackets()
+        .pixelReadableWidth()
         .onAppear {
             viewModel.setVisible(true)
             viewModel.update(elapsedMs: currentElapsedMs)
@@ -124,6 +125,7 @@ struct PixelLyricsView: View {
             .padding(.bottom, 10)
             .padding(.leading, 14)
             .padding(.trailing, showsPilot ? 113 : 14)
+            .pixelReadableWidth(480)
     }
 
     // MARK: - Loaded lyrics
@@ -138,6 +140,7 @@ struct PixelLyricsView: View {
                 lyricsScroll(structured)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .pixelReadableWidth()
             .onAppear {
                 viewModel.update(elapsedMs: currentElapsedMs)
                 // Wait for the scroll view's first layout pass before centering the active line.

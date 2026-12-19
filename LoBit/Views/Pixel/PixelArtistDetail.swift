@@ -599,6 +599,7 @@ struct PixelArtistDetailOutOfLibrarySheet: View {
                 .padding(.top, 14)
                 .padding(.bottom, 26)
                 .frame(maxWidth: .infinity)
+                .pixelReadableWidth()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

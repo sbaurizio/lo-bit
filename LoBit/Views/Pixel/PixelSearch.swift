@@ -65,6 +65,7 @@ struct PixelSearchHeader: View {
                 .padding(.bottom, 8)
         }
         .padding(.horizontal, 16)
+        .pixelReadableWidth()
     }
 }
 
@@ -164,6 +165,7 @@ struct PixelSearchScrollContainer<Content: View>: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .pixelReadableWidth()
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.immediately)
@@ -689,6 +691,7 @@ struct PixelSearchClearHistoryAlert: View {
                 }
             }
             .pixelBrackets()
+            .pixelReadableWidth(420)
             .padding(.horizontal, 32)
         }
     }

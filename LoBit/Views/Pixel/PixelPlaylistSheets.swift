@@ -440,6 +440,7 @@ struct PixelPlaylistSheetsCoverCarousel: View {
 
             dotRow
         }
+        .pixelReadableWidth(PixelReadableWidth.heroCoverMaximum / cardFraction)
         .onAppear { scrolledOption = selectedOption }
         .onChange(of: scrolledOption) { _, option in
             // Only act when the user actually settled on a DIFFERENT option than what's selected — so the

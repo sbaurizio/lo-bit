@@ -96,6 +96,7 @@ struct PixelDownloadQueueSection: View {
                 .padding(.vertical, 2)
             }
         }
+        .pixelReadableWidth()
     }
 }
 

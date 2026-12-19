@@ -309,11 +309,12 @@ struct PixelArtistListEmptyState: View {
 
 // MARK: - Loading skeleton
 
-/// Pixel-styled loading state: a two-column grid of checkered skeleton cards (prototype `.sk-grid`).
+/// Pixel-styled loading state: an adaptive grid of checkered skeleton cards (prototype `.sk-grid`).
+/// Two columns on iPhone widths (the 130-pt minimum still fits two at a 320-pt screen's 288-pt
+/// content width), more on iPad widths.
 struct PixelArtistListLoadingState: View {
     private let columns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
+        GridItem(.adaptive(minimum: 130, maximum: 220), spacing: 12)
     ]
 
     var body: some View {
@@ -325,6 +326,7 @@ struct PixelArtistListLoadingState: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
+            .pixelReadableWidth()
         }
         .miniPlayerBottomMargin()
     }

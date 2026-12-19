@@ -67,6 +67,7 @@ struct SettingsView: View {
             .padding(.horizontal, LoBitSpacing.l)
             .padding(.top, LoBitSpacing.m)
             .padding(.bottom, LoBitSpacing.xl)
+            .pixelReadableWidth()
         }
         .pixelScreenBackground()
         .loBitHideTopScrollEdgeEffect()

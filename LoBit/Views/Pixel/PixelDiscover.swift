@@ -665,6 +665,7 @@ struct PixelDiscoverErrorBanner: View {
                 .padding(1)
                 .allowsHitTesting(false)
         }
+        .pixelReadableWidth()
     }
 }
 
@@ -984,6 +985,7 @@ struct PixelDiscoverAlbumSection: View {
                 }
             }
         }
+        .pixelReadableWidth()
     }
 }
 
@@ -1030,6 +1032,7 @@ struct PixelDiscoverSmartShuffleSection: View {
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
         }
+        .pixelReadableWidth()
     }
 }
 
@@ -1260,6 +1263,7 @@ struct PixelDiscoverWrappedSection: View {
                 .padding(.bottom, 10)
             }
         }
+        .pixelReadableWidth()
     }
 }
 
@@ -1393,6 +1397,7 @@ struct PixelDiscoverRadioSection: View {
                 }
             }
         }
+        .pixelReadableWidth()
     }
 }
 

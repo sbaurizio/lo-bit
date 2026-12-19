@@ -96,6 +96,7 @@ struct PixelThemeScreen: View {
             .padding(.top, 14)
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .pixelReadableWidth()
         }
         .pixelScreenBackground()
         .loBitHideTopScrollEdgeEffect()

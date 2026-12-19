@@ -83,6 +83,7 @@ struct PixelPilotScreen: View {
             .padding(.top, 14)
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .pixelReadableWidth()
         }
         .pixelScreenBackground()
         .loBitHideTopScrollEdgeEffect()
@@ -121,9 +122,10 @@ struct PixelPilotScreen: View {
     // MARK: - Pilot grid
 
     private func pilotGrid(selectedId: String) -> some View {
+        // Adaptive columns: two on iPhone widths (the 130-pt minimum and 408-pt content width cap
+        // still fit only two per row up to a 440-pt wide screen), more on iPad widths.
         let columns = [
-            GridItem(.flexible(), spacing: 10),
-            GridItem(.flexible(), spacing: 10)
+            GridItem(.adaptive(minimum: 130, maximum: 200), spacing: 10)
         ]
         let packPilots = ThemeStore.shared.availablePilots.filter { !$0.isBuiltIn }
 
@@ -842,6 +844,7 @@ private struct PixelPilotPreviewScreen: View {
             .padding(.top, 14)
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .pixelReadableWidth()
         }
         .pixelScreenBackground()
         .loBitHideTopScrollEdgeEffect()
