@@ -264,9 +264,10 @@ actor NowPlayingService: NowPlayingServiceProtocol {
         )))
         #endif
 
-        // Fast path: image already in ArtworkImageCache (pre-loaded when the card was visible).
+        // Fast path: ArtworkImageCache — RAM, then the cover files on disk (including the one saved
+        // with a download, so the Lock Screen keeps its artwork offline), then the server.
         if let coverArtId = snapshot.coverArtId,
-           let cachedImage = await artworkImageCache.cached(for: coverArtId, tier: .hero) {
+           let cachedImage = await artworkImageCache.load(coverArtId: coverArtId, tier: .hero) {
             let artwork = MPMediaItemArtwork(boundsSize: CGSize(width: 600, height: 600)) { _ in cachedImage }
             let fallback = baseInfo
             await MainActor.run {
