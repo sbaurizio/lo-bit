@@ -55,7 +55,7 @@ home = f'''
   <div>
     <h1>LO-BIT</h1>
     <p class="tagline">A pixel-art music player for your own Navidrome, Subsonic and OpenSubsonic server.</p>
-    <p class="dim">Free and open source &middot; iPhone with iOS 18 or later &middot; version 0.2</p>
+    <p class="dim">Free and open source &middot; iPhone with iOS 18 or later &middot; version 0.2.1</p>
     <div class="btn-row">
       <a class="btn" href="install.html">&#9654; Install</a>
       <a class="btn secondary" href="{REPO}">GitHub</a>
