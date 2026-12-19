@@ -21,7 +21,7 @@ def page(fname, title, desc, body):
 <title>{title}</title>
 <meta name="description" content="{desc}">
 <link rel="icon" type="image/png" href="assets/icon.png">
-<link rel="stylesheet" href="assets/site.css?v=4">
+<link rel="stylesheet" href="assets/site.css?v=5">
 <script>try{{var t=localStorage.getItem("lobit-site-theme");if(t)document.documentElement.setAttribute("data-theme",t)}}catch(e){{}}</script>
 </head>
 <body>
@@ -41,7 +41,7 @@ def page(fname, title, desc, body):
     <div><a href="{REPO}">GitHub</a> &middot; <a href="{REPO}/releases/latest">Releases</a> &middot; <a href="{REPO}/issues">Report a bug</a></div>
   </div>
 </footer>
-<script src="assets/site.js?v=4"></script>
+<script src="assets/site.js?v=5"></script>
 </body>
 </html>
 '''

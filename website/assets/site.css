@@ -246,8 +246,11 @@ details .answer { padding: 0 20px 16px 50px; }
   .site-header { position: static; }
   .grid.cols-3, .grid.cols-2, .grid.cols-4 { grid-template-columns: 1fr; }
   .pilot-card { grid-template-columns: 1fr; }
-  .nav { width: 100%; margin-left: 0; }
-  .theme-switch { margin-left: auto; }
+  /* Logo and theme squares share the first row; the menu gets its own single row below. */
+  .site-header .wrap { gap: 10px 12px; padding-top: 10px; padding-bottom: 10px; }
+  .theme-switch { margin-left: auto; order: 2; }
+  .nav { order: 3; width: 100%; margin-left: 0; flex-wrap: nowrap; justify-content: space-between; gap: 2px; }
+  .nav a { font-size: 18px; letter-spacing: .04em; padding: 3px 6px; }
   .hero-art img { width: 228px; height: 305px; }
 }
 
