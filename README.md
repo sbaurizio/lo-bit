@@ -58,7 +58,7 @@ Inherited from Cassette:
 - Background playback with lock screen and Control Center controls, AirPlay
 - FLAC, MP3, AAC, WAV, Ogg/Vorbis and Opus playback
 - Playlists, artists, albums, favorites (synced with the server), lyrics, queue management
-- ListenBrainz scrobbling and recommendations, home-screen widget
+- ListenBrainz scrobbling and recommendations
 - Custom HTTP headers for servers behind a reverse proxy; credentials stored only in the Keychain;
   no accounts, no tracking, no analytics
 

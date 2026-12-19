@@ -135,7 +135,7 @@ features = f'''
 <h2 class="section-title">And also</h2>
 <div class="grid cols-3">
   <div class="panel card"><h3>ListenBrainz</h3><p>Scrobbling and recommendations.</p></div>
-  <div class="panel card"><h3>Widget</h3><p>What is playing, on your home screen.</p></div>
+  <div class="panel card"><h3>Internet radio</h3><p>Play the radio stations saved on your server.</p></div>
   <div class="panel card"><h3>Reverse proxies</h3><p>Custom HTTP headers for servers behind a proxy.</p></div>
   <div class="panel card"><h3>Readable font</h3><p>Swap the bitmap font for the system font in one tap.</p></div>
   <div class="panel card"><h3>Reduce motion</h3><p>Turn off scanline sweeps, animated bars and the pilot's animations.</p></div>
@@ -244,7 +244,6 @@ install = f'''
     <li>You need iOS or iPadOS 18 or later and a running Navidrome, Subsonic or OpenSubsonic server.</li>
     <li>Lo-Bit is made and tested for iPhone. iPad is only lightly supported: it runs, but the layout may have rough edges.</li>
     <li>With a free Apple ID the app must be refreshed every 7 days, and you can have at most 3 sideloaded apps (AltStore or SideStore counts as one).</li>
-    <li>The home-screen widget uses one extra App ID.</li>
     <li>CarPlay needs an entitlement that sideloaded apps do not get.</li>
   </ul>
 </div>
