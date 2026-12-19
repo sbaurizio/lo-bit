@@ -10,8 +10,6 @@ import UIKit
 
 struct MainTabView: View {
     @Environment(\.appContainer) private var container
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var searchText = ""
     @State private var searchPath = NavigationPath()
     @State private var discoverPath = NavigationPath()
@@ -23,15 +21,11 @@ struct MainTabView: View {
     @State private var settingsStackID = UUID()
     /// False while a settings page is pushed over the Settings root.
     @State private var settingsAtRoot = true
-    /// Navigation paths of the iPad sidebar library tabs, keyed by tab. `LibraryNavigationView`
-    /// binds to its entry so the full player can push an album or artist on whichever tab the
-    /// user is on.
-    @State private var libraryPaths: [AppTab: NavigationPath] = [:]
     @State private var homeScrollToTopToken = 0
     @State private var selectedTab: AppTab = .home
     @State private var showingFullPlayer = false
     #if os(iOS)
-    /// True while the software keyboard is on screen: the iPhone pixel bottom bars are hidden so
+    /// True while the software keyboard is on screen: the pixel bottom bars are hidden so
     /// they never ride up above the keyboard (kept below, covered by the keyboard).
     @State private var isKeyboardVisible = false
     #endif
@@ -43,15 +37,6 @@ struct MainTabView: View {
         case playlists, albums, artists, songs, favorites, downloads
     }
 
-    #if os(iOS)
-    /// The sidebar layout is an iPad layout. Keyed on the idiom rather than the size class: an
-    /// iPhone Pro Max in landscape reports a regular width too, and the idiom never changes at
-    /// runtime, so the tab structure is never rebuilt under a live navigation stack.
-    @MainActor private static var usesSidebarLayout: Bool {
-        UIDevice.current.userInterfaceIdiom == .pad
-    }
-    #endif
-
     private var hasTrack: Bool {
         container?.playerState.currentTrack != nil || container?.playerState.isLiveStream == true
     }
@@ -59,11 +44,7 @@ struct MainTabView: View {
 
     var body: some View {
         #if os(iOS)
-        if !Self.usesSidebarLayout {
-            iPhoneLayout
-        } else {
-            iPadLayout
-        }
+        iPhoneLayout
         #else
         tabs
             .safeAreaInset(edge: .bottom) {
@@ -76,9 +57,11 @@ struct MainTabView: View {
     }
 
     #if os(iOS)
-    /// iPhone: system tab bar hidden, pixel mini player and pixel tab bar in a bottom safe-area inset.
-    /// The bars extend into the bottom safe area so the tab bar sits close to the home indicator;
-    /// their bottom padding is computed from the real safe-area inset.
+    /// iPhone and iPad: system tab bar hidden, pixel mini player and pixel tab bar in a bottom
+    /// safe-area inset. The bars extend into the bottom safe area so the tab bar sits close to the
+    /// home indicator; their bottom padding is computed from the real safe-area inset. On wide
+    /// screens the panels are capped to `PixelBottomBarsMetrics.maxBarWidth` and centered, while
+    /// the background spans the full width.
     private var iPhoneLayout: some View {
         GeometryReader { proxy in
             let bottomSafeAreaInset = min(max(proxy.safeAreaInsets.bottom, 0), PixelBottomBarsMetrics.maxHomeIndicatorInset)
@@ -98,6 +81,8 @@ struct MainTabView: View {
                             }
                             PixelTabBar(selection: pixelTabSelection)
                         }
+                        .frame(maxWidth: PixelBottomBarsMetrics.maxBarWidth)
+                        .frame(maxWidth: .infinity)
                         .padding(.horizontal, PixelBottomBarsMetrics.horizontalInset)
                         .padding(.bottom, barsBottomPadding)
                         .background {
@@ -124,7 +109,7 @@ struct MainTabView: View {
                         .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
                 }
                 .onChange(of: selectedTab) { _, newTab in
-                    // Discover is not a tab on iPhone: any selection of .discover is pushed inside Home.
+                    // Discover is not a tab on iPhone or iPad: any selection of .discover is pushed inside Home.
                     guard newTab == .discover else { return }
                     selectedTab = .home
                     homePath.append(HomeDiscoverRoute())
@@ -132,69 +117,14 @@ struct MainTabView: View {
         }
     }
 
-    /// iPad: today's system tab bar / sidebar layout and mini player accessory, unchanged.
-    @ViewBuilder
-    private var iPadLayout: some View {
-        if #available(iOS 26.0, *) {
-            tabs
-                .tabBarMinimizeBehavior(.onScrollDown)
-                .tabViewBottomAccessory {
-                    if hasTrack {
-                        MiniPlayerAccessoryView(showingFullPlayer: $showingFullPlayer)
-                            .environment(\.colorScheme, colorScheme)
-                            .loBitMatchedTransitionSource(id: fullPlayerZoomID, in: playerZoom)
-                    }
-                }
-                .fullScreenCover(isPresented: $showingFullPlayer) {
-                    PixelPlayerStack()
-                        .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
-                }
-        } else {
-            // iOS 18: no tabViewBottomAccessory API. Float the mini player above the
-            // tab bar via a bottom safe-area inset, supplying the material background
-            // the accessory container would otherwise provide (glass falls back to
-            // .ultraThinMaterial pre-26). The zoom transition stays — it's iOS 18+.
-            tabs
-                .safeAreaInset(edge: .bottom) {
-                    if hasTrack {
-                        MiniPlayerAccessoryView(showingFullPlayer: $showingFullPlayer)
-                            .environment(\.colorScheme, colorScheme)
-                            .loBitMatchedTransitionSource(id: fullPlayerZoomID, in: playerZoom)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: LoBitCornerRadius.large))
-                            .clipShape(RoundedRectangle(cornerRadius: LoBitCornerRadius.large))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: LoBitCornerRadius.large)
-                                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-                            }
-                            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-                            .padding(.horizontal, LoBitSpacing.s)
-                            // Lift clear of the tab bar (safeAreaInset draws over it), plus a small gap.
-                            .padding(.bottom, horizontalSizeClass == .compact
-                                     ? LoBitSpacing.legacyTabBarHeight + LoBitSpacing.xs
-                                     : LoBitSpacing.xs)
-                    }
-                }
-                .fullScreenCover(isPresented: $showingFullPlayer) {
-                    PixelPlayerStack()
-                        .loBitZoomTransition(sourceID: fullPlayerZoomID, in: playerZoom)
-                }
-        }
-    }
-
-    /// Search tab navigation stack. iPhone hides the system navigation bar because SearchView
-    /// draws the pixel title and search field itself; iPad and macOS keep the system title.
+    /// Search tab navigation stack. The pixel layout hides the system navigation bar because
+    /// SearchView draws the pixel title and search field itself.
     private var searchTabStack: some View {
         NavigationStack(path: $searchPath) {
             #if os(iOS)
-            if Self.usesSidebarLayout {
-                SearchView(searchQuery: $searchText, path: $searchPath)
-                    .navigationTitle("Search")
-                    .enableSwipeBack()
-            } else {
-                SearchView(searchQuery: $searchText, path: $searchPath)
-                    .toolbar(.hidden, for: .navigationBar)
-                    .enableSwipeBack()
-            }
+            SearchView(searchQuery: $searchText, path: $searchPath)
+                .toolbar(.hidden, for: .navigationBar)
+                .enableSwipeBack()
             #else
             SearchView(searchQuery: $searchText, path: $searchPath)
                 .navigationTitle("Search")
@@ -202,7 +132,7 @@ struct MainTabView: View {
             #endif
         }
         #if os(iOS)
-        .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
+        .toolbar(.hidden, for: .tabBar)
         #endif
     }
 
@@ -246,13 +176,6 @@ struct MainTabView: View {
         )
     }
 
-    /// Binding for one iPad library tab's navigation stack.
-    private func libraryPathBinding(_ tab: AppTab) -> Binding<NavigationPath> {
-        Binding(
-            get: { libraryPaths[tab] ?? NavigationPath() },
-            set: { libraryPaths[tab] = $0 }
-        )
-    }
     #endif
 
     private var tabs: some View {
@@ -263,26 +186,11 @@ struct MainTabView: View {
                         .enableSwipeBack()
                 }
                 #if os(iOS)
-                .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
+                .toolbar(.hidden, for: .tabBar)
                 #endif
             }
 
-            #if os(iOS)
-            // Discover stays a system tab on iPad. On iPhone it is reached from the Home library
-            // section (pushed inside Home's stack) instead of the pixel tab bar.
-            if Self.usesSidebarLayout {
-                Tab("Discover", systemImage: "sparkles", value: AppTab.discover) {
-                    NavigationStack(path: $discoverPath) {
-                        DiscoverView()
-                            .navigationDestination(for: HomeDestination.self) { destination in
-                                HomeDestinationView(destination: destination)
-                            }
-                            .enableSwipeBack()
-                    }
-                    .toolbar(Self.usesSidebarLayout ? .automatic : .hidden, for: .tabBar)
-                }
-            }
-            #else
+            #if os(macOS)
             Tab("Discover", systemImage: "sparkles", value: AppTab.discover) {
                 NavigationStack(path: $discoverPath) {
                     DiscoverView()
@@ -292,89 +200,47 @@ struct MainTabView: View {
             #endif
 
             #if os(iOS)
-            // iPad only. On iPhone the section has no sidebar to live in, and `.sidebarAdaptable`
-            // turns the compact tab bar into a hybrid of the two layouts — the iPhone keeps its
-            // plain tab bar and reaches the library from Home, as it did before iPad support.
-            if Self.usesSidebarLayout {
-                TabSection("Library") {
-                    Tab("Playlists", systemImage: "music.note.list", value: AppTab.playlists) {
-                        LibraryNavigationView(destination: .libraryPlaylists, path: libraryPathBinding(.playlists))
-                    }
-                    Tab("Albums", systemImage: "square.stack", value: AppTab.albums) {
-                        LibraryNavigationView(destination: .libraryAlbums, path: libraryPathBinding(.albums))
-                    }
-                    Tab("Artists", systemImage: "music.mic", value: AppTab.artists) {
-                        LibraryNavigationView(destination: .libraryArtists, path: libraryPathBinding(.artists))
-                    }
-                    Tab("Songs", systemImage: "music.note", value: AppTab.songs) {
-                        LibraryNavigationView(destination: .librarySongs, path: libraryPathBinding(.songs))
-                    }
-                    Tab("Favorites", systemImage: "star.fill", value: AppTab.favorites) {
-                        LibraryNavigationView(destination: .libraryFavorites, path: libraryPathBinding(.favorites))
-                    }
-                    Tab("Downloads", systemImage: "arrow.down.circle.fill", value: AppTab.downloads) {
-                        LibraryNavigationView(destination: .libraryDownloads, path: libraryPathBinding(.downloads))
-                    }
+            // Playlists and Settings own their navigation stacks, like the other pixel tabs.
+            // Discover is reached from the Home library section (pushed inside Home's stack).
+            Tab("Playlists", systemImage: "music.note.list", value: AppTab.playlists) {
+                NavigationStack(path: $playlistsPath) {
+                    PlaylistListView()
+                        .navigationDestination(for: HomeDestination.self) { destination in
+                            HomeDestinationView(destination: destination)
+                        }
+                        .enableSwipeBack()
                 }
-                .defaultVisibility(.hidden, for: .tabBar)
+                .toolbar(.hidden, for: .tabBar)
             }
 
-            // iPhone only: Playlists and Settings own their navigation stacks, like the other pixel
-            // tabs. iPad reaches Playlists from the sidebar and Settings from the Home gear menu.
-            if !Self.usesSidebarLayout {
-                Tab("Playlists", systemImage: "music.note.list", value: AppTab.playlists) {
-                    NavigationStack(path: $playlistsPath) {
-                        PlaylistListView()
-                            .navigationDestination(for: HomeDestination.self) { destination in
-                                HomeDestinationView(destination: destination)
-                            }
-                            .enableSwipeBack()
-                    }
-                    .toolbar(.hidden, for: .tabBar)
+            Tab("Settings", systemImage: "gear", value: AppTab.settings) {
+                NavigationStack(path: $settingsPath) {
+                    SettingsView()
+                        // Root has no back button or toolbar items, so let the pixel title start at
+                        // the top; pushed settings pages keep their own pixel back button.
+                        .toolbar(.hidden, for: .navigationBar)
+                        .navigationDestination(for: HomeDestination.self) { destination in
+                            HomeDestinationView(destination: destination)
+                        }
+                        .enableSwipeBack()
+                        .onAppear { settingsAtRoot = true }
+                        .onDisappear { settingsAtRoot = false }
                 }
-
-                Tab("Settings", systemImage: "gear", value: AppTab.settings) {
-                    NavigationStack(path: $settingsPath) {
-                        SettingsView()
-                            // Root has no back button or toolbar items, so let the pixel title start at
-                            // the top; pushed settings pages keep their own pixel back button.
-                            .toolbar(.hidden, for: .navigationBar)
-                            .navigationDestination(for: HomeDestination.self) { destination in
-                                HomeDestinationView(destination: destination)
-                            }
-                            .enableSwipeBack()
-                            .onAppear { settingsAtRoot = true }
-                            .onDisappear { settingsAtRoot = false }
-                    }
-                    .id(settingsStackID)
-                    .toolbar(.hidden, for: .tabBar)
-                }
+                .id(settingsStackID)
+                .toolbar(.hidden, for: .tabBar)
             }
             #endif
 
             Tab(value: AppTab.search, role: .search) {
                 #if os(iOS)
-                if Self.usesSidebarLayout {
-                    // iPad keeps the system navigation title and `.searchable` field.
-                    searchTabStack
-                        .searchable(
-                            text: $searchText,
-                            placement: .automatic,
-                            prompt: "Artists, albums, songs\u{2026}"
-                        )
-                } else {
-                    // iPhone: SearchView draws the pixel title and pixel search field instead.
-                    searchTabStack
-                }
+                // The pixel layout: SearchView draws the pixel title and pixel search field itself.
+                searchTabStack
                 #else
                 searchTabStack
                     .searchable(text: $searchText, prompt: "Artists, albums, songs\u{2026}")
                 #endif
             }
         }
-        #if os(iOS)
-        .modifier(SidebarAdaptableTabStyle(isEnabled: Self.usesSidebarLayout))
-        #endif
         .accentColor(.loBitAccent)
 
         .task(id: container?.serverState.isOnline) {
@@ -399,37 +265,3 @@ struct MainTabView: View {
         }
     }
 }
-
-#if os(iOS)
-/// `.sidebarAdaptable` with the sidebar as the default placement on iPad; the system default
-/// style everywhere else.
-private struct SidebarAdaptableTabStyle: ViewModifier {
-    let isEnabled: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if isEnabled {
-            content
-                .tabViewStyle(.sidebarAdaptable)
-                .defaultAdaptableTabBarPlacement(.sidebar)
-        } else {
-            content
-        }
-    }
-}
-
-private struct LibraryNavigationView: View {
-    let destination: HomeDestination
-    @Binding var path: NavigationPath
-
-    var body: some View {
-        NavigationStack(path: $path) {
-            HomeDestinationView(destination: destination)
-                .navigationDestination(for: HomeDestination.self) { destination in
-                    HomeDestinationView(destination: destination)
-                }
-                .enableSwipeBack()
-        }
-    }
-}
-#endif

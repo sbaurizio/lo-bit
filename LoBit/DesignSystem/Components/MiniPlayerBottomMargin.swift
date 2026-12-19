@@ -6,7 +6,7 @@
 import SwiftUI
 
 #if os(iOS)
-/// Shared measurements of the iPhone pixel bottom bars (`MainTabView`) and the scroll margin
+/// Shared measurements of the iOS pixel bottom bars (`MainTabView`) and the scroll margin
 /// screens reserve so their last rows can scroll fully above them (`miniPlayerBottomMargin`).
 nonisolated enum PixelBottomBarsMetrics {
     /// Height of `PixelTabBar`'s panel.
@@ -20,6 +20,9 @@ nonisolated enum PixelBottomBarsMetrics {
     /// Largest bottom safe-area inset a home-indicator iPhone reports. Clamped so a keyboard-height
     /// inset while the keyboard animates away can never throw the bars off screen.
     static let maxHomeIndicatorInset: CGFloat = 34
+    /// Maximum width of the bar panels on wide screens (iPad): wider layouts keep them centered
+    /// with their background still spanning the screen.
+    static let maxBarWidth: CGFloat = 640
 
     /// Side inset of the bars. Together with `bottomOffset` it keeps the tab bar's square bottom
     /// corners inside the display's rounded corners (radius ~55-62 pt on home-indicator iPhones):
@@ -62,7 +65,10 @@ extension EnvironmentValues {
 
 /// Reserves bottom scroll-content space so the mini player never overlaps the last, tappable rows.
 ///
-/// The space needed differs by OS, because the mini player is hosted differently:
+/// On iPhone and iPad the pixel bars sit in a `safeAreaInset` on the `TabView`, which reserves no
+/// scroll space inside the tabs, so every scroll view reserves the space itself from
+/// `pixelBarsScrollMargin` (computed by `MainTabView` from the real bottom safe-area inset and the
+/// bars' lowered bottom offset). Other idioms keep the legacy per-OS behaviour:
 /// - **iOS 26**: the system `tabViewBottomAccessory` already extends the scroll safe area, so most
 ///   scroll views need nothing. Only edge-to-edge detail views whose content bleeds under it
 ///   (`bleedsToBottom`) reserve extra breathing room.
@@ -81,7 +87,7 @@ private struct MiniPlayerBottomMargin: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if UIDevice.current.userInterfaceIdiom == .phone {
+        if UIDevice.current.userInterfaceIdiom == .phone || UIDevice.current.userInterfaceIdiom == .pad {
             // The pixel bars sit in a safeAreaInset on the TabView, which reserves no scroll space inside the
             // tabs, so every scroll view reserves it here, on every iOS version. MainTabView computes the
             // margin from the real bottom safe-area inset and the bars' lowered bottom offset.

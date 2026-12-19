@@ -10,7 +10,7 @@ import SwiftSonic
 import UIKit
 #endif
 
-/// Value-based route for the Discover entry in Home's library section (iPhone reaches Discover
+/// Value-based route for the Discover entry in Home's library section (iOS reaches Discover
 /// from Home instead of a tab).
 nonisolated struct HomeDiscoverRoute: Hashable {}
 
@@ -47,9 +47,6 @@ struct HomeView: View {
     @State private var showCreatePlaylist = false
     @State private var navigateToSettings = false
     @State private var navigateToAllAlbums = false
-    #if os(iOS)
-    @State private var showGearMenu = false
-    #endif
     // Local mutable copy for smooth drag-to-reorder; synced from @Query on count changes.
     @State private var localPinnedItems: [PinnedItem] = []
     @State private var dropTargetId: String?
@@ -143,7 +140,7 @@ struct HomeView: View {
                 if !visiblePinnedItems.isEmpty {
                     pinnedSection
                 }
-                if horizontalSizeClass != .regular {
+                if horizontalSizeClass != .regular || UIDevice.current.userInterfaceIdiom == .pad {
                     librarySection
                 }
                 #endif
@@ -210,38 +207,10 @@ struct HomeView: View {
     // MARK: - Title row
 
     private var titleRow: some View {
-        let palette = ThemeStore.shared.palette
-        let accent2 = Color(pixelHex: palette.accent2)
-
-        return HStack(spacing: 8) {
+        HStack(spacing: 8) {
             PixelBigTitle("Home")
             // Renders nothing unless the server exposes more than one library.
             MusicFolderScopePicker()
-            // iPad only: on iPhone Settings is a pixel tab and New Playlist lives in Playlists.
-            if UIDevice.current.userInterfaceIdiom == .pad {
-                Button {
-                    showGearMenu.toggle()
-                } label: {
-                    PixelIcon(.gear, size: 32, color: accent2)
-                        .frame(width: 40, height: 40)
-                        .pixelPanel(padding: 0)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("More options")
-                .pixelMenu(isPresented: $showGearMenu, anchor: .host(edge: .trailing)) {
-                    PixelMenuPanel(minWidth: 224) {
-                        PixelMenuRow("New Playlist", icon: .glyph(.plus), isEnabled: isOnline) {
-                            showGearMenu = false
-                            showCreatePlaylist = true
-                        }
-                        PixelDivider()
-                        PixelMenuRow("Settings", icon: .pixel(.gear)) {
-                            showGearMenu = false
-                            navigateToSettings = true
-                        }
-                    }
-                }
-            }
         }
         // Keep the dropdowns of this top row above the sections that scroll beneath it.
         .zIndex(1)
@@ -384,14 +353,13 @@ struct HomeView: View {
             PixelPanel(padding: 0) {
                 VStack(spacing: 0) {
                     #if os(iOS)
-                    // iPhone only: Discover is still a system sidebar tab on iPad.
-                    if UIDevice.current.userInterfaceIdiom != .pad {
-                        NavigationLink(value: HomeDiscoverRoute()) {
-                            PixelHomeLibraryRow(title: "Discover", icon: .sparkles)
-                        }
-                        .buttonStyle(.plain)
-                        PixelDivider()
+                    // Discover is reached from Home on iPhone and iPad (the pixel tab bar has no
+                    // Discover tab); it is pushed inside Home's stack.
+                    NavigationLink(value: HomeDiscoverRoute()) {
+                        PixelHomeLibraryRow(title: "Discover", icon: .sparkles)
                     }
+                    .buttonStyle(.plain)
+                    PixelDivider()
                     #endif
                     NavigationLink(value: HomeDestination.libraryPlaylists) {
                         PixelHomeLibraryRow(title: "Playlists", icon: .playlist)
