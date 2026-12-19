@@ -9,8 +9,8 @@ Lo-Bit is based on [**Cassette**](https://github.com/CassetteLab/cassette) by Ma
 Swift / SwiftUI Subsonic client released under the MPL-2.0. Lo-Bit keeps Cassette's engine and adds its
 own identity on top.
 
-> **Status: 0.1 — first public build.** The whole iPhone interface is pixel art; the iPad still uses
-> Cassette's original layout. Expect rough edges and report them in the issues.
+> **Status: 0.1 — first public build.** Lo-Bit is made for iPhone; iPad is only lightly supported.
+> Expect rough edges and report them in the issues.
 
 ---
 
@@ -54,8 +54,8 @@ Inherited from Cassette:
 
 ## Requirements
 
-- iPhone or iPad with iOS / iPadOS 18 or later. The pixel-art interface, themes and pilots are on
-  iPhone; on iPad Lo-Bit works but still uses the classic layout inherited from Cassette.
+- iPhone with iOS 18 or later. **iPad (iPadOS 18+) is only lightly supported:** Lo-Bit runs there,
+  but it is designed and tested for iPhone, and the iPad layout may have rough edges.
 - A running Navidrome, Subsonic or OpenSubsonic server
 
 ## Installing
