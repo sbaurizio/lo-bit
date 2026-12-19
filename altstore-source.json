@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.2.1",
+          "buildVersion": "1",
+          "date": "2026-12-19",
+          "localizedDescription": "## What's new\n\n- **Offline favourites**: star and unstar songs, albums and artists while your server is unreachable. Changes are kept on the device and sent to the server when it is back.\n- **Lock Screen artwork offline**: the Lock Screen and Control Center show the cover saved with your downloads when the server cannot be reached.\n- **Album pages and player offline**: covers fall back to the ones saved on the device.\n- **iPad**: uses the pixel-art interface, adapted to the larger screen. iPad is only lightly supported.\n\nInstall: download `Lo-Bit-0.2.1.ipa` below and sideload it, or update from the AltStore / SideStore source.",
+          "downloadURL": "https://github.com/sbaurizio/lo-bit/releases/download/v0.2.1/Lo-Bit-0.2.1.ipa",
+          "size": 5551476,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.2.0",
           "buildVersion": "1",
           "date": "2026-12-19",
