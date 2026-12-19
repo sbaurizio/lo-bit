@@ -131,7 +131,6 @@ struct PixelSongsFavoritesSongRow: View {
                     systemImage: isFavorite ? "star.slash" : "star"
                 )
             }
-            .disabled(!isOnline)
         } preview: {
             SongContextPreview(coverImage: coverImage, song: song)
         }

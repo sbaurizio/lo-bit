@@ -242,7 +242,6 @@ struct SongRow: View {
                     systemImage: isFavorite ? "star.slash" : "star"
                 )
             }
-            .disabled(!isOnline)
 
             // TODO(v1.5.x): Add "Show in Album" and "Show in Artist". Requires:
             // (1) albumId + artistId fields on DisplayableSong, (2) NavigationPath

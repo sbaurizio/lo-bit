@@ -382,7 +382,6 @@ struct ArtistDetailView: View {
                         .background(.ultraThinMaterial, in: Circle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!isOnline)
             }
         }
         // Cross-fade the skeleton into the bio (and grow the hero) smoothly when it resolves.
@@ -1281,8 +1280,6 @@ extension ArtistDetailView {
                 .pixelPanel(padding: 0)
         }
         .buttonStyle(.plain)
-        .disabled(!isOnline)
-        .opacity(isOnline ? 1 : 0.4)
         .accessibilityLabel(isArtistFavorite ? "Remove from Favorites" : "Add to Favorites")
     }
 

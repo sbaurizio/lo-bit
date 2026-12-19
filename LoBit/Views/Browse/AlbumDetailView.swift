@@ -674,8 +674,6 @@ struct AlbumDetailView: View {
                 .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isAlbumFavorite)
         }
         .buttonStyle(.plain)
-        .disabled(!isOnline)
-        .opacity(isOnline ? 1 : 0.4)
         .accessibilityLabel(isAlbumFavorite ? "Remove from Favorites" : "Add to Favorites")
     }
 

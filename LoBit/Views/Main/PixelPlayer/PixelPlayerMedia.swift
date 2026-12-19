@@ -461,7 +461,6 @@ private struct PixelFavoriteButton: View {
     }
 
     private var isFavorite: Bool { !favoriteMatches.isEmpty }
-    private var isOnline: Bool { container?.serverState.isOnline == true }
 
     var body: some View {
         Button {
@@ -481,7 +480,6 @@ private struct PixelFavoriteButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!isOnline)
         .accessibilityLabel(isFavorite ? "Remove from Favorites" : "Add to Favorites")
     }
 }

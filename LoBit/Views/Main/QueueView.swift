@@ -332,7 +332,6 @@ private struct QueueRow: View {
                     systemImage: isFavorite ? "star.slash" : "star"
                 )
             }
-            .disabled(!isOnline)
 
             if let onRemove {
                 Divider()

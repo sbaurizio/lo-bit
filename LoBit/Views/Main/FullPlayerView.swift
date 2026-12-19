@@ -883,7 +883,6 @@ private struct TrackInfoSection: View {
                             .loBitHeroButton(size: 44)
                     }
                     .buttonStyle(.plain)
-                    .disabled(!isOnline)
                     .accessibilityLabel(isFavorite ? "Remove from Favorites" : "Add to Favorites")
                 }
 
