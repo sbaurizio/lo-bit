@@ -29,6 +29,18 @@ struct PixelPlayerView: View {
     @State private var showMoreMenu = false
     @State private var moreMenuAnchor: CGRect = .zero
 
+    /// Wide windows (iPad portrait/landscape and wide Split View windows) lay the player out as a
+    /// centred column. Gating on the available width (not the idiom) keeps iPhones — portrait-only,
+    /// at most ~440 pt wide — and narrow Split View windows on the unchanged full-width layout.
+    private static let wideLayoutMinimumWidth: CGFloat = 700
+    /// Maximum width of the centred player column, so the cover, pilot and controls keep the
+    /// phone's proportions on a large screen instead of stretching across the window.
+    private static let wideColumnMaximumWidth: CGFloat = 600
+    /// Phone content width the media row keeps on wide windows: the cover-first row is then
+    /// 247 + 104 (rail) + 10 (gap) = 361 pt with the rail at native 1x, and the pilot-first panel
+    /// stays at its 200-pt maximum with the portrait at an exact 2x (190 × 254 pt).
+    private static let phoneContentWidth: CGFloat = 361
+
     var body: some View {
         if let playerState = container?.playerState {
             content(playerState)
@@ -47,7 +59,15 @@ struct PixelPlayerView: View {
             PixelGridBackground()
 
             GeometryReader { geometry in
-                let contentWidth = geometry.size.width - 32
+                let isWide = geometry.size.width > Self.wideLayoutMinimumWidth
+                let columnWidth = isWide
+                    ? min(geometry.size.width, Self.wideColumnMaximumWidth)
+                    : geometry.size.width
+                let contentWidth = columnWidth - 32
+                // On a wide window the media row keeps the phone's content width and is centred in
+                // the column (cover-first cover 247 pt, pilot panel 200 pt at 2x, no-pilot cover
+                // 256 pt); only the track/timeline/controls rows use the full column width.
+                let mediaWidth = isWide ? min(contentWidth, Self.phoneContentWidth) : contentWidth
                 // The actions row sits in the bottom safe area like the tab bar does (22 pt above
                 // the screen edge on home-indicator phones) instead of above all of it.
                 let bottomInset = min(max(geometry.safeAreaInsets.bottom, 0), 34)
@@ -63,7 +83,7 @@ struct PixelPlayerView: View {
                             PixelMediaRow(
                                 playerState: playerState,
                                 coverImage: coverImage,
-                                availableWidth: contentWidth
+                                availableWidth: mediaWidth
                             )
                             .frame(maxWidth: .infinity)
                             .opacity(isShowingLyrics ? 0 : 1)
@@ -80,7 +100,8 @@ struct PixelPlayerView: View {
                             .padding(.top, 8)
 
                             // Spare height (the cover-first layout is shorter) is shared evenly by the
-                            // gaps of the column, so no single gap grows wide.
+                            // gaps of the column, so no single gap grows wide. On a wide window only
+                            // the gap above the transport cluster flexes (see below).
                             Spacer(minLength: 14)
                                 .frame(maxHeight: 40)
 
@@ -99,8 +120,12 @@ struct PixelPlayerView: View {
                                 .padding(.top, 14)
                             }
 
+                            // On a wide window the slack sits above the transport cluster so the
+                            // controls, volume and actions stay grouped at the bottom of the
+                            // column. On iPhone the four gaps share the spare height, each capped
+                            // at 40 pt, with the rest under the actions row.
                             Spacer(minLength: 14)
-                                .frame(maxHeight: 40)
+                                .frame(maxHeight: isWide ? CGFloat.infinity : 40)
 
                             PixelPlaybackControls(
                                 playerState: playerState,
@@ -130,6 +155,8 @@ struct PixelPlayerView: View {
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicators(.hidden)
                 }
+                .frame(width: columnWidth)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
         .pixelScanlines()

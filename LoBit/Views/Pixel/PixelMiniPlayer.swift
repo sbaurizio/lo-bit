@@ -19,6 +19,11 @@ struct PixelMiniPlayer: View {
     private let swipeThreshold: CGFloat = 100
     private let velocityThreshold: CGFloat = 200
 
+    /// Wide-window cap: iPad shows the bar as a phone-width panel centred in the bottom bar area
+    /// instead of stretching it across the screen. On iPhone the proposed width is already
+    /// narrower, so the flexible frame clamps to the same width as before.
+    private static let maximumBarWidth: CGFloat = 600
+
     /// Anna's face, cropped from the cached still sprite (computed: the cache is main-actor state).
     private var croppedAvatar: CGImage? {
         PilotSpriteCache.faceImage()
@@ -91,11 +96,13 @@ struct PixelMiniPlayer: View {
                 .allowsHitTesting(false)
         }
         .pixelBrackets()
+        .frame(maxWidth: Self.maximumBarWidth)
         .offset(x: dragOffset)
         .opacity(1.0 - min(abs(dragOffset) / 200, 0.4))
         .contentShape(Rectangle())
         .gesture(isAvailable && !isLiveStream ? swipeSkipGesture : nil)
         .accessibilityAction(named: Text("Open player")) { showingFullPlayer = true }
+        .frame(maxWidth: .infinity)
     }
 
     private func trackText(title: String, artist: String?, isAvailable: Bool, text: Color, dim: Color) -> some View {
