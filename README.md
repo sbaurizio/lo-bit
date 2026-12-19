@@ -9,7 +9,7 @@ Lo-Bit is based on [**Cassette**](https://github.com/CassetteLab/cassette) by Ma
 Swift / SwiftUI Subsonic client released under the MPL-2.0. Lo-Bit keeps Cassette's engine and adds its
 own identity on top.
 
-> **Status: 0.1 — first public build.** Lo-Bit is made for iPhone; iPad is only lightly supported.
+> **Status: 0.2.** Lo-Bit is made for iPhone; iPad is only lightly supported.
 > Expect rough edges and report them in the issues.
 
 ---
@@ -34,7 +34,7 @@ Lo-Bit:
   pixelated covers (theme colours, pixel with original colours, or original), scanlines
 - Animated pilots (Anna, Susie) next to the player — they blink, sing and glow with the music — and a
   cover-first player layout
-- Built-in themes (Holographic Night, Hero Pop, Ember Dusk) and importable `.lobittheme` packs, which can
+- Built-in themes (Holographic Night, Hero Pop, Ember Dusk, Sunset Shore) and importable `.lobittheme` packs, which can
   also bring their own pilot ([guide](theme-packs/README.md))
 - Downloads with a choice of format (original, MP3, Opus) and an option to convert only FLAC files;
   offline mode with downloaded songs, lyrics and covers
