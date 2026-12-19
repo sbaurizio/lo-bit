@@ -145,6 +145,11 @@ final class ArtworkImageCache {
     /// offline session doesn't fire a HEAD per cover on every scroll.
     private var revalidationDeferred: Set<String> = []
 
+    /// True while the server cannot be used (set by `AppContainer` from `ServerState.isOnline`).
+    /// Offline, `load` skips the server fetch and falls back to the covers on disk, including
+    /// the full-size one saved with each download.
+    @ObservationIgnored var isOffline: () -> Bool = { false }
+
     init(
         downloadService: any DownloadServiceProtocol,
         libraryService: any LibraryServiceProtocol,
@@ -234,7 +239,11 @@ final class ArtworkImageCache {
         let image = await task.value
         // Only the creator clears the entry; waiters never touch the registry.
         inFlight.removeValue(forKey: key)
-        return image
+        if let image { return image }
+        // No tiered file and no server answer (offline, server down): use any cover on disk —
+        // another tier, or the full-size cover saved with a download. Not stored under `key`, so
+        // the right tier is fetched again once the server is back.
+        return await localImage(for: coverArtId, tier: tier)
     }
 
     /// Picks how to satisfy a key that is not in RAM and not already being fetched.
@@ -360,7 +369,9 @@ final class ArtworkImageCache {
             return small
         }
 
-        // 3. Server fetch — gated to cap concurrency and protect the audio buffer.
+        // 3. Server fetch — gated to cap concurrency and protect the audio buffer. Offline it
+        //    could only fail after a timeout: `load` falls back to the disk instead.
+        if isOffline() { return nil }
         await fetchGate.acquire()
         Logger.artworkCache.debug("[NET-COVER] start id=\(coverArtId, privacy: .public) tier=\(tier.rawValue, privacy: .public) size=\(maxDim)px")
         let result = await serverFetch(coverArtId: coverArtId, key: key, tier: tier)

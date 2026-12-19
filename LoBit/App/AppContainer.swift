@@ -89,6 +89,7 @@ final class AppContainer {
         libraryService = library
 
         artworkImageCache = ArtworkImageCache(downloadService: download, libraryService: library)
+        artworkImageCache.isOffline = { [serverState] in !serverState.isOnline }
         // The cover applier is a closure because PlaylistCoverManager is MainActor-bound while
         // MoodPlaylistService is an actor; this keeps the hop at the boundary instead of inside it.
         let moodState = serverState
