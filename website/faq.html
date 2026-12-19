@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ — Lo-Bit</title>
+<meta name="description" content="Frequently asked questions about Lo-Bit.">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<link rel="stylesheet" href="assets/site.css?v=4">
+<script>try{var t=localStorage.getItem("lobit-site-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img class="pixel" src="assets/icon.png" alt="">LO-BIT</a>
+    <nav class="nav" aria-label="Main"><a href="index.html">Home</a><a href="features.html">Features</a><a href="themes.html">Themes</a><a href="install.html">Install</a><a href="faq.html" aria-current="page">FAQ</a></nav>
+    <div class="theme-switch" role="group" aria-label="Site theme"><button type="button" data-theme-set="holographic-night" style="--sw:#3fd9ff" title="Holographic Night theme" aria-label="Holographic Night theme"></button><button type="button" data-theme-set="hero-pop" style="--sw:#fee602" title="Hero Pop theme" aria-label="Hero Pop theme"></button><button type="button" data-theme-set="ember-dusk" style="--sw:#ffb347" title="Ember Dusk theme" aria-label="Ember Dusk theme"></button><button type="button" data-theme-set="sunset-shore" style="--sw:#ffb183" title="Sunset Shore theme" aria-label="Sunset Shore theme"></button></div>
+  </div>
+</header>
+<main class="wrap">
+
+<section class="page-head">
+  <span class="kicker">FAQ</span>
+  <h1>Questions</h1>
+</section>
+<details class="panel"><summary>Which servers does Lo-Bit work with?</summary><div class="answer"><p>Navidrome and any server that speaks the Subsonic or OpenSubsonic API. Lo-Bit is not affiliated with the Navidrome project.</p></div></details>
+<details class="panel"><summary>Is it free?</summary><div class="answer"><p>Yes. Lo-Bit is free and open source under the Mozilla Public License 2.0. There are no ads, accounts or analytics.</p></div></details>
+<details class="panel"><summary>Why is it not on the App Store?</summary><div class="answer"><p>Lo-Bit is a hobby project distributed as an unsigned .ipa. You install it with your own Apple ID through SideStore, AltStore or Sideloadly. See <a href='install.html'>Install</a>.</p></div></details>
+<details class="panel"><summary>Does it work offline?</summary><div class="answer"><p>Yes. Download songs, albums or playlists, and they play with their lyrics and covers when your server cannot be reached.</p></div></details>
+<details class="panel"><summary>Which audio formats are supported?</summary><div class="answer"><p>FLAC, MP3, AAC/ALAC, WAV, AIFF, Ogg Vorbis and Opus play directly. Rarer formats are converted by your server while streaming.</p></div></details>
+<details class="panel"><summary>Does it run on iPad?</summary><div class="answer"><p>It runs on iPad, but iPad is only lightly supported: Lo-Bit is designed and tested for iPhone, so expect rough edges on the larger screen.</p></div></details>
+<details class="panel"><summary>Can I make my own theme or pilot?</summary><div class="answer"><p>Yes. Follow the <a href='{REPO}/blob/main/docs/guides/creating-themes-and-pilots.md'>guide</a> and import the pack in Settings &rarr; Appearance.</p></div></details>
+<details class="panel"><summary>What is Cassette?</summary><div class="answer"><p>Lo-Bit is built from <a href='https://github.com/CassetteLab/cassette'>Cassette</a> by Mathieu Dubart, a native Swift Subsonic client. Lo-Bit is a separate project and is not affiliated with CassetteLab; please report Lo-Bit issues to <a href='{REPO}/issues'>Lo-Bit</a>.</p></div></details>
+<details class="panel"><summary>Who makes Lo-Bit?</summary><div class="answer"><p>Lo-Bit is developed by <a href='https://github.com/sbaurizio'>sbaurizio</a> with the help of AI coding assistants: <a href='https://www.anthropic.com/claude'>Claude</a> by Anthropic and DeepSeek models through <a href='https://opencode.ai'>OpenCode</a>. Every change is reviewed before it lands. Thanks to the Cassette contributors, the Navidrome team and the OpenSubsonic community.</p></div></details>
+
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <div>Lo-Bit &middot; open source under the <a href="https://github.com/sbaurizio/lo-bit/blob/main/LICENSE">MPL-2.0</a> &middot; based on <a href="https://github.com/CassetteLab/cassette">Cassette</a></div>
+    <div><a href="https://github.com/sbaurizio/lo-bit">GitHub</a> &middot; <a href="https://github.com/sbaurizio/lo-bit/releases/latest">Releases</a> &middot; <a href="https://github.com/sbaurizio/lo-bit/issues">Report a bug</a></div>
+  </div>
+</footer>
+<script src="assets/site.js?v=4"></script>
+</body>
+</html>

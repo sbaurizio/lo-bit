@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Themes & pilots — Lo-Bit</title>
+<meta name="description" content="Lo-Bit's built-in themes and pilots, and how to make your own.">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<link rel="stylesheet" href="assets/site.css?v=4">
+<script>try{var t=localStorage.getItem("lobit-site-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img class="pixel" src="assets/icon.png" alt="">LO-BIT</a>
+    <nav class="nav" aria-label="Main"><a href="index.html">Home</a><a href="features.html">Features</a><a href="themes.html" aria-current="page">Themes</a><a href="install.html">Install</a><a href="faq.html">FAQ</a></nav>
+    <div class="theme-switch" role="group" aria-label="Site theme"><button type="button" data-theme-set="holographic-night" style="--sw:#3fd9ff" title="Holographic Night theme" aria-label="Holographic Night theme"></button><button type="button" data-theme-set="hero-pop" style="--sw:#fee602" title="Hero Pop theme" aria-label="Hero Pop theme"></button><button type="button" data-theme-set="ember-dusk" style="--sw:#ffb347" title="Ember Dusk theme" aria-label="Ember Dusk theme"></button><button type="button" data-theme-set="sunset-shore" style="--sw:#ffb183" title="Sunset Shore theme" aria-label="Sunset Shore theme"></button></div>
+  </div>
+</header>
+<main class="wrap">
+
+<section class="page-head">
+  <span class="kicker">Themes &amp; pilots</span>
+  <h1>Pick your colours</h1>
+  <p>Lo-Bit ships with four themes. Try them on this site with the squares at the top right.</p>
+</section>
+
+<h2 class="section-title">Built-in themes</h2>
+<div class="grid cols-2">
+  <div class="panel theme-card">
+    <h3>Holographic Night</h3><p class="dim">Deep blue night with cyan and magenta neon. The default.</p>
+    <div class="swatches"><span style="background:#080b20"></span><span style="background:#1a2463"></span><span style="background:#1a2463"></span><span style="background:#3348b8"></span><span style="background:#e6fbff"></span><span style="background:#3fd9ff"></span><span style="background:#ff5ac0"></span><span style="background:#e6fbff"></span><span style="background:#3fd9ff"></span><span style="background:#121a4a"></span></div>
+    <div class="mini" style="--tbg2:#1a2463;--tpanel:#1a2463;--tline:#3348b8;--taccent:#3fd9ff;--taccent2:#ff5ac0;--ttext:#e6fbff"><div class="t">Song title</div><div class="a">Artist name</div><div class="bar"></div></div>
+    <div class="btn-row" style="margin-top:16px"><button class="btn secondary" type="button" data-theme-set="holographic-night">Try it here</button></div>
+  </div>
+  <div class="panel theme-card">
+    <h3>Hero Pop</h3><p class="dim">Comic-book yellow and red on ink black.</p>
+    <div class="swatches"><span style="background:#0b0a12"></span><span style="background:#262131"></span><span style="background:#262131"></span><span style="background:#4a6aa0"></span><span style="background:#f9f8f7"></span><span style="background:#fee602"></span><span style="background:#e8394a"></span><span style="background:#f9f8f7"></span><span style="background:#9db4d8"></span><span style="background:#1a1726"></span></div>
+    <div class="mini" style="--tbg2:#262131;--tpanel:#262131;--tline:#4a6aa0;--taccent:#fee602;--taccent2:#e8394a;--ttext:#f9f8f7"><div class="t">Song title</div><div class="a">Artist name</div><div class="bar"></div></div>
+    <div class="btn-row" style="margin-top:16px"><button class="btn secondary" type="button" data-theme-set="hero-pop">Try it here</button></div>
+  </div>
+  <div class="panel theme-card">
+    <h3>Ember Dusk</h3><p class="dim">Warm amber and coral, like the last light of a campfire.</p>
+    <div class="swatches"><span style="background:#1a1218"></span><span style="background:#3d2835"></span><span style="background:#35222e"></span><span style="background:#6e4a5a"></span><span style="background:#fff1d6"></span><span style="background:#ffb347"></span><span style="background:#ff7a6b"></span><span style="background:#f5e6cf"></span><span style="background:#d9b08c"></span><span style="background:#2e1e29"></span></div>
+    <div class="mini" style="--tbg2:#3d2835;--tpanel:#35222e;--tline:#6e4a5a;--taccent:#ffb347;--taccent2:#ff7a6b;--ttext:#f5e6cf"><div class="t">Song title</div><div class="a">Artist name</div><div class="bar"></div></div>
+    <div class="btn-row" style="margin-top:16px"><button class="btn secondary" type="button" data-theme-set="ember-dusk">Try it here</button></div>
+  </div>
+  <div class="panel theme-card">
+    <h3>Sunset Shore</h3><p class="dim">Dusk plum with sunset peach and pink.</p>
+    <div class="swatches"><span style="background:#1c1220"></span><span style="background:#3c2733"></span><span style="background:#2e1d2c"></span><span style="background:#7e567e"></span><span style="background:#fdfade"></span><span style="background:#ffb183"></span><span style="background:#f09fd0"></span><span style="background:#fbe9ef"></span><span style="background:#c9a2c4"></span><span style="background:#29192a"></span></div>
+    <div class="mini" style="--tbg2:#3c2733;--tpanel:#2e1d2c;--tline:#7e567e;--taccent:#ffb183;--taccent2:#f09fd0;--ttext:#fbe9ef"><div class="t">Song title</div><div class="a">Artist name</div><div class="bar"></div></div>
+    <div class="btn-row" style="margin-top:16px"><button class="btn secondary" type="button" data-theme-set="sunset-shore">Try it here</button></div>
+  </div>
+</div>
+
+<h2 class="section-title">Pilots</h2>
+<div class="grid cols-2">
+  <div class="panel pilot-card">
+    <img class="pixel" src="assets/pilot-anna.png" alt="Anna" width="190" height="254">
+    <div><h3>Anna</h3><p>The original pilot. Headset on, she blinks, sings along and her headset glows with the beat.</p></div>
+  </div>
+  <div class="panel pilot-card">
+    <img class="pixel" src="assets/pilot-susie.png" alt="Susie" width="190" height="254">
+    <div><h3>Susie</h3><p>Teal and red hair, star clip, big smile. She drops her jaw when the chorus hits.</p></div>
+  </div>
+</div>
+<p class="note" style="margin-top:24px">Pilots can be switched off, kept still, or moved to the other side of the player in Settings &rarr; Appearance &rarr; Pilot.</p>
+
+<h2 class="section-title">Make your own</h2>
+<div class="panel">
+  <p>A theme pack is a small zip (<code>.lobittheme</code>) with a <code>theme.json</code>: ten colours, an optional font and an optional pilot. A pilot-only pack (<code>.lobitpilot</code>) adds just a pilot.</p>
+  <p>Import them from Settings &rarr; Appearance &rarr; Theme or Pilot.</p>
+  <div class="btn-row">
+    <a class="btn" href="https://github.com/sbaurizio/lo-bit/blob/main/theme-packs/README.md">Theme pack format</a>
+    <a class="btn secondary" href="https://github.com/sbaurizio/lo-bit/blob/main/docs/guides/creating-themes-and-pilots.md">Step-by-step guide</a>
+  </div>
+</div>
+
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <div>Lo-Bit &middot; open source under the <a href="https://github.com/sbaurizio/lo-bit/blob/main/LICENSE">MPL-2.0</a> &middot; based on <a href="https://github.com/CassetteLab/cassette">Cassette</a></div>
+    <div><a href="https://github.com/sbaurizio/lo-bit">GitHub</a> &middot; <a href="https://github.com/sbaurizio/lo-bit/releases/latest">Releases</a> &middot; <a href="https://github.com/sbaurizio/lo-bit/issues">Report a bug</a></div>
+  </div>
+</footer>
+<script src="assets/site.js?v=4"></script>
+</body>
+</html>
